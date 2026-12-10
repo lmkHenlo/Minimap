@@ -17,6 +17,8 @@ namespace HenlosMinimap
         internal static Harmony Harmony;
 
         private MinimapView _view;
+        private LayoutEditor _editor;
+        private InfoStrip _strip;
         private readonly PlayerTracker _players = new PlayerTracker();
         private readonly ReachFan _fan = new ReachFan();
         private System.Action<ViewState> _addOthers;
@@ -35,6 +37,10 @@ namespace HenlosMinimap
             Harmony = new Harmony(Guid);
             if (GameAccess.ShotEstimateReady)
                 PatchPowerBar();
+            if (GameAccess.FeatureWorks(GameAccess.InputBlockFeature))
+                PatchInputGate();
+            else
+                Log.LogWarning("Game input is not paused while editing the layout in this version of the game; clicks there may also reach the game.");
             if (GameAccess.FeatureWorks(GameAccess.MapFeature))
                 MapBuilder.Init();
             Log.LogInfo($"{Name} {Version} loaded.");
@@ -57,6 +63,19 @@ namespace HenlosMinimap
             }
         }
 
+        private static void PatchInputGate()
+        {
+            try
+            {
+                Harmony.Patch(AccessTools.Method(typeof(global::PlayerInput), "Update"),
+                              prefix: new HarmonyMethod(typeof(Patches.InputGate), nameof(Patches.InputGate.UpdatePrefix)));
+            }
+            catch (System.Exception e)
+            {
+                Log.LogWarning($"Game input will not be paused while editing the layout ({e.Message}).");
+            }
+        }
+
         private void Update()
         {
             if (GameAccess.FeatureWorks(GameAccess.MapFeature))
@@ -73,6 +92,8 @@ namespace HenlosMinimap
                 _fan.Update();
             if (_view != null && Keys.Pressed(Settings.ToggleKey.Value))
                 _view.Hidden = !_view.Hidden;
+            if (_editor != null && Keys.Pressed(Settings.EditLayoutKey.Value))
+                _editor.Toggle();
         }
 
         private void LateUpdate()
@@ -86,13 +107,27 @@ namespace HenlosMinimap
                 if (GameManager.LocalPlayerInfo == null)
                     return;
                 _view = new MinimapView { Fan = _fan };
+                _editor = new LayoutEditor(_view);
+                _strip = new InfoStrip(_view.Frame);
             }
+            if (Settings.ResetLayout.Value)
+            {
+                LayoutEditor.ResetLayout();
+                Settings.ResetLayout.Value = false;
+            }
+            // Leave layout editing if the minimap can't be seen (no local player, switched off).
+            if (LayoutEditor.Active && (GameManager.LocalPlayerInfo == null || !Settings.Enabled.Value || _view.Hidden))
+                _editor.Exit();
+            _editor.Tick();
             ApplyLayout();
             float dt = Time.unscaledDeltaTime;
             _players.Tick(dt);
             if (_addOthers == null)
                 _addOthers = AddOthers;
             _view.Tick(dt, _addOthers);
+            PlayerInfo local = GameManager.LocalPlayerInfo;
+            _strip.Tick(_view.State, local != null ? local.transform.position : Vector3.zero, HoleContext.Hole != null, HoleContext.Cup,
+                        EstimateReader.Model, Time.unscaledTime);
         }
 
         private void AddOthers(ViewState state)
@@ -112,18 +147,19 @@ namespace HenlosMinimap
         private void ApplyLayout()
         {
             Vector2 canvas = _view.CanvasSize;
-            float h = canvas.y * Settings.HeightPercent.Value / 100f;
-            var size = new Vector2(h * Settings.Aspect.Value, h);
             var anchor = new Vector2(Settings.AnchorX.Value, Settings.AnchorY.Value);
-            if (anchor == _lastAnchor && size == _lastSize)
+            Rect r = LayoutMath.ToScreen(anchor, Settings.HeightPercent.Value, Settings.Aspect.Value, canvas);
+            if (r.position == _lastAnchor && r.size == _lastSize)
                 return;
-            _lastAnchor = anchor;
-            _lastSize = size;
-            _view.SetLayout(anchor, size);
+            _lastAnchor = r.position;
+            _lastSize = r.size;
+            _view.SetLayout(r);
+            _strip?.Place(r);
         }
 
         private void OnDestroy()
         {
+            _editor?.Exit();
             _fan.Dispose();
             MapBuilder.Shutdown();
             _view?.Destroy();

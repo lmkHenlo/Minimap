@@ -129,12 +129,11 @@ namespace HenlosMinimap
                 Object.Destroy(_root);
         }
 
-        /// <summary>Places the frame: bottom-left corner at <paramref name="anchor"/> (fractions of the screen), size in canvas units.</summary>
-        internal void SetLayout(Vector2 anchor, Vector2 size)
+        /// <summary>Places the frame at <paramref name="rect"/>, in canvas units from the bottom-left.</summary>
+        internal void SetLayout(Rect rect)
         {
-            Vector2 canvasSize = _canvasRect.rect.size;
-            _frame.anchoredPosition = new Vector2(anchor.x * canvasSize.x, anchor.y * canvasSize.y);
-            _frame.sizeDelta = size;
+            _frame.anchoredPosition = rect.position;
+            _frame.sizeDelta = rect.size;
         }
 
         internal Vector2 CanvasSize => _canvasRect.rect.size;

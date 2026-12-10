@@ -61,3 +61,15 @@ With `DebugDumpKey` set:
 - [ ] Walk away from your ball once it has stopped: the reach area appears around it, tinted by where full power lands.
 - [ ] The log shows one `Reach fan: 32 directions in N ms` line per change (new ball spot, pitch, club), not every frame, and N is under 2 ms. If it is not, set the `FanDirections` default to 16 and note it in the CHANGELOG.
 - [ ] Frame time with the reach area showing and hidden differs by less than 0.1 ms.
+
+## Task 9: Layout editing, info strip, units
+
+- [ ] F2 frees the cursor and highlights the minimap with a yellow handle at its top-right corner.
+- [ ] Dragging the map moves it; dragging the handle resizes it (shape kept); the mouse wheel over the map zooms; on release it snaps to edges and a 1% grid.
+- [ ] While editing, clicking and holding never swings, walks, or uses an item. Check whether the camera turns when the mouse moves; note it if so.
+- [ ] Right-click on the map shows "Reset position"; clicking it puts the map back bottom-left.
+- [ ] F2 again locks the cursor and play carries on normally.
+- [ ] The position and size are the same after restarting the game and after changing resolution.
+- [ ] The strip under the map shows PIN, the wind arrow and speed, and CARRY (or ROLL for putts) while lined up; at the bottom edge of the screen it moves above the map.
+- [ ] `Units = Yards` shows `yd` everywhere.
+- [ ] Changing settings in ReConfig updates the minimap straight away.
