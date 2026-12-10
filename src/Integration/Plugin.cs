@@ -18,6 +18,7 @@ namespace HenlosMinimap
 
         private MinimapView _view;
         private readonly PlayerTracker _players = new PlayerTracker();
+        private readonly ReachFan _fan = new ReachFan();
         private System.Action<ViewState> _addOthers;
         private Vector2 _lastAnchor = new Vector2(-1f, -1f);
         private Vector2 _lastSize;
@@ -63,21 +64,28 @@ namespace HenlosMinimap
                 HoleContext.Tick();
                 MapBuilder.Tick();
                 if (Keys.Pressed(Settings.DebugDumpKey.Value))
+                {
                     MapBuilder.Dump();
+                    _fan.ParityCheck();
+                }
             }
+            if (GameAccess.ReachFanReady)
+                _fan.Update();
             if (_view != null && Keys.Pressed(Settings.ToggleKey.Value))
                 _view.Hidden = !_view.Hidden;
         }
 
         private void LateUpdate()
         {
+            // Always complete anything scheduled this frame, even if the view is not up.
+            _fan.LateUpdate();
             if (!GameAccess.FeatureWorks(GameAccess.ViewFeature))
                 return;
             if (_view == null)
             {
                 if (GameManager.LocalPlayerInfo == null)
                     return;
-                _view = new MinimapView();
+                _view = new MinimapView { Fan = _fan };
             }
             ApplyLayout();
             float dt = Time.unscaledDeltaTime;
@@ -116,6 +124,7 @@ namespace HenlosMinimap
 
         private void OnDestroy()
         {
+            _fan.Dispose();
             MapBuilder.Shutdown();
             _view?.Destroy();
             Harmony?.UnpatchSelf();

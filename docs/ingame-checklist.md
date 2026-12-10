@@ -52,3 +52,12 @@ In a session with at least one other player:
 - [ ] Walking away from the ball: the line turns grey, then disappears after half a second.
 - [ ] The map zooms out while lined up so the whole line fits, then eases back.
 - [ ] Calm wind (2 or less): 5 full swings at different power. Each ball's first touchdown is within 3 m of the line's point at the released power. Record in `docs/accuracy.md`.
+
+## Task 8: Reach area (fan)
+
+With `DebugDumpKey` set:
+
+- [ ] Line up at your ball and press the debug key: the log's `Shot check: largest difference` is 0.05 m or less, for a full swing and for a putt, on 3 holes.
+- [ ] Walk away from your ball once it has stopped: the reach area appears around it, tinted by where full power lands.
+- [ ] The log shows one `Reach fan: 32 directions in N ms` line per change (new ball spot, pitch, club), not every frame, and N is under 2 ms. If it is not, set the `FanDirections` default to 16 and note it in the CHANGELOG.
+- [ ] Frame time with the reach area showing and hidden differs by less than 0.1 ms.

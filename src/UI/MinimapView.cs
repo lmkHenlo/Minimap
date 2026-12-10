@@ -32,6 +32,7 @@ namespace HenlosMinimap
         private Texture2D _shownTexture;
 
         internal bool Hidden { get; set; }
+        internal ReachFan Fan { get; set; }
         internal RectTransform Frame => _frame;
         internal RectTransform Content => _content;
         internal ViewState State => _state;
@@ -149,7 +150,7 @@ namespace HenlosMinimap
                 return;
             UpdateMap();
             UpdateNorth();
-            _ribbon.Refresh(EstimateReader.Model, _state.Frame, Time.unscaledTime, Settings.ShowFlagTick.Value);
+            _ribbon.Refresh(EstimateReader.Model, Fan?.Model, Fan != null && Fan.Visible, _state.Frame, Time.unscaledTime, Settings.ShowFlagTick.Value);
             _markers.Apply(_state, Time.unscaledTime);
         }
 

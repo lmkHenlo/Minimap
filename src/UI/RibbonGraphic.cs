@@ -17,7 +17,12 @@ namespace HenlosMinimap
         private static readonly Color32 OverRed = new Color32(230, 50, 45, 255);
 
         private readonly Vector2[] _points = new Vector2[RibbonModel.SampleCount + 1];
+        private Vector2[] _fanPoints = new Vector2[32];
         private RibbonModel _model;
+        private FanModel _fan;
+        private bool _showFan;
+        private int _builtFanVersion = -1;
+        private bool _builtShowFan;
         private MapFrame _frame;
         private RibbonState _state;
         private bool _showCharge;
@@ -30,15 +35,18 @@ namespace HenlosMinimap
         private bool _builtOver;
         private bool _builtShowCharge;
 
-        internal void Refresh(RibbonModel model, MapFrame frame, float now, bool showFlag)
+        internal void Refresh(RibbonModel model, FanModel fan, bool fanVisible, MapFrame frame, float now, bool showFlag)
         {
             _model = model;
+            _fan = fan;
             _frame = frame;
             _state = model.State(now);
+            _showFan = _state == RibbonState.None && fanVisible && fan != null && fan.Complete;
             _showCharge = _state == RibbonState.Live && model.ChargeVisible(now);
             _showFlag = showFlag;
 
             bool changed = model.Version != _builtVersion || _state != _builtState || _showCharge != _builtShowCharge ||
+                           _showFan != _builtShowFan || (_showFan && fan.Version != _builtFanVersion) ||
                            (_showCharge && (model.ChargeIndex != _builtCharge || model.Overcharged != _builtOver)) ||
                            FrameMoved(frame);
             if (!changed)
@@ -49,6 +57,8 @@ namespace HenlosMinimap
             _builtCharge = model.ChargeIndex;
             _builtOver = model.Overcharged;
             _builtFrame = frame;
+            _builtShowFan = _showFan;
+            _builtFanVersion = fan != null ? fan.Version : -1;
             SetVerticesDirty();
         }
 
@@ -65,6 +75,11 @@ namespace HenlosMinimap
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
+            if (_showFan)
+            {
+                PopulateFan(vh);
+                return;
+            }
             if (_model == null || _state == RibbonState.None)
                 return;
 
@@ -104,6 +119,35 @@ namespace HenlosMinimap
                 if (_model.Overcharged)
                     Disc(vh, p, 4.5f, OverRed);
                 Disc(vh, p, 3.2f, Tick);
+            }
+        }
+
+        /// <summary>Tinted wedges from the ball to each full-power landing, and the outline joining them.</summary>
+        private void PopulateFan(VertexHelper vh)
+        {
+            int n = _fan.Directions;
+            if (_fanPoints.Length < n)
+                _fanPoints = new Vector2[n];
+            Vector2 centre = _frame.WorldToMap(_fan.BallWorld);
+            for (int i = 0; i < n; i++)
+                _fanPoints[i] = _frame.WorldToMap(_fan.OutlinePoint(i));
+            for (int i = 0; i < n; i++)
+            {
+                Color32 c = _fan.WedgeColour(i);
+                c.a = 51;
+                int start = vh.currentVertCount;
+                vh.AddVert(centre, c, Vector4.zero);
+                vh.AddVert(_fanPoints[i], c, Vector4.zero);
+                vh.AddVert(_fanPoints[(i + 1) % n], c, Vector4.zero);
+                vh.AddTriangle(start, start + 1, start + 2);
+            }
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 a = _fanPoints[i], b = _fanPoints[(i + 1) % n];
+                Line(vh, a, b, 4.5f, Edge);
+                Color32 c = _fan.WedgeColour(i);
+                c.a = 178;
+                Line(vh, a, b, 2.5f, c);
             }
         }
 
