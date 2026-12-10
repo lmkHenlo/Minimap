@@ -1,0 +1,122 @@
+# Henlo's Minimap
+
+A draggable, GTA V-style minimap for Super Battle Golf: the hole, the players, your ball, and where your shot can land.
+
+Henlo's Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only on your own game. It sends nothing over the network, and it works in any lobby, whether or not anyone else has it.
+
+## Table of Contents
+
+- [Background](#background)
+- [Install](#install)
+- [Usage](#usage)
+- [Configuration](#configuration)
+- [Limitations](#limitations)
+- [Maintainers](#maintainers)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Background
+
+The minimap shows:
+
+- **The hole.** A flat, stylised map of the current hole: fairway, green, rough, sand, paths, roads, ice and snow, plus water or lava at its current level, with hill shading and the edge of the playable area. Each hole's map is built from the game's own terrain data the first time you play it, a little each frame, and saved so it loads at once next time.
+- **You.** A white arrow that points where you are looking.
+- **Other players.** Teammates appear as red or blue arrows and stay on the map's edge when far away. Opponents appear as smaller arrows that fade with distance. Other players' balls can be switched on.
+- **Your ball.** A ring that pulses while the ball is moving, and stays on the map's edge when it is off the map.
+- **The flag and tee.**
+- **The shot line.** While you are lined up at your ball, a line shows where the ball lands at every power from none to full, coloured by the ground it lands on. Water, lava and out of bounds have their own colours. The line comes from the same prediction the game uses for the coloured bands on its power bar, so it updates at once when you change club, pitch, aim or form. While you charge, a dot shows where the current power lands, and a tick marks the power that reaches the flag.
+- **The reach area.** When you are away from your ball and it has stopped, a shaded area shows how far it can go at full power in every direction, tinted by where it would land.
+- **An info strip.** It shows the distance to the pin, the wind's direction and speed, and the carry (or, for putts, the roll) of the shot you are lining up.
+
+By default the map turns with the camera, so the way you look is always up, like GTA V's minimap; an N badge shows where north is. It can be switched to north-up. While you are lined up, it zooms out so the whole shot line fits, then eases back.
+
+## Install
+
+With r2modman or Thunderstore Mod Manager, install **Henlos_Minimap**. It needs BepInExPack 5.
+
+To install by hand, put `HenlosMinimap.dll` in `BepInEx/plugins/HenlosMinimap/`.
+
+## Usage
+
+- **F2** turns layout editing on and off. While editing:
+  - the cursor is free and the game ignores your clicks;
+  - drag the map to move it;
+  - drag the yellow dot at its top-right corner to resize it;
+  - use the mouse wheel over the map to zoom;
+  - right-click the map for **Reset position**.
+
+  When you let go, the map snaps to the screen edges and to a 1% grid. Press F2 again to play on.
+- **ToggleKey** (no key by default) hides and shows the minimap.
+- The minimap fades out with the game's HUD.
+
+## Configuration
+
+Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed in-game with ReConfig.
+
+| Section | Setting | Default | What it does |
+|---|---|---|---|
+| General | Enabled | true | Show the minimap. |
+| General | ToggleKey | (none) | Key that hides or shows the minimap, for example `M`. |
+| General | EditLayoutKey | F2 | Key for layout editing. |
+| Layout | AnchorX, AnchorY | 0.02, 0.04 | Bottom-left corner, as fractions of the screen. |
+| Layout | HeightPercent | 22 | Height as a percentage of the screen (10–60). |
+| Layout | Aspect | 1.3333 | Width divided by height. |
+| Layout | Opacity | 0.9 | How opaque the minimap is. |
+| Layout | ResetLayout | false | Set to true to put the minimap back in its default place; it turns itself off. |
+| Map | RotateWithCamera | true | Turn the map with the camera; off is north-up. |
+| Map | ZoomMeters | 160 | Metres of the hole shown from top to bottom (60–600). |
+| Map | AutoZoomWhileAiming | true | Zoom out while lined up so the whole shot line fits. |
+| Map | Hillshade | true | Shade slopes. |
+| Map | ShowBoundary | true | Draw the edge of the playable area. |
+| Markers | ShowOtherPlayers | true | Show other players. |
+| Markers | TeammatesOnly | false | In team matches, show only teammates. |
+| Markers | ShowOtherBalls | false | Show other players' balls. |
+| Markers | ShowOwnBall | true | Show your ball. |
+| Markers | EdgePointers | true | Keep the flag, your ball and teammates on the edge when they are off the map. |
+| ShotRange | ShowRibbon | true | Show the shot line while lined up. |
+| ShotRange | ShowReachFan | true | Show the reach area when away from your ball. |
+| ShotRange | ShowFlagTick | true | Mark the power that reaches the flag. |
+| ShotRange | FanDirections | 32 | Directions the reach area is worked out in (8–64). |
+| InfoStrip | ShowDistanceToPin, ShowWind, ShowCarry | true | What the strip shows. |
+| InfoStrip | Units | Metres | `Metres` or `Yards`. |
+| Advanced | MapMetresPerPixel | 0.75 | Map detail. Smaller is sharper but slower to build. |
+| Advanced | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map. |
+| Advanced | ClearMapCache | false | Set to true to delete the saved maps; it turns itself off. |
+| Advanced | DebugDumpKey | (none) | Key that saves the current map as a PNG and logs a shot-line check. |
+
+Saved maps are kept in `BepInEx/cache/HenlosMinimap/`.
+
+## Limitations
+
+- **Wind is not included.** The shot line and the reach area use the game's own prediction, which, like the power bar, leaves out wind. Use the wind arrow to judge it.
+- **Full swings show where the ball first lands, not where it stops.** Bounces and roll after landing are not predicted. Putts show where the ball stops.
+- **Only the ground is tested along the flight.** Trees, props and buildings in the ball's path are not, so a shot can clip something the line passes over.
+- **Free-standing props and trees are not on the map.** The map is built from terrain data. Roads, paths and building footprints the terrain marks are shown; other objects are not.
+- **The reach area goes beyond what the base game shows.** The game itself never shows how far your ball can go in every direction. Switch it off with `ShowReachFan` if you prefer.
+- Not supported: VR, dragging with a gamepad (set the position in the config instead), and the effect of items on shots.
+
+## Maintainers
+
+[@lmkHenlo](https://github.com/lmkHenlo)
+
+### Building
+
+- Install the game and BepInEx 5.
+- Build with PowerShell 7: `pwsh ./build.ps1 -BepInExCore "<r2modman profile>\BepInEx\core"`. The DLL is written to `bin/`.
+- Alternatively, build with the .NET SDK: `dotnet build HenlosMinimap.csproj -c Release -p:GameDir="<game folder>" -p:BepInExDir="<BepInEx folder>"`.
+
+### Checks
+
+`tools/Dev` is a small developer tool:
+
+- `dotnet run --project tools/Dev -- test` runs the unit tests. They need no game.
+- `dotnet run --project tools/Dev -- check "<game>\Super Battle Golf_Data\Managed"` confirms that the game still has every member the mod depends on. Run it after each game update.
+- `docs/ingame-checklist.md` lists the checks that need the game.
+
+## Contributing
+
+Issues and pull requests are welcome on GitHub.
+
+## License
+
+[MIT](LICENSE) © 2026 lmkHenlo

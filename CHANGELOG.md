@@ -6,3 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
+
+Planned as 0.1.0, the first release, once the in-game checks in `docs/ingame-checklist.md` pass.
+
+### Added
+
+- A GTA V-style minimap that turns with the camera (or stays north-up), with an N badge, and fades with the game's HUD.
+- A stylised map of each hole built from the game's terrain data: fairway, green, rough, sand, paths, roads, ice, snow, water or lava at its current level, hill shading and the playable area's edge. It is built a little per frame and saved, so each hole is built once.
+- Markers for you, teammates (team-coloured), opponents (fading with distance), your ball, other balls (optional), the flag and the tee. The flag, your ball and teammates stay on the map's edge when they are off it.
+- A shot line taken from the game's own landing prediction, coloured by where the ball lands, with a dot for the power being charged and a tick for the power that reaches the flag. The map zooms out while you are lined up so the whole line fits.
+- A reach area showing how far your ball can go at full power in every direction, worked out with the game's own distance calculation.
+- An info strip with the distance to the pin, the wind, and the carry or roll of the shot being lined up, in metres or yards.
+- Layout editing on F2: move, resize, zoom with the mouse wheel, and reset. The game's input is paused while editing.
+- Settings in `BepInEx/config/com.henlosminimap.cfg`, editable in-game with ReConfig.
+- A developer tool (`tools/Dev`) with unit tests and a check that the game still has every member the mod depends on.
