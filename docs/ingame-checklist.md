@@ -31,3 +31,14 @@ On three different holes, with `RotateWithCamera` on and then off:
 - [ ] The minimap fades out with the game HUD (hole overview, menus) and comes back with it.
 - [ ] The toggle key (if set) hides and shows it.
 - [ ] No exceptions in the log across a full match including hole changes.
+
+## Task 6: Other players
+
+In a session with at least one other player:
+
+- [ ] Their marker follows them smoothly.
+- [ ] When they leave, their marker disappears at once.
+- [ ] When they rejoin, a new marker appears where they are, with no glide across the map.
+- [ ] Respawning: the marker jumps to the new spot. Spectating or hidden players have no marker.
+- [ ] Team match: teammates show as red or blue arrows and stay on the rim when far away; opponents are smaller neutral arrows that fade with distance.
+- [ ] `TeammatesOnly` and `ShowOtherBalls` do what they say.

@@ -17,6 +17,8 @@ namespace HenlosMinimap
         internal static Harmony Harmony;
 
         private MinimapView _view;
+        private readonly PlayerTracker _players = new PlayerTracker();
+        private System.Action<ViewState> _addOthers;
         private Vector2 _lastAnchor = new Vector2(-1f, -1f);
         private Vector2 _lastSize;
 
@@ -59,7 +61,25 @@ namespace HenlosMinimap
                 _view = new MinimapView();
             }
             ApplyLayout();
-            _view.Tick(Time.unscaledDeltaTime, null);
+            float dt = Time.unscaledDeltaTime;
+            _players.Tick(dt);
+            if (_addOthers == null)
+                _addOthers = AddOthers;
+            _view.Tick(dt, _addOthers);
+        }
+
+        private void AddOthers(ViewState state)
+        {
+            var options = new OthersOptions
+            {
+                LocalTeam = _players.LocalTeam,
+                ShowOthers = Settings.ShowOtherPlayers.Value,
+                TeammatesOnly = Settings.TeammatesOnly.Value,
+                ShowOtherBalls = Settings.ShowOtherBalls.Value,
+                EdgePointers = Settings.EdgePointers.Value,
+            };
+            Vector3 local = GameManager.LocalPlayerInfo != null ? GameManager.LocalPlayerInfo.transform.position : Vector3.zero;
+            ViewModel.AddOthers(state, _players.Table, options, local);
         }
 
         private void ApplyLayout()

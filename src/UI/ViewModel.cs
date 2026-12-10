@@ -77,11 +77,23 @@ namespace HenlosMinimap
         }
     }
 
+    /// <summary>Settings for drawing other players.</summary>
+    internal struct OthersOptions
+    {
+        internal Team LocalTeam;
+        internal bool ShowOthers;
+        internal bool TeammatesOnly;
+        internal bool ShowOtherBalls;
+        internal bool EdgePointers;
+    }
+
     /// <summary>Turns <see cref="ViewInputs"/> into a <see cref="ViewState"/>. Pure, so it is tested without the game.</summary>
     internal static class ViewModel
     {
         private const float RimInset = 10f;
         private const float YawSmoothingSeconds = 0.08f;
+        private const float OverlapPixels = 6f;
+        private const float OverlapScale = 0.8f;
 
         /// <summary>
         /// Fills <paramref name="state"/>. Markers are added bottom first (tee, then the others, then own ball,
@@ -130,6 +142,75 @@ namespace HenlosMinimap
                     Scale = 1f,
                     Alpha = 1f,
                 });
+            }
+
+            ShrinkCoveredOpponents(state);
+        }
+
+        /// <summary>Adds other balls, opponents and teammates (in that order, bottom first).</summary>
+        internal static void AddOthers(ViewState state, PlayerTable players, in OthersOptions options, Vector3 localPos)
+        {
+            if (!options.ShowOthers)
+                return;
+            Vector2 half = state.Frame.SizePx * 0.5f;
+
+            if (options.ShowOtherBalls)
+            {
+                for (int i = 0; i < players.Count; i++)
+                {
+                    ref readonly TrackedPlayer p = ref players[i];
+                    if (!p.Snapshot.HasBall || (options.TeammatesOnly && !IsTeammate(p.Snapshot.Team, options.LocalTeam)))
+                        continue;
+                    AddPoint(state, MarkerKind.OtherBall, p.Snapshot.Ball, half, false, 0f, 1f, 1f, (byte)p.Snapshot.Team);
+                }
+            }
+
+            if (!options.TeammatesOnly)
+            {
+                for (int i = 0; i < players.Count; i++)
+                {
+                    ref readonly TrackedPlayer p = ref players[i];
+                    if (!p.Snapshot.Visible || IsTeammate(p.Snapshot.Team, options.LocalTeam))
+                        continue;
+                    float metres = Vector2.Distance(new Vector2(p.SmoothPos.x, p.SmoothPos.z), new Vector2(localPos.x, localPos.z));
+                    AddPoint(state, MarkerKind.Opponent, p.SmoothPos, half, false,
+                             HeadingRotation(p.SmoothYaw, state.Frame.YawDeg), 1f, OpponentAlpha(metres), (byte)p.Snapshot.Team);
+                }
+            }
+
+            for (int i = 0; i < players.Count; i++)
+            {
+                ref readonly TrackedPlayer p = ref players[i];
+                if (!p.Snapshot.Visible || !IsTeammate(p.Snapshot.Team, options.LocalTeam))
+                    continue;
+                AddPoint(state, MarkerKind.Teammate, p.SmoothPos, half, options.EdgePointers,
+                         HeadingRotation(p.SmoothYaw, state.Frame.YawDeg), 1f, 1f, (byte)p.Snapshot.Team);
+            }
+        }
+
+        internal static bool IsTeammate(Team theirs, Team mine) => theirs != Team.None && theirs == mine;
+
+        /// <summary>1 up to 50 m away, fading to 0.6 at 300 m and beyond.</summary>
+        internal static float OpponentAlpha(float metres) => Mathf.Lerp(1f, 0.6f, Mathf.InverseLerp(50f, 300f, metres));
+
+        /// <summary>Opponent markers within a few pixels of a marker drawn above them shrink, so the one on top stays readable.</summary>
+        private static void ShrinkCoveredOpponents(ViewState state)
+        {
+            for (int i = 0; i < state.MarkerCount; i++)
+            {
+                if (state.Markers[i].Kind != MarkerKind.Opponent)
+                    continue;
+                for (int j = i + 1; j < state.MarkerCount; j++)
+                {
+                    MarkerKind above = state.Markers[j].Kind;
+                    if (above == MarkerKind.Opponent || above == MarkerKind.OtherBall)
+                        continue;
+                    if ((state.Markers[j].MapPos - state.Markers[i].MapPos).sqrMagnitude <= OverlapPixels * OverlapPixels)
+                    {
+                        state.Markers[i].Scale = OverlapScale;
+                        break;
+                    }
+                }
             }
         }
 
