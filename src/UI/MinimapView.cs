@@ -23,6 +23,8 @@ namespace HenlosMinimap
         private readonly RectTransform _mapRect;
         private readonly RectTransform _north;
         private readonly MarkerLayer _markers;
+        private readonly RibbonGraphic _ribbon;
+        private float _zoom;
         private readonly ViewState _state = new ViewState();
 
         private float _yaw;
@@ -81,6 +83,12 @@ namespace HenlosMinimap
             _map.raycastTarget = false;
             _map.enabled = false;
 
+            RectTransform ribbonRect = NewRect("ShotLine", _content);
+            ribbonRect.anchorMin = ribbonRect.anchorMax = new Vector2(0.5f, 0.5f);
+            ribbonRect.sizeDelta = Vector2.zero;
+            _ribbon = ribbonRect.gameObject.AddComponent<RibbonGraphic>();
+            _ribbon.raycastTarget = false;
+
             RectTransform markerRoot = NewRect("Markers", _content);
             markerRoot.anchorMin = markerRoot.anchorMax = new Vector2(0.5f, 0.5f);
             markerRoot.sizeDelta = Vector2.zero;
@@ -132,6 +140,7 @@ namespace HenlosMinimap
 
         internal void Tick(float dt, System.Action<ViewState> addOthers)
         {
+            UpdateZoom(dt);
             ViewInputs inputs = ReadGame(dt);
             ViewModel.Build(inputs, _state, addOthers);
             bool show = Settings.Enabled.Value && !Hidden && _state.Visible;
@@ -140,7 +149,20 @@ namespace HenlosMinimap
                 return;
             UpdateMap();
             UpdateNorth();
+            _ribbon.Refresh(EstimateReader.Model, _state.Frame, Time.unscaledTime, Settings.ShowFlagTick.Value);
             _markers.Apply(_state, Time.unscaledTime);
+        }
+
+        /// <summary>Zooms out while lined up so the whole shot line fits, then back to the set zoom.</summary>
+        private void UpdateZoom(float dt)
+        {
+            float baseMetres = Settings.ZoomMeters.Value;
+            float target = baseMetres;
+            RibbonModel ribbon = EstimateReader.Model;
+            if (Settings.AutoZoomWhileAiming.Value && Settings.ShowRibbon.Value && ribbon.State(Time.unscaledTime) == RibbonState.Live)
+                target = MapFrame.FitMetres(baseMetres, ribbon.MaxDistance, OffsetFraction);
+            _zoom = _zoom <= 0f ? target : ViewModel.EaseZoom(_zoom, target, dt);
+            MetresAcross = _zoom;
         }
 
         private ViewInputs ReadGame(float dt)

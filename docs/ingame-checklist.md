@@ -42,3 +42,13 @@ In a session with at least one other player:
 - [ ] Respawning: the marker jumps to the new spot. Spectating or hidden players have no marker.
 - [ ] Team match: teammates show as red or blue arrows and stay on the rim when far away; opponents are smaller neutral arrows that fade with distance.
 - [ ] `TeammatesOnly` and `ShowOtherBalls` do what they say.
+
+## Task 7: Shot line
+
+- [ ] Line up at your ball on 3 holes: the shot line's colours run in the same order as the power bar's bands.
+- [ ] While charging, the white dot moves along the line in step with the bar; overcharge shows a red ring.
+- [ ] The white tick sits where the power bar's flag icon sits (when the flag is within reach and in front).
+- [ ] Switching to putter, Rocket Driver and giant form each redraws the line at once with its new length.
+- [ ] Walking away from the ball: the line turns grey, then disappears after half a second.
+- [ ] The map zooms out while lined up so the whole line fits, then eases back.
+- [ ] Calm wind (2 or less): 5 full swings at different power. Each ball's first touchdown is within 3 m of the line's point at the released power. Record in `docs/accuracy.md`.

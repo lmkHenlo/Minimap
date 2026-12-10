@@ -234,6 +234,13 @@ namespace HenlosMinimap
             });
         }
 
+        /// <summary>Eases the zoom towards <paramref name="target"/>: out at 3 per second, back in at 1.5 per second.</summary>
+        internal static float EaseZoom(float current, float target, float dt)
+        {
+            float rate = target > current ? 3f : 1.5f;
+            return current + (target - current) * (1f - Mathf.Exp(-rate * Mathf.Max(0f, dt)));
+        }
+
         /// <summary>UI rotation for something facing <paramref name="yawDeg"/> on a map turned to <paramref name="mapYawDeg"/>.</summary>
         internal static float HeadingRotation(float yawDeg, float mapYawDeg) => -Mathf.DeltaAngle(mapYawDeg, yawDeg);
 

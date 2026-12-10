@@ -32,9 +32,28 @@ namespace HenlosMinimap
                 Log.LogWarning($"Not found in this version of the game: {missing}");
 
             Harmony = new Harmony(Guid);
+            if (GameAccess.ShotEstimateReady)
+                PatchPowerBar();
             if (GameAccess.FeatureWorks(GameAccess.MapFeature))
                 MapBuilder.Init();
             Log.LogInfo($"{Name} {Version} loaded.");
+        }
+
+        private static void PatchPowerBar()
+        {
+            try
+            {
+                System.Type bar = typeof(SwingPowerBarUi);
+                System.Type patches = typeof(Patches.PowerBarPatches);
+                Harmony.Patch(AccessTools.Method(bar, "SetTerrainLayers"), postfix: new HarmonyMethod(patches, nameof(Patches.PowerBarPatches.SetTerrainLayersPostfix)));
+                Harmony.Patch(AccessTools.Method(bar, "HideTerrainLayers"), postfix: new HarmonyMethod(patches, nameof(Patches.PowerBarPatches.HideTerrainLayersPostfix)));
+                Harmony.Patch(AccessTools.Method(bar, "SetNormalizedPower"), postfix: new HarmonyMethod(patches, nameof(Patches.PowerBarPatches.SetNormalizedPowerPostfix)));
+            }
+            catch (System.Exception e)
+            {
+                Log.LogError($"The shot line is off: the power bar hooks could not be added ({e.Message}).");
+                Harmony.UnpatchSelf();
+            }
         }
 
         private void Update()

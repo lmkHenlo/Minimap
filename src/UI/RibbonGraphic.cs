@@ -1,0 +1,148 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace HenlosMinimap
+{
+    /// <summary>
+    /// The shot line as one UI mesh: a dark edge, the ground-coloured line, the flag tick and the charge dot.
+    /// Rebuilt only when the shot data, the charge or the view changes.
+    /// </summary>
+    internal sealed class RibbonGraphic : MaskableGraphic
+    {
+        private const float CoreWidth = 4f;
+        private const float EdgeWidth = 7f;
+        private static readonly Color32 Edge = new Color32(0, 0, 0, 120);
+        private static readonly Color32 StaleColour = new Color32(170, 170, 170, 128);
+        private static readonly Color32 Tick = new Color32(255, 255, 255, 255);
+        private static readonly Color32 OverRed = new Color32(230, 50, 45, 255);
+
+        private readonly Vector2[] _points = new Vector2[RibbonModel.SampleCount + 1];
+        private RibbonModel _model;
+        private MapFrame _frame;
+        private RibbonState _state;
+        private bool _showCharge;
+        private bool _showFlag;
+
+        private int _builtVersion = -1;
+        private MapFrame _builtFrame;
+        private RibbonState _builtState;
+        private int _builtCharge = -1;
+        private bool _builtOver;
+        private bool _builtShowCharge;
+
+        internal void Refresh(RibbonModel model, MapFrame frame, float now, bool showFlag)
+        {
+            _model = model;
+            _frame = frame;
+            _state = model.State(now);
+            _showCharge = _state == RibbonState.Live && model.ChargeVisible(now);
+            _showFlag = showFlag;
+
+            bool changed = model.Version != _builtVersion || _state != _builtState || _showCharge != _builtShowCharge ||
+                           (_showCharge && (model.ChargeIndex != _builtCharge || model.Overcharged != _builtOver)) ||
+                           FrameMoved(frame);
+            if (!changed)
+                return;
+            _builtVersion = model.Version;
+            _builtState = _state;
+            _builtShowCharge = _showCharge;
+            _builtCharge = model.ChargeIndex;
+            _builtOver = model.Overcharged;
+            _builtFrame = frame;
+            SetVerticesDirty();
+        }
+
+        private bool FrameMoved(MapFrame f)
+        {
+            float ppm = f.PixelsPerMetre;
+            return (f.CentreWorld - _builtFrame.CentreWorld).magnitude * ppm > 0.5f ||
+                   Mathf.Abs(Mathf.DeltaAngle(f.YawDeg, _builtFrame.YawDeg)) > 0.2f ||
+                   Mathf.Abs(ppm - _builtFrame.PixelsPerMetre) > 1e-4f ||
+                   Mathf.Abs(f.CentreOffsetY - _builtFrame.CentreOffsetY) > 0.5f ||
+                   f.SizePx != _builtFrame.SizePx;
+        }
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            if (_model == null || _state == RibbonState.None)
+                return;
+
+            _points[0] = _frame.WorldToMap(_model.BallWorld);
+            for (int i = 0; i < RibbonModel.SampleCount; i++)
+                _points[i + 1] = _frame.WorldToMap(_model.Sample(i).PosWorld);
+
+            // Dark edge under the whole line, then the coloured core segment by segment.
+            for (int i = 0; i < RibbonModel.SampleCount; i++)
+                Line(vh, _points[i], _points[i + 1], EdgeWidth, Edge);
+            bool stale = _state == RibbonState.Stale;
+            for (int s = 0; s < _model.SegmentCount; s++)
+            {
+                RibbonSegment seg = _model.Segment(s);
+                Color32 c = stale ? StaleColour : seg.Colour;
+                if (!stale) c.a = 153;
+                int from = s == 0 ? 0 : seg.From;
+                for (int i = from; i <= seg.To; i++)
+                    Line(vh, _points[i], _points[i + 1], CoreWidth, c);
+            }
+
+            if (stale)
+                return;
+
+            if (_showFlag && _model.FlagIndex >= 0)
+            {
+                Vector2 p = _points[_model.FlagIndex + 1];
+                Vector2 dir = Direction(_model.FlagIndex + 1);
+                Vector2 across = new Vector2(-dir.y, dir.x) * 7f;
+                Line(vh, p - across, p + across, 2.5f, Tick);
+            }
+
+            if (_showCharge)
+            {
+                Vector2 p = _points[_model.ChargeIndex + 1];
+                Disc(vh, p, 5.5f, Edge);
+                if (_model.Overcharged)
+                    Disc(vh, p, 4.5f, OverRed);
+                Disc(vh, p, 3.2f, Tick);
+            }
+        }
+
+        private Vector2 Direction(int i)
+        {
+            Vector2 a = _points[Mathf.Max(0, i - 1)], b = _points[Mathf.Min(_points.Length - 1, i + 1)];
+            Vector2 d = b - a;
+            return d.sqrMagnitude > 1e-6f ? d.normalized : Vector2.up;
+        }
+
+        private static void Line(VertexHelper vh, Vector2 a, Vector2 b, float width, Color32 c)
+        {
+            Vector2 d = b - a;
+            if (d.sqrMagnitude < 1e-6f)
+                return;
+            Vector2 n = new Vector2(-d.y, d.x).normalized * (width * 0.5f);
+            // Extend each piece a little so consecutive pieces overlap at the joins.
+            Vector2 e = d.normalized * (width * 0.25f);
+            int i = vh.currentVertCount;
+            vh.AddVert(a - e - n, c, Vector4.zero);
+            vh.AddVert(a - e + n, c, Vector4.zero);
+            vh.AddVert(b + e + n, c, Vector4.zero);
+            vh.AddVert(b + e - n, c, Vector4.zero);
+            vh.AddTriangle(i, i + 1, i + 2);
+            vh.AddTriangle(i, i + 2, i + 3);
+        }
+
+        private static void Disc(VertexHelper vh, Vector2 centre, float radius, Color32 c)
+        {
+            const int sides = 12;
+            int start = vh.currentVertCount;
+            vh.AddVert(centre, c, Vector4.zero);
+            for (int k = 0; k < sides; k++)
+            {
+                float a = k * Mathf.PI * 2f / sides;
+                vh.AddVert(centre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius, c, Vector4.zero);
+            }
+            for (int k = 0; k < sides; k++)
+                vh.AddTriangle(start, start + 1 + k, start + 1 + (k + 1) % sides);
+        }
+    }
+}
