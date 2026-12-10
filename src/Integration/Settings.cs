@@ -1,0 +1,91 @@
+using BepInEx.Configuration;
+
+namespace HenlosMinimap
+{
+    /// <summary>Every setting of the mod, bound in one place. Saved in BepInEx/config/com.henlosminimap.cfg.</summary>
+    internal static class Settings
+    {
+        internal static ConfigEntry<bool> Enabled;
+        internal static ConfigEntry<string> ToggleKey;
+        internal static ConfigEntry<string> EditLayoutKey;
+
+        internal static ConfigEntry<float> AnchorX;
+        internal static ConfigEntry<float> AnchorY;
+        internal static ConfigEntry<float> HeightPercent;
+        internal static ConfigEntry<float> Aspect;
+        internal static ConfigEntry<float> Opacity;
+        internal static ConfigEntry<bool> ResetLayout;
+
+        internal static ConfigEntry<bool> RotateWithCamera;
+        internal static ConfigEntry<float> ZoomMeters;
+        internal static ConfigEntry<bool> AutoZoomWhileAiming;
+        internal static ConfigEntry<bool> Hillshade;
+        internal static ConfigEntry<bool> ShowBoundary;
+
+        internal static ConfigEntry<bool> ShowOtherPlayers;
+        internal static ConfigEntry<bool> TeammatesOnly;
+        internal static ConfigEntry<bool> ShowOtherBalls;
+        internal static ConfigEntry<bool> ShowOwnBall;
+        internal static ConfigEntry<bool> EdgePointers;
+
+        internal static ConfigEntry<bool> ShowRibbon;
+        internal static ConfigEntry<bool> ShowReachFan;
+        internal static ConfigEntry<bool> ShowFlagTick;
+        internal static ConfigEntry<int> FanDirections;
+
+        internal static ConfigEntry<bool> ShowDistanceToPin;
+        internal static ConfigEntry<bool> ShowWind;
+        internal static ConfigEntry<bool> ShowCarry;
+        internal static ConfigEntry<DistanceUnit> Units;
+
+        internal static ConfigEntry<float> MapMetresPerPixel;
+        internal static ConfigEntry<float> MapBudgetMs;
+        internal static ConfigEntry<bool> ClearMapCache;
+        internal static ConfigEntry<string> DebugDumpKey;
+
+        internal static ConfigFile File { get; private set; }
+
+        internal static void Bind(ConfigFile cfg)
+        {
+            File = cfg;
+
+            Enabled = cfg.Bind("General", "Enabled", true, "Show the minimap.");
+            ToggleKey = cfg.Bind("General", "ToggleKey", "", "Key that hides or shows the minimap, as a key name (for example M). Empty means no key.");
+            EditLayoutKey = cfg.Bind("General", "EditLayoutKey", "F2", "Key that turns layout editing on and off, which frees the cursor to move and resize the minimap.");
+
+            AnchorX = cfg.Bind("Layout", "AnchorX", 0.02f, new ConfigDescription("Left edge of the minimap, as a fraction of the screen width.", new AcceptableValueRange<float>(0f, 1f)));
+            AnchorY = cfg.Bind("Layout", "AnchorY", 0.04f, new ConfigDescription("Bottom edge of the minimap, as a fraction of the screen height.", new AcceptableValueRange<float>(0f, 1f)));
+            HeightPercent = cfg.Bind("Layout", "HeightPercent", 22f, new ConfigDescription("Height of the minimap as a percentage of the screen height.", new AcceptableValueRange<float>(10f, 60f)));
+            Aspect = cfg.Bind("Layout", "Aspect", 1.3333f, new ConfigDescription("Width divided by height of the minimap.", new AcceptableValueRange<float>(0.75f, 2f)));
+            Opacity = cfg.Bind("Layout", "Opacity", 0.9f, new ConfigDescription("How opaque the minimap is.", new AcceptableValueRange<float>(0.2f, 1f)));
+            ResetLayout = cfg.Bind("Layout", "ResetLayout", false, "Set to true to put the minimap back in its default place and size. It turns itself off again.");
+
+            RotateWithCamera = cfg.Bind("Map", "RotateWithCamera", true, "Turn the map with the camera so the way you look is always up. Off shows north up.");
+            ZoomMeters = cfg.Bind("Map", "ZoomMeters", 160f, new ConfigDescription("How many metres of the hole the minimap shows across.", new AcceptableValueRange<float>(60f, 600f)));
+            AutoZoomWhileAiming = cfg.Bind("Map", "AutoZoomWhileAiming", true, "Zoom out while lined up at your ball so the whole shot line fits.");
+            Hillshade = cfg.Bind("Map", "Hillshade", true, "Shade slopes so hills and dips are visible on the map.");
+            ShowBoundary = cfg.Bind("Map", "ShowBoundary", true, "Draw the edge of the playable area.");
+
+            ShowOtherPlayers = cfg.Bind("Markers", "ShowOtherPlayers", true, "Show other players on the map.");
+            TeammatesOnly = cfg.Bind("Markers", "TeammatesOnly", false, "In team matches, show only your teammates.");
+            ShowOtherBalls = cfg.Bind("Markers", "ShowOtherBalls", false, "Show other players' balls.");
+            ShowOwnBall = cfg.Bind("Markers", "ShowOwnBall", true, "Show your own ball.");
+            EdgePointers = cfg.Bind("Markers", "EdgePointers", true, "Keep the flag, your ball and teammates on the map's edge when they are off the map.");
+
+            ShowRibbon = cfg.Bind("ShotRange", "ShowRibbon", true, "Show where your shot lands at each power while you are lined up at your ball.");
+            ShowReachFan = cfg.Bind("ShotRange", "ShowReachFan", true, "Show the area your ball can reach when you are away from it.");
+            ShowFlagTick = cfg.Bind("ShotRange", "ShowFlagTick", true, "Mark the power that reaches the flag on the shot line.");
+            FanDirections = cfg.Bind("ShotRange", "FanDirections", 32, new ConfigDescription("How many directions the reach area is worked out in.", new AcceptableValueRange<int>(8, 64)));
+
+            ShowDistanceToPin = cfg.Bind("InfoStrip", "ShowDistanceToPin", true, "Show the distance from you to the pin under the map.");
+            ShowWind = cfg.Bind("InfoStrip", "ShowWind", true, "Show the wind direction and speed under the map.");
+            ShowCarry = cfg.Bind("InfoStrip", "ShowCarry", true, "Show the predicted carry of the shot you are charging under the map.");
+            Units = cfg.Bind("InfoStrip", "Units", DistanceUnit.Metres, "Units for distances.");
+
+            MapMetresPerPixel = cfg.Bind("Advanced", "MapMetresPerPixel", 0.75f, new ConfigDescription("Map detail: metres of ground per map pixel. Smaller is sharper but slower to build.", new AcceptableValueRange<float>(0.25f, 2f)));
+            MapBudgetMs = cfg.Bind("Advanced", "MapBudgetMs", 2f, new ConfigDescription("Milliseconds per frame spent building a new hole's map.", new AcceptableValueRange<float>(0.5f, 8f)));
+            ClearMapCache = cfg.Bind("Advanced", "ClearMapCache", false, "Set to true to delete the saved hole maps. It turns itself off again.");
+            DebugDumpKey = cfg.Bind("Advanced", "DebugDumpKey", "", "Key that saves the current map to a PNG and logs shot checks, for troubleshooting. Empty means no key.");
+        }
+    }
+}

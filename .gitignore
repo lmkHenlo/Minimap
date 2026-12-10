@@ -1,3 +1,5 @@
+# Build output (build.ps1 and dotnet build)
 bin/
 obj/
+# Executor scratch
 .superpowers/

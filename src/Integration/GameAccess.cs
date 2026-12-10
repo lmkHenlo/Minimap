@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
+using Unity.Collections;
+
+namespace HenlosMinimap
+{
+    /// <summary>
+    /// Every game member the mod depends on, checked once at startup. A missing member turns off only the
+    /// feature that needs it. tools/Dev runs the same checks on the game's DLL (dotnet run -- check).
+    /// </summary>
+    internal static class GameAccess
+    {
+        internal enum Kind { Type, Method, Property, StaticField, Field }
+
+        internal readonly struct Need
+        {
+            internal readonly string Type;
+            internal readonly string Member;
+            internal readonly Kind Kind;
+            internal readonly string Feature;
+            /// <summary>For fields: the field type's full name as Mono.Cecil writes it, or null for any.</summary>
+            internal readonly string FieldType;
+
+            internal Need(string type, string member, Kind kind, string feature, string fieldType = null)
+            {
+                Type = type;
+                Member = member;
+                Kind = kind;
+                Feature = feature;
+                FieldType = fieldType;
+            }
+
+            public override string ToString() => Member == null ? Type : Type + "." + Member;
+        }
+
+        internal const string ShotFeature = "shot ribbon";
+        internal const string FanFeature = "reach fan";
+        internal const string MapFeature = "hole map";
+        internal const string ViewFeature = "minimap view";
+        internal const string LayoutFeature = "layout editing";
+
+        /// <summary>The members looked up by name or used across a game update boundary.</summary>
+        internal static readonly Need[] Needs =
+        {
+            new Need("PlayerGolfer", "estimatedDistances", Kind.StaticField, ShotFeature,
+                     "Unity.Collections.NativeArray`1<PlayerGolfer/SwingDistanceEstimation>"),
+            new Need("PlayerGolfer", "distanceEstimationNormalizedInitialSpeeds", Kind.StaticField, FanFeature,
+                     "Unity.Collections.NativeArray`1<System.Single>"),
+            new Need("PlayerGolfer", "desiredDistanceRequiredNormalizedSpeed", Kind.StaticField, ShotFeature,
+                     "Unity.Collections.NativeReference`1<System.Single>"),
+            new Need("SwingPowerBarUi", "SetTerrainLayers", Kind.Method, ShotFeature),
+            new Need("SwingPowerBarUi", "HideTerrainLayers", Kind.Method, ShotFeature),
+            new Need("SwingPowerBarUi", "SetNormalizedPower", Kind.Method, ShotFeature),
+            new Need("Brimstone.BallDistanceJobs.CalculateFirstGroundHitDistancesJob", null, Kind.Type, FanFeature),
+            new Need("Brimstone.BallDistanceJobs.CalculateGroundRollStopDistancesJob", null, Kind.Type, FanFeature),
+            new Need("TerrainManager", "GetDominantGlobalLayerAtPoint", Kind.Method, MapFeature),
+            new Need("TerrainManager", "GetWorldHeightAtPoint", Kind.Method, MapFeature),
+            new Need("BoundsManager", "LevelBoundsWorldCurves", Kind.Property, MapFeature),
+            new Need("BoundsManager", "LevelBoundsCurveStartIndices", Kind.Property, MapFeature),
+            new Need("MainOutOfBoundsHazard", "Height", Kind.Property, MapFeature),
+            new Need("CursorManager", "SetCursorForceUnlocked", Kind.Method, LayoutFeature),
+            new Need("CameraModuleController", "CurrentModuleType", Kind.Property, ViewFeature),
+            new Need("CameraModuleController", "TryGetOrbitModule", Kind.Method, ViewFeature),
+            new Need("CameraModuleController", "TryGetFirstPersonModule", Kind.Method, ViewFeature),
+        };
+
+        private static readonly List<string> _missing = new List<string>();
+        private static readonly HashSet<string> _brokenFeatures = new HashSet<string>();
+
+        internal static IReadOnlyList<string> Missing => _missing;
+        internal static bool ShotEstimateReady { get; private set; }
+        internal static bool ReachFanReady { get; private set; }
+
+        private static AccessTools.FieldRef<NativeArray<PlayerGolfer.SwingDistanceEstimation>> _estimated;
+        private static AccessTools.FieldRef<NativeArray<float>> _speeds;
+        private static AccessTools.FieldRef<NativeReference<float>> _flagSpeed;
+
+        internal static bool FeatureWorks(string feature) => !_brokenFeatures.Contains(feature);
+
+        internal static void Init()
+        {
+            _missing.Clear();
+            _brokenFeatures.Clear();
+            foreach (Need need in Needs)
+            {
+                if (!Exists(need))
+                {
+                    _missing.Add($"{need} (turns off the {need.Feature})");
+                    _brokenFeatures.Add(need.Feature);
+                }
+            }
+
+            if (FeatureWorks(ShotFeature))
+            {
+                _estimated = StaticRef<NativeArray<PlayerGolfer.SwingDistanceEstimation>>("estimatedDistances");
+                _flagSpeed = StaticRef<NativeReference<float>>("desiredDistanceRequiredNormalizedSpeed");
+            }
+            if (FeatureWorks(FanFeature))
+                _speeds = StaticRef<NativeArray<float>>("distanceEstimationNormalizedInitialSpeeds");
+
+            ShotEstimateReady = FeatureWorks(ShotFeature) && _estimated != null && _flagSpeed != null;
+            ReachFanReady = ShotEstimateReady && FeatureWorks(FanFeature) && _speeds != null;
+        }
+
+        private static bool Exists(Need need)
+        {
+            Type type = AccessTools.TypeByName(need.Type);
+            if (type == null)
+                return false;
+            switch (need.Kind)
+            {
+                case Kind.Type:
+                    return true;
+                case Kind.Method:
+                    return AccessTools.Method(type, need.Member) != null;
+                case Kind.Property:
+                    return AccessTools.Property(type, need.Member) != null;
+                default:
+                    FieldInfo field = AccessTools.Field(type, need.Member);
+                    return field != null && field.IsStatic == (need.Kind == Kind.StaticField);
+            }
+        }
+
+        private static AccessTools.FieldRef<T> StaticRef<T>(string field)
+        {
+            try
+            {
+                return AccessTools.StaticFieldRefAccess<T>(AccessTools.Field(typeof(PlayerGolfer), field));
+            }
+            catch (Exception e)
+            {
+                _missing.Add($"PlayerGolfer.{field} could not be read ({e.GetType().Name})");
+                return null;
+            }
+        }
+
+        /// <summary>The game's 301 predicted landings. Only valid right after the game completes its job.</summary>
+        internal static NativeArray<PlayerGolfer.SwingDistanceEstimation> EstimatedDistances() => _estimated();
+
+        /// <summary>The 301 normalised launch speeds the game estimates at (i / 300).</summary>
+        internal static NativeArray<float> NormalizedInitialSpeeds() => _speeds();
+
+        /// <summary>The normalised speed that reaches the flag, or a negative value when there is none.</summary>
+        internal static float FlagRequiredSpeed()
+        {
+            NativeReference<float> r = _flagSpeed();
+            return r.IsCreated ? r.Value : -1f;
+        }
+
+        /// <summary>The gameplay camera's yaw in degrees (Unity convention: 0 = +Z, 90 = +X).</summary>
+        internal static bool TryGetCameraYaw(out float yawDeg)
+        {
+            switch (CameraModuleController.CurrentModuleType)
+            {
+                case CameraModuleType.Orbit:
+                    if (CameraModuleController.TryGetOrbitModule(out OrbitCameraModule orbit))
+                    {
+                        yawDeg = orbit.Yaw;
+                        return true;
+                    }
+                    break;
+                case CameraModuleType.FirstPerson:
+                    if (CameraModuleController.TryGetFirstPersonModule(out FirstPersonCameraModule firstPerson))
+                    {
+                        yawDeg = firstPerson.Yaw;
+                        return true;
+                    }
+                    break;
+            }
+            yawDeg = 0f;
+            return false;
+        }
+    }
+}
