@@ -1,0 +1,208 @@
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using BepInEx;
+using UnityEngine;
+
+namespace HenlosMinimap
+{
+    /// <summary>
+    /// Makes the current hole's map: from the cache when it has been built before, otherwise baked a little
+    /// per frame (<see cref="Settings.MapBudgetMs"/>) and then cached.
+    /// </summary>
+    internal static class MapBuilder
+    {
+        private const int StyleVersion = 1;
+        private const int MaxSide = 2048;
+
+        internal static Texture2D Current { get; private set; }
+        /// <summary>World x/z rectangle covered by <see cref="Current"/>.</summary>
+        internal static Rect CurrentWorldRect { get; private set; }
+        internal static bool Building => _job != null;
+
+        private static BakeJob _job;
+        private static IEnumerator<bool> _steps;
+        private static readonly Stopwatch Budget = new Stopwatch();
+        private static readonly Stopwatch Total = new Stopwatch();
+        private static string _key;
+        private static bool _saveWhenDone;
+        private static bool _wanted;
+        private static MapRaster _lastRaster;
+        private static int _lastRasterGeneration = -1;
+
+        internal static void Init()
+        {
+            HoleContext.Changed += OnHoleChanged;
+            HoleContext.WaterChanged += OnWaterChanged;
+        }
+
+        internal static void Shutdown()
+        {
+            HoleContext.Changed -= OnHoleChanged;
+            HoleContext.WaterChanged -= OnWaterChanged;
+            CancelJob();
+            ReplaceCurrent(null, default);
+        }
+
+        private static void OnHoleChanged()
+        {
+            CancelJob();
+            ReplaceCurrent(null, default);
+            _lastRaster = null;
+            _lastRasterGeneration = -1;
+            _wanted = HoleContext.Hole != null;
+        }
+
+        private static void OnWaterChanged()
+        {
+            // Recolour the samples we already have; no resampling, and no caching (the key has no water level).
+            if (_job != null || _lastRaster == null || _lastRasterGeneration != HoleContext.Generation)
+                return;
+            StartJob(new BakeJob(HoleContext.Generation, _lastRaster, null, CurrentStyle(), HoleContext.Polygons), null);
+        }
+
+        internal static void Tick()
+        {
+            if (Settings.ClearMapCache.Value)
+            {
+                MapCache.Clear();
+                Settings.ClearMapCache.Value = false;
+            }
+
+            if (_wanted && ReadyToStart())
+            {
+                _wanted = false;
+                LoadOrBake();
+            }
+
+            if (_job == null)
+                return;
+            if (_job.Generation != HoleContext.Generation)
+            {
+                CancelJob();
+                return;
+            }
+            Budget.Restart();
+            if (_steps.MoveNext())
+                return;
+            Finish();
+        }
+
+        private static bool ReadyToStart()
+        {
+            if (HoleContext.Hole == null || !HoleContext.BoundsReady)
+                return false;
+            if (TerrainManager.TerrainSize == Vector2.zero)
+                return false;
+            bool drivingRange = SingletonBehaviour<DrivingRangeManager>.HasInstance;
+            return drivingRange || CourseManager.MatchState >= MatchState.HoleOverview;
+        }
+
+        private static MapStyle CurrentStyle() => new MapStyle
+        {
+            WaterHeight = HoleContext.WaterHeight,
+            WaterType = HoleContext.WaterType,
+            Hillshade = Settings.Hillshade.Value,
+            Outlines = true,
+            Boundary = Settings.ShowBoundary.Value,
+            Night = HoleContext.IsNight,
+        };
+
+        private static int StyleKey(MapStyle s) =>
+            StyleVersion * 8 + (s.Hillshade ? 1 : 0) + (s.Boundary ? 2 : 0) + (s.Night ? 4 : 0);
+
+        private static void LoadOrBake()
+        {
+            Rect bounds = HoleContext.BoundsWorld;
+            float mpp = Settings.MapMetresPerPixel.Value;
+            float longest = Mathf.Max(bounds.width, bounds.height);
+            if (longest / mpp > MaxSide)
+                mpp = longest / MaxSide;
+            int w = Mathf.Max(1, Mathf.CeilToInt(bounds.width / mpp));
+            int h = Mathf.Max(1, Mathf.CeilToInt(bounds.height / mpp));
+            var rect = new Rect(bounds.xMin, bounds.yMin, w * mpp, h * mpp);
+
+            MapStyle style = CurrentStyle();
+            string key = MapCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, mpp, StyleKey(style));
+            if (MapCache.TryLoad(key, out Texture2D cached) && cached.width == w && cached.height == h)
+            {
+                ReplaceCurrent(cached, rect);
+                Plugin.Log.LogInfo($"map from cache ({HoleContext.SceneName}, {w}x{h})");
+                return;
+            }
+            if (cached != null)
+                Object.Destroy(cached);
+
+            var raster = new MapRaster(w, h, mpp, bounds.min);
+            _lastRaster = raster;
+            _lastRasterGeneration = HoleContext.Generation;
+            var job = new BakeJob(HoleContext.Generation, raster, (x, y) =>
+            {
+                Vector2 p = raster.PixelCentreWorld(x, y);
+                return TerrainSampler.Sample(p.x, p.y);
+            }, style, HoleContext.Polygons);
+            StartJob(job, key);
+            Plugin.Log.LogInfo($"Building the map for {HoleContext.SceneName} ({w}x{h} at {mpp:0.##} m/px)...");
+        }
+
+        private static void StartJob(BakeJob job, string cacheKey)
+        {
+            _job = job;
+            _key = cacheKey;
+            _saveWhenDone = cacheKey != null;
+            _steps = job.Steps(Budget, Settings.MapBudgetMs.Value).GetEnumerator();
+            Total.Restart();
+        }
+
+        private static void Finish()
+        {
+            BakeJob job = _job;
+            _job = null;
+            _steps = null;
+            if (!job.Completed)
+                return;
+            MapRaster r = job.Raster;
+            var tex = new Texture2D(r.Width, r.Rows, TextureFormat.RGBA32, false);
+            MapCache.Prepare(tex);
+            tex.SetPixels32(job.Output);
+            tex.Apply(false, false);
+            var rect = new Rect(r.OriginWorld.x, r.OriginWorld.y, r.Width * r.MetresPerPixel, r.Rows * r.MetresPerPixel);
+            ReplaceCurrent(tex, rect);
+            if (_saveWhenDone)
+            {
+                MapCache.Save(_key, tex);
+                Plugin.Log.LogInfo($"Map built in {Total.Elapsed.TotalSeconds:0.0} s ({HoleContext.SceneName}).");
+            }
+        }
+
+        private static void CancelJob()
+        {
+            if (_job == null)
+                return;
+            _job.Cancel();
+            _job = null;
+            _steps = null;
+        }
+
+        private static void ReplaceCurrent(Texture2D tex, Rect rect)
+        {
+            if (Current != null && Current != tex)
+                Object.Destroy(Current);
+            Current = tex;
+            CurrentWorldRect = rect;
+        }
+
+        /// <summary>Writes the current map to BepInEx/HenlosMinimap_dump_&lt;scene&gt;.png.</summary>
+        internal static void Dump()
+        {
+            if (Current == null)
+            {
+                Plugin.Log.LogInfo(Building ? "The map is still being built." : "There is no map to save.");
+                return;
+            }
+            string path = Path.Combine(Paths.BepInExRootPath, $"HenlosMinimap_dump_{HoleContext.SceneName}.png");
+            File.WriteAllBytes(path, Current.EncodeToPNG());
+            Plugin.Log.LogInfo($"Map saved to {path}");
+        }
+    }
+}

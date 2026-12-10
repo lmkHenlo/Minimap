@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using UnityEngine;
+
+namespace HenlosMinimap.Dev
+{
+    /// <summary>The per-hole bake: it keeps to its frame budget, can be cancelled, and is cached by the right key.</summary>
+    internal static partial class Tests
+    {
+        private static BakeJob SyntheticJob(int size)
+        {
+            var raster = new MapRaster(size, size, 1f, Vector2.zero);
+            var style = new MapStyle { WaterHeight = 1f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Outlines = true, Boundary = true };
+            var square = new List<Vector2> { new Vector2(10, 10), new Vector2(size - 10, 10), new Vector2(size - 10, size - 10), new Vector2(10, size - 10), new Vector2(10, 10) };
+            return new BakeJob(1, raster, (x, y) => ((byte)((x / 16 + y / 16) % 3), Mathf.Sin(x * 0.1f) * 3f + y * 0.01f), style, new List<IReadOnlyList<Vector2>> { square });
+        }
+
+        private static void MapBuilderTests()
+        {
+            // BakeCompletesUnderBudget
+            BakeJob job = SyntheticJob(256);
+            var budget = new Stopwatch();
+            const float budgetMs = 0.5f;
+
+            // One row of sampling, measured on its own, is the allowed overshoot.
+            var rowTimer = Stopwatch.StartNew();
+            for (int x = 0; x < 256; x++) { _ = ((byte)(x % 3), Mathf.Sin(x * 0.1f) * 3f); }
+            double rowMs = rowTimer.Elapsed.TotalMilliseconds;
+
+            int steps = 0;
+            double worstMs = 0;
+            IEnumerator<bool> it = job.Steps(budget, budgetMs).GetEnumerator();
+            while (true)
+            {
+                budget.Restart();
+                if (!it.MoveNext()) break;
+                worstMs = Math.Max(worstMs, budget.Elapsed.TotalMilliseconds);
+                steps++;
+                if (steps > 100000) break;
+            }
+            Check(job.Completed && job.Output != null && job.Output.Length == 256 * 256, "a 256 x 256 bake completes with a full image");
+            Check(steps > 1, $"and takes more than one frame at 0.5 ms ({steps} steps)");
+            // A composing step can run a few rows past the budget; allow a generous margin for a shared CPU.
+            Check(worstMs < budgetMs + 8 * rowMs + 4.0, $"no step runs far past the budget (worst {worstMs:0.00} ms)");
+
+            // BakeCancelsOnHoleChange (Review Focus 1)
+            BakeJob cancelled = SyntheticJob(128);
+            IEnumerator<bool> c = cancelled.Steps(budget, 0.01f).GetEnumerator();
+            for (int i = 0; i < 3; i++) { budget.Restart(); c.MoveNext(); }
+            cancelled.Cancel();
+            budget.Restart();
+            bool more = c.MoveNext();
+            Check(!more, "a cancelled bake yields no more steps");
+            Check(cancelled.Cancelled && !cancelled.Completed && cancelled.Output == null, "and produces no image");
+
+            // RecomposeReusesSamples: a new water level recolours the same samples without sampling again,
+            // and the boundary is not doubled (which would flip the even-odd inside test).
+            BakeJob first = SyntheticJob(64);
+            foreach (bool _ in first.Steps(new Stopwatch(), 1000f)) { }
+            var square64 = new List<Vector2> { new Vector2(10, 10), new Vector2(54, 10), new Vector2(54, 54), new Vector2(10, 54), new Vector2(10, 10) };
+            var sameStyle = new MapStyle { WaterHeight = 1f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Outlines = true, Boundary = true };
+            var again = new BakeJob(1, first.Raster, null, sameStyle, new List<IReadOnlyList<Vector2>> { square64 });
+            foreach (bool _ in again.Steps(new Stopwatch(), 1000f)) { }
+            bool identical = again.Completed;
+            for (int i = 0; identical && i < first.Output.Length; i++)
+                if (!Same(first.Output[i], again.Output[i])) identical = false;
+            Check(identical, "recomposing the same samples with the same style gives the same image");
+            sameStyle.WaterHeight = 100f;
+            var flooded = new BakeJob(1, first.Raster, null, sameStyle, new List<IReadOnlyList<Vector2>> { square64 });
+            foreach (bool _ in flooded.Steps(new Stopwatch(), 1000f)) { }
+            Check(Same(flooded.Output[32 * 64 + 32], Palette.Water(OutOfBoundsHazard.Water, false)), "a higher water level floods the middle");
+
+            // CacheKeyChangesWithInputs
+            var cup = new Vector3(10f, 5f, 20f);
+            string key = MapCache.Key("Course1_Hole3", "1.5.0-850", cup, 0.75f, 7);
+            Check(key == MapCache.Key("Course1_Hole3", "1.5.0-850", cup, 0.75f, 7), "the same inputs give the same key");
+            Check(key == MapCache.Key("Course1_Hole3", "1.5.0-850", cup + new Vector3(0.04f, 0f, 0f), 0.75f, 7), "a 4 cm cup wobble gives the same key");
+            Check(key != MapCache.Key("Course1_Hole4", "1.5.0-850", cup, 0.75f, 7), "another scene, another key");
+            Check(key != MapCache.Key("Course1_Hole3", "1.5.1-860", cup, 0.75f, 7), "another game version, another key");
+            Check(key != MapCache.Key("Course1_Hole3", "1.5.0-850", cup + new Vector3(1f, 0f, 0f), 0.75f, 7), "the cup moved 1 m, another key");
+            Check(key != MapCache.Key("Course1_Hole3", "1.5.0-850", cup, 0.5f, 7), "another resolution, another key");
+            Check(key != MapCache.Key("Course1_Hole3", "1.5.0-850", cup, 0.75f, 8), "another style, another key");
+            Check(key.Length == 40, "the key is a hex SHA-1");
+        }
+    }
+}

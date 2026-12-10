@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.Splines;
+
+namespace HenlosMinimap
+{
+    /// <summary>The hole being played: cup, tee, playable outline, water level. Watches for hole changes.</summary>
+    internal static class HoleContext
+    {
+        private const int PointsPerCurve = 16;
+        private const float BoundsMargin = 30f;
+        private const float FallbackHalfSize = 400f;
+        private const float WaterCheckSeconds = 0.5f;
+        private const float WaterChangeMetres = 0.25f;
+        private const float BoundsWaitSeconds = 3f;
+
+        internal static GolfHole Hole { get; private set; }
+        /// <summary>Goes up by one on every change of hole, including to no hole.</summary>
+        internal static int Generation { get; private set; }
+        internal static Vector3 Cup { get; private set; }
+        internal static Vector3? Tee { get; private set; }
+        internal static Rect BoundsWorld { get; private set; }
+        internal static IReadOnlyList<IReadOnlyList<Vector2>> Polygons => _polygons;
+        internal static float WaterHeight { get; private set; }
+        internal static OutOfBoundsHazard WaterType { get; private set; }
+        internal static bool IsNight { get; private set; }
+        internal static string SceneName { get; private set; }
+        /// <summary>True once the outline is known, or once it has been waited for long enough.</summary>
+        internal static bool BoundsReady { get; private set; }
+
+        /// <summary>A new hole (or none).</summary>
+        internal static event Action Changed;
+        /// <summary>The water or lava level moved by more than 0.25 m.</summary>
+        internal static event Action WaterChanged;
+
+        private static readonly List<IReadOnlyList<Vector2>> _polygons = new List<IReadOnlyList<Vector2>>();
+        private static float _nextWaterCheck;
+        private static float _holeSince;
+
+        internal static void Tick()
+        {
+            GolfHole hole = GolfHoleManager.MainHole;
+            if (hole != Hole)
+            {
+                Hole = hole;
+                Generation++;
+                Refresh();
+                Changed?.Invoke();
+                return;
+            }
+            if (Hole == null)
+                return;
+
+            if (!BoundsReady)
+            {
+                if (ReadPolygons() || Time.unscaledTime - _holeSince > BoundsWaitSeconds)
+                {
+                    BoundsReady = true;
+                    BoundsWorld = ComputeBounds();
+                }
+            }
+
+            if (Time.unscaledTime >= _nextWaterCheck)
+            {
+                _nextWaterCheck = Time.unscaledTime + WaterCheckSeconds;
+                float h = MainOutOfBoundsHazard.Height;
+                if (Mathf.Abs(h - WaterHeight) > WaterChangeMetres)
+                {
+                    WaterHeight = h;
+                    WaterType = MainOutOfBoundsHazard.Type;
+                    WaterChanged?.Invoke();
+                }
+            }
+        }
+
+        private static void Refresh()
+        {
+            _polygons.Clear();
+            BoundsReady = false;
+            Tee = null;
+            IsNight = false;
+            SceneName = "";
+            _holeSince = Time.unscaledTime;
+            if (Hole == null)
+                return;
+
+            Cup = Hole.transform.position;
+            SceneName = Hole.gameObject.scene.name;
+            foreach (GolfTeeingPlatform platform in GolfTeeManager.ActiveTeeingPlaforms)
+            {
+                if (platform == null) continue;
+                Tee = platform.transform.position;
+                break;
+            }
+            IsNight = ReadIsNight();
+            WaterHeight = MainOutOfBoundsHazard.Height;
+            WaterType = MainOutOfBoundsHazard.Type;
+            _nextWaterCheck = Time.unscaledTime + WaterCheckSeconds;
+            if (ReadPolygons())
+            {
+                BoundsReady = true;
+                BoundsWorld = ComputeBounds();
+            }
+        }
+
+        private static bool ReadIsNight()
+        {
+            try
+            {
+                int index = CourseManager.CurrentHoleGlobalIndex;
+                List<HoleData> all = GameManager.AllCourses?.allHoles;
+                return all != null && index >= 0 && index < all.Count && all[index] != null && all[index].IsNight;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>Samples the level's boundary curves into one closed polygon per curve group.</summary>
+        private static bool ReadPolygons()
+        {
+            NativeArray<BezierCurve> curves = BoundsManager.LevelBoundsWorldCurves;
+            NativeArray<int> starts = BoundsManager.LevelBoundsCurveStartIndices;
+            if (!curves.IsCreated || !starts.IsCreated || curves.Length == 0 || starts.Length == 0)
+                return false;
+            _polygons.Clear();
+            for (int g = 0; g < starts.Length; g++)
+            {
+                int from = starts[g];
+                int to = g + 1 < starts.Length ? starts[g + 1] : curves.Length;
+                if (from < 0 || to > curves.Length || to - from < 1)
+                    continue;
+                var points = new List<Vector2>((to - from) * PointsPerCurve + 1);
+                for (int c = from; c < to; c++)
+                for (int k = 0; k < PointsPerCurve; k++)
+                {
+                    Vector3 p = CurveUtility.EvaluatePosition(curves[c], k / (float)PointsPerCurve);
+                    points.Add(new Vector2(p.x, p.z));
+                }
+                if (points.Count >= 3)
+                {
+                    points.Add(points[0]);
+                    _polygons.Add(points);
+                }
+            }
+            return _polygons.Count > 0;
+        }
+
+        private static Rect ComputeBounds()
+        {
+            if (_polygons.Count == 0)
+                return new Rect(Cup.x - FallbackHalfSize, Cup.z - FallbackHalfSize, 2f * FallbackHalfSize, 2f * FallbackHalfSize);
+            float minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue;
+            foreach (IReadOnlyList<Vector2> polygon in _polygons)
+            foreach (Vector2 p in polygon)
+            {
+                minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x);
+                minZ = Mathf.Min(minZ, p.y); maxZ = Mathf.Max(maxZ, p.y);
+            }
+            return Rect.MinMaxRect(minX - BoundsMargin, minZ - BoundsMargin, maxX + BoundsMargin, maxZ + BoundsMargin);
+        }
+    }
+}

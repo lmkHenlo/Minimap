@@ -75,6 +75,13 @@ namespace HenlosMinimap
                 MarkLine(px[px.Length - 1], px[0]);
         }
 
+        /// <summary>Forgets the boundary polygons, so they can be drawn again for a new composition.</summary>
+        internal void ClearBoundary()
+        {
+            _polygons.Clear();
+            System.Array.Clear(_boundary, 0, _boundary.Length);
+        }
+
         private void MarkLine(Vector2 a, Vector2 b)
         {
             int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(a, b) * 2f));

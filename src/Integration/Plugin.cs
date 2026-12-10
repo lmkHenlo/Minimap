@@ -25,11 +25,25 @@ namespace HenlosMinimap
                 Log.LogWarning($"Not found in this version of the game: {missing}");
 
             Harmony = new Harmony(Guid);
+            if (GameAccess.FeatureWorks(GameAccess.MapFeature))
+                MapBuilder.Init();
             Log.LogInfo($"{Name} {Version} loaded.");
+        }
+
+        private void Update()
+        {
+            if (GameAccess.FeatureWorks(GameAccess.MapFeature))
+            {
+                HoleContext.Tick();
+                MapBuilder.Tick();
+                if (Keys.Pressed(Settings.DebugDumpKey.Value))
+                    MapBuilder.Dump();
+            }
         }
 
         private void OnDestroy()
         {
+            MapBuilder.Shutdown();
             Harmony?.UnpatchSelf();
         }
     }
