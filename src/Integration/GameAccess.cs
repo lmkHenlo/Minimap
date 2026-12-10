@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using Unity.Collections;
+using UnityEngine;
 
 namespace HenlosMinimap
 {
@@ -40,6 +41,7 @@ namespace HenlosMinimap
         internal const string MapFeature = "hole map";
         internal const string ViewFeature = "minimap view";
         internal const string LayoutFeature = "layout editing";
+        internal const string HudFadeFeature = "fading with the game HUD";
 
         /// <summary>The members looked up by name or used across a game update boundary.</summary>
         internal static readonly Need[] Needs =
@@ -64,6 +66,7 @@ namespace HenlosMinimap
             new Need("CameraModuleController", "CurrentModuleType", Kind.Property, ViewFeature),
             new Need("CameraModuleController", "TryGetOrbitModule", Kind.Method, ViewFeature),
             new Need("CameraModuleController", "TryGetFirstPersonModule", Kind.Method, ViewFeature),
+            new Need("HudManager", "canvasGroup", Kind.Field, HudFadeFeature, "UnityEngine.CanvasGroup"),
         };
 
         private static readonly List<string> _missing = new List<string>();
@@ -76,6 +79,7 @@ namespace HenlosMinimap
         private static AccessTools.FieldRef<NativeArray<PlayerGolfer.SwingDistanceEstimation>> _estimated;
         private static AccessTools.FieldRef<NativeArray<float>> _speeds;
         private static AccessTools.FieldRef<NativeReference<float>> _flagSpeed;
+        private static AccessTools.FieldRef<HudManager, CanvasGroup> _hudGroup;
 
         internal static bool FeatureWorks(string feature) => !_brokenFeatures.Contains(feature);
 
@@ -99,6 +103,12 @@ namespace HenlosMinimap
             }
             if (FeatureWorks(FanFeature))
                 _speeds = StaticRef<NativeArray<float>>("distanceEstimationNormalizedInitialSpeeds");
+
+            if (FeatureWorks(HudFadeFeature))
+            {
+                try { _hudGroup = AccessTools.FieldRefAccess<HudManager, CanvasGroup>("canvasGroup"); }
+                catch (Exception e) { _missing.Add($"HudManager.canvasGroup could not be read ({e.GetType().Name})"); }
+            }
 
             ShotEstimateReady = FeatureWorks(ShotFeature) && _estimated != null && _flagSpeed != null;
             ReachFanReady = ShotEstimateReady && FeatureWorks(FanFeature) && _speeds != null;
@@ -147,6 +157,15 @@ namespace HenlosMinimap
         {
             NativeReference<float> r = _flagSpeed();
             return r.IsCreated ? r.Value : -1f;
+        }
+
+        /// <summary>How visible the game's HUD is (0 to 1); 1 when it can't be read.</summary>
+        internal static float HudAlpha()
+        {
+            if (_hudGroup == null || !SingletonBehaviour<HudManager>.HasInstance)
+                return 1f;
+            CanvasGroup group = _hudGroup(SingletonBehaviour<HudManager>.Instance);
+            return group != null ? group.alpha : 1f;
         }
 
         /// <summary>The gameplay camera's yaw in degrees (Unity convention: 0 = +Z, 90 = +X).</summary>

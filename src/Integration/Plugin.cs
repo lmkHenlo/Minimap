@@ -1,6 +1,7 @@
 using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
+using UnityEngine;
 
 namespace HenlosMinimap
 {
@@ -14,6 +15,10 @@ namespace HenlosMinimap
 
         internal static ManualLogSource Log;
         internal static Harmony Harmony;
+
+        private MinimapView _view;
+        private Vector2 _lastAnchor = new Vector2(-1f, -1f);
+        private Vector2 _lastSize;
 
         private void Awake()
         {
@@ -39,11 +44,41 @@ namespace HenlosMinimap
                 if (Keys.Pressed(Settings.DebugDumpKey.Value))
                     MapBuilder.Dump();
             }
+            if (_view != null && Keys.Pressed(Settings.ToggleKey.Value))
+                _view.Hidden = !_view.Hidden;
+        }
+
+        private void LateUpdate()
+        {
+            if (!GameAccess.FeatureWorks(GameAccess.ViewFeature))
+                return;
+            if (_view == null)
+            {
+                if (GameManager.LocalPlayerInfo == null)
+                    return;
+                _view = new MinimapView();
+            }
+            ApplyLayout();
+            _view.Tick(Time.unscaledDeltaTime, null);
+        }
+
+        private void ApplyLayout()
+        {
+            Vector2 canvas = _view.CanvasSize;
+            float h = canvas.y * Settings.HeightPercent.Value / 100f;
+            var size = new Vector2(h * Settings.Aspect.Value, h);
+            var anchor = new Vector2(Settings.AnchorX.Value, Settings.AnchorY.Value);
+            if (anchor == _lastAnchor && size == _lastSize)
+                return;
+            _lastAnchor = anchor;
+            _lastSize = size;
+            _view.SetLayout(anchor, size);
         }
 
         private void OnDestroy()
         {
             MapBuilder.Shutdown();
+            _view?.Destroy();
             Harmony?.UnpatchSelf();
         }
     }

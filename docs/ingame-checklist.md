@@ -20,3 +20,14 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] A second visit to a hole logs `map from cache`.
 - [ ] Quitting to the menu while a map is building logs no exception.
 - [ ] On a hole with rising water or lava, the map's water area follows the level.
+
+## Task 5: Minimap view
+
+On three different holes, with `RotateWithCamera` on and then off:
+
+- [ ] Walk to the cup and to the tee: the flag and tee markers meet the local arrow at the real spots, within 2 m.
+- [ ] Spin the camera: with rotation on, the map turns and the arrow stays pointing up, and the N badge circles the rim; with rotation off, the map stays north-up and the arrow turns.
+- [ ] Your ball's ring pulses while the ball moves and sits still when it stops.
+- [ ] The minimap fades out with the game HUD (hole overview, menus) and comes back with it.
+- [ ] The toggle key (if set) hides and shows it.
+- [ ] No exceptions in the log across a full match including hole changes.
