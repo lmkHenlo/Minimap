@@ -11,6 +11,7 @@ namespace HenlosMinimap.Dev
         internal static int Run()
         {
             SettingsTests();
+            CoreTests();
 
             Console.WriteLine($"{_passed} passed, {_failed} failed");
             return _failed == 0 ? 0 : 1;

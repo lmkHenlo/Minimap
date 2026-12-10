@@ -61,7 +61,7 @@ namespace HenlosMinimap
             ResetLayout = cfg.Bind("Layout", "ResetLayout", false, "Set to true to put the minimap back in its default place and size. It turns itself off again.");
 
             RotateWithCamera = cfg.Bind("Map", "RotateWithCamera", true, "Turn the map with the camera so the way you look is always up. Off shows north up.");
-            ZoomMeters = cfg.Bind("Map", "ZoomMeters", 160f, new ConfigDescription("How many metres of the hole the minimap shows across.", new AcceptableValueRange<float>(60f, 600f)));
+            ZoomMeters = cfg.Bind("Map", "ZoomMeters", 160f, new ConfigDescription("How many metres of the hole the minimap shows from top to bottom.", new AcceptableValueRange<float>(60f, 600f)));
             AutoZoomWhileAiming = cfg.Bind("Map", "AutoZoomWhileAiming", true, "Zoom out while lined up at your ball so the whole shot line fits.");
             Hillshade = cfg.Bind("Map", "Hillshade", true, "Shade slopes so hills and dips are visible on the map.");
             ShowBoundary = cfg.Bind("Map", "ShowBoundary", true, "Draw the edge of the playable area.");
