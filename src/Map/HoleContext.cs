@@ -25,6 +25,10 @@ namespace HenlosMinimap
         internal static IReadOnlyList<IReadOnlyList<Vector2>> Polygons => _polygons;
         internal static float WaterHeight { get; private set; }
         internal static OutOfBoundsHazard WaterType { get; private set; }
+        /// <summary>Separate pools of water or lava with their own levels (the game's secondary hazards).</summary>
+        internal static IReadOnlyList<WaterPool> Pools => _pools;
+        /// <summary>Sums up the pools (count, levels to 0.25 m, types), the same every visit, for saved-tile keys.</summary>
+        internal static int PoolsKey { get; private set; }
         internal static bool IsNight { get; private set; }
         internal static string SceneName { get; private set; }
         /// <summary>True once the outline is known, or once it has been waited for long enough.</summary>
@@ -36,6 +40,7 @@ namespace HenlosMinimap
         internal static event Action WaterChanged;
 
         private static readonly List<IReadOnlyList<Vector2>> _polygons = new List<IReadOnlyList<Vector2>>();
+        private static readonly List<WaterPool> _pools = new List<WaterPool>();
         private static float _nextWaterCheck;
         private static float _holeSince;
 
@@ -71,7 +76,10 @@ namespace HenlosMinimap
             {
                 _nextWaterCheck = Time.unscaledTime + WaterCheckSeconds;
                 float h = MainOutOfBoundsHazard.Height;
-                if (Mathf.Abs(h - WaterHeight) > WaterChangeMetres)
+                bool poolsChanged = PoolCount() != _pools.Count;
+                if (poolsChanged)
+                    ReadPools();
+                if (Mathf.Abs(h - WaterHeight) > WaterChangeMetres || poolsChanged)
                 {
                     WaterHeight = h;
                     WaterType = MainOutOfBoundsHazard.Type;
@@ -83,6 +91,7 @@ namespace HenlosMinimap
         private static void Refresh()
         {
             _polygons.Clear();
+            _pools.Clear();
             BoundsReady = false;
             Tee = null;
             IsNight = false;
@@ -97,12 +106,41 @@ namespace HenlosMinimap
             IsNight = ReadIsNight();
             WaterHeight = MainOutOfBoundsHazard.Height;
             WaterType = MainOutOfBoundsHazard.Type;
+            ReadPools();
             _nextWaterCheck = Time.unscaledTime + WaterCheckSeconds;
             if (ReadPolygons())
             {
                 BoundsReady = true;
                 BoundsWorld = ComputeBounds();
             }
+        }
+
+        private static int PoolCount()
+        {
+            if (!GameAccess.FeatureWorks(GameAccess.PoolsFeature))
+                return 0;
+            NativeList<BoundsManager.SecondaryOutOfBoundsHazardInstance> list = BoundsManager.SecondaryOutOfBoundsHazardInstances;
+            return list.IsCreated ? list.Length : 0;
+        }
+
+        /// <summary>Reads the pools the game has registered (they register as their scene objects enable).</summary>
+        private static void ReadPools()
+        {
+            _pools.Clear();
+            PoolsKey = 0;
+            if (!GameAccess.FeatureWorks(GameAccess.PoolsFeature))
+                return;
+            NativeList<BoundsManager.SecondaryOutOfBoundsHazardInstance> list = BoundsManager.SecondaryOutOfBoundsHazardInstances;
+            if (!list.IsCreated)
+                return;
+            for (int i = 0; i < list.Length; i++)
+            {
+                BoundsManager.SecondaryOutOfBoundsHazardInstance h = list[i];
+                _pools.Add(new WaterPool(h.worldToLocal, new Vector2(h.localHorizontalMin.x, h.localHorizontalMin.y),
+                                         new Vector2(h.localHorizontalMax.x, h.localHorizontalMax.y), h.worldHeight, h.type));
+                PoolsKey = PoolsKey * 31 + Mathf.RoundToInt(h.worldHeight * 4f) * 4 + (int)h.type;
+            }
+            PoolsKey = PoolsKey * 31 + _pools.Count;
         }
 
         /// <summary>The first active tee platform, if any (platforms can register after the hole does).</summary>

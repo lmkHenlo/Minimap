@@ -43,6 +43,7 @@ namespace HenlosMinimap
         internal const string LayoutFeature = "layout editing";
         internal const string HudFadeFeature = "fading with the game HUD";
         internal const string InputBlockFeature = "pausing game input while editing the layout";
+        internal const string PoolsFeature = "pools of water and lava on the map";
 
         /// <summary>The members looked up by name or used across a game update boundary.</summary>
         internal static readonly Need[] Needs =
@@ -68,6 +69,7 @@ namespace HenlosMinimap
             new Need("CameraModuleController", "TryGetOrbitModule", Kind.Method, ViewFeature),
             new Need("CameraModuleController", "TryGetFirstPersonModule", Kind.Method, ViewFeature),
             new Need("HudManager", "canvasGroup", Kind.Field, HudFadeFeature, "UnityEngine.CanvasGroup"),
+            new Need("BoundsManager", "SecondaryOutOfBoundsHazardInstances", Kind.Property, PoolsFeature),
             new Need("PauseMenu", "IsPaused", Kind.Property, HudFadeFeature),
             new Need("PlayerInput", "Update", Kind.Method, InputBlockFeature),
         };

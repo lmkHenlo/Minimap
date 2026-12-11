@@ -8,6 +8,8 @@ namespace HenlosMinimap
     {
         internal float WaterHeight;
         internal OutOfBoundsHazard WaterType;
+        /// <summary>Separate pools with their own levels; inside a pool's area only its level counts.</summary>
+        internal IReadOnlyList<WaterPool> Pools;
         internal bool Hillshade;
         /// <summary>Shade the ground just inside the playable area's edge.</summary>
         internal bool Boundary;
@@ -53,7 +55,7 @@ namespace HenlosMinimap
         private readonly float[] _lineDist;
         /// <summary>The ground types after removing single-pixel speckle.</summary>
         private readonly byte[] _clean;
-        /// <summary>What each pixel shows after clean-up: its ground type, or <see cref="WaterClass"/>.</summary>
+        /// <summary>What each pixel shows after clean-up: its ground type, or <see cref="WaterClass"/> + the water type.</summary>
         private readonly short[] _class;
         /// <summary>1 where a pixel's row neighbours within the blend radius all show the same as it.</summary>
         private readonly byte[] _rowSame;
@@ -192,7 +194,7 @@ namespace HenlosMinimap
                     int i = y * Width + x;
                     byte l = Majority(x, y);
                     _clean[i] = l;
-                    _class[i] = l != NoTerrain && Height[i] < style.WaterHeight ? WaterClass : l;
+                    _class[i] = l == NoTerrain ? l : WaterAt(x, y, Height[i], style, l);
                 }
                 if (++done == rowsPerStep)
                 {
@@ -231,19 +233,41 @@ namespace HenlosMinimap
         private struct Context
         {
             internal readonly MapStyle Style;
-            internal readonly Color32 Water, Oob;
+            internal readonly Color32 Oob;
+            /// <summary>Colour per water type (water, fog, lava), by <see cref="OutOfBoundsHazard"/> value.</summary>
+            internal readonly Color32[] Waters;
             /// <summary>Colour per ground type (night applied), looked up once.</summary>
             internal readonly Color32[] Layers;
 
             internal Context(MapStyle style)
             {
                 Style = style;
-                Water = Palette.Water(style.WaterType, style.Night);
+                Waters = new Color32[3];
+                for (int t = 0; t < Waters.Length; t++)
+                    Waters[t] = Palette.Water((OutOfBoundsHazard)t, style.Night);
                 Oob = Palette.OutOfBounds;
                 Layers = new Color32[256];
                 for (int l = 0; l < 256; l++)
                     Layers[l] = Palette.ForLayer((TerrainLayer)l, style.Night);
             }
+        }
+
+        /// <summary>
+        /// What covers a pixel's ground: the first pool whose area holds it decides (its type at or below its level,
+        /// else dry ground), as in the game; outside every pool, the main water level.
+        /// </summary>
+        private short WaterAt(int x, int y, float height, MapStyle style, byte layer)
+        {
+            IReadOnlyList<WaterPool> pools = style.Pools;
+            if (pools != null && pools.Count > 0)
+            {
+                Vector2 w = PixelCentreWorld(x, y);
+                var p = new Vector3(w.x, height, w.y);
+                for (int k = 0; k < pools.Count; k++)
+                    if (pools[k].Contains(p))
+                        return height <= pools[k].Height ? (short)(WaterClass + (int)pools[k].Type) : layer;
+            }
+            return height < style.WaterHeight ? (short)(WaterClass + (int)style.WaterType) : layer;
         }
 
         /// <summary>The most common ground type in the 3 x 3 around a pixel; a tie keeps the pixel's own.</summary>
@@ -345,8 +369,8 @@ namespace HenlosMinimap
 
         private Color32 Solid(int i, float shade, ref Context c)
         {
-            if (_class[i] == WaterClass)
-                return c.Water;
+            if (_class[i] >= WaterClass)
+                return c.Waters[Mathf.Clamp(_class[i] - WaterClass, 0, c.Waters.Length - 1)];
             Color32 colour = c.Layers[_clean[i]];
             return shade != 1f ? Scale(colour, shade) : colour;
         }
@@ -371,8 +395,8 @@ namespace HenlosMinimap
                     float f = 1f;
                     if (_clean[j] == NoTerrain)
                         s = c.Oob;
-                    else if (_class[j] == WaterClass)
-                        s = c.Water;
+                    else if (_class[j] >= WaterClass)
+                        s = c.Waters[Mathf.Clamp(_class[j] - WaterClass, 0, c.Waters.Length - 1)];
                     else
                     {
                         s = c.Layers[_clean[j]];

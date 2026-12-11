@@ -224,7 +224,8 @@ namespace HenlosMinimap
             return true;
         }
 
-        private static int WaterKey() => Mathf.RoundToInt(HoleContext.WaterHeight / WaterStep);
+        /// <summary>The water state a tile was drawn for: the main level (in steps) and which reading of the pools.</summary>
+        private static int WaterKey() => Mathf.RoundToInt(HoleContext.WaterHeight / WaterStep) * 1000 + (HoleContext.PoolsKey & 0x7fffffff) % 1000;
 
         private static void CancelJob()
         {

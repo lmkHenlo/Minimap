@@ -20,6 +20,7 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] A second visit to a hole logs `map from cache`.
 - [ ] Quitting to the menu while a map is building logs no exception.
 - [ ] On a hole with rising water or lava, the map's water area follows the level.
+- [ ] Inland ponds and pools (separate from the main water, like the pond beside the sand on the forest course) show as water or lava on the map, with their real shoreline.
 - [ ] There are no white or light outlines anywhere: ground types and shorelines blend into each other over about a metre, with no stair steps or scattered single pixels, at the closest zoom (60 m) and the widest (600 m), while turning with the camera.
 - [ ] The playable area's edge shows as a soft shadow on the inside, with no line; with `Map > ShowBoundary` off there is no shadow.
 - [ ] Neighbouring surfaces are still easy to tell apart on every course (fairway, green, rough, sand, ash, road, ice and breakable ice), with no outlines to help.

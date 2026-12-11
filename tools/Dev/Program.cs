@@ -27,6 +27,8 @@ namespace HenlosMinimap.Dev
                         return 2;
                     }
                     return Check(args[1]);
+                case "il":
+                    return Il(args[1], args[2], args[3]);
                 case "members":
                     return Members(args[1], args[2]);
                 case "render":
@@ -35,6 +37,22 @@ namespace HenlosMinimap.Dev
                     Console.Error.WriteLine("Unknown task. Use: test | check <Managed dir> | render <out.rgb> [size]");
                     return 2;
             }
+        }
+
+        /// <summary>Dev aid: prints the IL of a game method (type full name, method name).</summary>
+        private static int Il(string managedDir, string typeName, string methodName)
+        {
+            using AssemblyDefinition game = AssemblyDefinition.ReadAssembly(Path.Combine(managedDir, "GameAssembly.dll"));
+            foreach (TypeDefinition t in game.MainModule.GetTypes())
+                if (t.FullName == typeName)
+                    foreach (MethodDefinition m in t.Methods)
+                        if (m.Name == methodName && m.HasBody)
+                        {
+                            Console.WriteLine($"{m.FullName}");
+                            foreach (Mono.Cecil.Cil.Instruction i in m.Body.Instructions)
+                                Console.WriteLine($"  {i}");
+                        }
+            return 0;
         }
 
         /// <summary>Dev aid: lists the members of game types whose name matches <paramref name="pattern"/>.</summary>
