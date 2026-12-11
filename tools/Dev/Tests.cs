@@ -28,6 +28,7 @@ namespace HenlosMinimap.Dev
             PngLoadTests();
             SampleFileTests();
             WaterStepTests();
+            ShorelineTests();
             DefaultLayoutTests();
             PlacesTests();
             JumpPadTests();

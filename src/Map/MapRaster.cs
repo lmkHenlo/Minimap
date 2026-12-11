@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using UnityEngine;
@@ -55,6 +56,16 @@ namespace HenlosMinimap
         private float[] _height;
         private bool[] _sampled;
         private int _busy;
+        // What the last full composition drew, so a later level change can patch it in place (RecolourInPlace).
+        private bool _composed;
+        private Color32[] _composedInto;
+        private bool _composedHillshade, _composedBoundary, _composedNight;
+        private byte[] _dirty;
+        private bool[] _dirtyRows;
+        private readonly List<int> _changed = new List<int>();
+
+        /// <summary>The 32 px blocks the last in-place recolour changed (for patching mipmaps); cleared by the patch.</summary>
+        internal bool[] DirtyBlocks { get; private set; }
 
         /// <summary>Distance in pixels from each pixel centre to the nearest boundary line (capped).</summary>
         private float[] _lineDist;
@@ -223,6 +234,7 @@ namespace HenlosMinimap
                 rowsPerStep = 1;
             EnsureSamples();
             EnsureComposeBuffers();
+            _composed = false;
             int done = 0;
             for (int y = 0; y < Rows; y++)
             {
@@ -263,6 +275,11 @@ namespace HenlosMinimap
                     yield return true;
                 }
             }
+            _composed = true;
+            _composedInto = output;
+            _composedHillshade = style.Hillshade;
+            _composedBoundary = style.Boundary;
+            _composedNight = style.Night;
             if (done > 0)
                 yield return true;
         }
@@ -346,15 +363,107 @@ namespace HenlosMinimap
         /// <summary>Marks the pixels of row <paramref name="y"/> whose row neighbours within the blend reach match them.</summary>
         private void MarkRowSame(int y)
         {
-            int r = _blendReach, row = y * Width;
+            int row = y * Width;
             for (int x = 0; x < Width; x++)
+                _rowSame[row + x] = RowSameAt(x, row);
+        }
+
+        private byte RowSameAt(int x, int row)
+        {
+            int r = _blendReach;
+            short key = _class[row + x];
+            for (int d = -r; d <= r; d++)
+                if (_class[row + Mathf.Clamp(x + d, 0, Width - 1)] != key)
+                    return 0;
+            return 1;
+        }
+
+        /// <summary>
+        /// Whether a new water level can be drawn by patching <paramref name="output"/>: it is the picture this raster
+        /// last composed in full, with the same look (shading, edge shadow, night).
+        /// </summary>
+        internal bool CanRecolourInPlace(MapStyle style, Color32[] output) =>
+            _composed && output != null && ReferenceEquals(output, _composedInto) && style.Hillshade == _composedHillshade &&
+            style.Boundary == _composedBoundary && style.Night == _composedNight;
+
+        /// <summary>
+        /// Draws a new water level by patching the shown picture: only pixels that turn to or from water change, and
+        /// the pixels within the blend reach of them (a pixel's colour depends on nothing further; hill shading only
+        /// on heights). Marks the changed 32 px blocks in <see cref="DirtyBlocks"/>. Returns how many pixels turned,
+        /// or -1 if cancelled (then the next recolour must be a full one).
+        /// </summary>
+        internal int RecolourInPlace(MapStyle style, Color32[] output, Func<bool> cancelled)
+        {
+            int w = Width, h = Rows, r = _blendReach;
+            _composed = false; // until this finishes, the picture and the raster don't agree
+            _changed.Clear();
+            for (int y = 0; y < h; y++)
             {
-                short key = _class[row + x];
-                byte same = 1;
-                for (int d = -r; d <= r; d++)
-                    if (_class[row + Mathf.Clamp(x + d, 0, Width - 1)] != key) { same = 0; break; }
-                _rowSame[row + x] = same;
+                if (cancelled != null && (y & 63) == 0 && cancelled())
+                    return -1;
+                int row = y * w;
+                for (int x = 0; x < w; x++)
+                {
+                    int i = row + x;
+                    byte l = _clean[i];
+                    if (l == NoTerrain)
+                        continue;
+                    short c = WaterAt(x, y, _height[i], style, l);
+                    if (c != _class[i])
+                    {
+                        _class[i] = c;
+                        _changed.Add(i);
+                    }
+                }
             }
+
+            if (_dirty == null || _dirty.Length != w * h)
+            {
+                _dirty = new byte[w * h];
+                _dirtyRows = new bool[h];
+            }
+            int blocks = MipChain.BlocksAcross(w) * MipChain.BlocksAcross(h);
+            if (DirtyBlocks == null || DirtyBlocks.Length != blocks)
+                DirtyBlocks = new bool[blocks];
+            foreach (int i in _changed)
+            {
+                int y = i / w, x = i - y * w, row = y * w;
+                for (int d = -r; d <= r; d++)
+                {
+                    int xx = x + d;
+                    if (xx >= 0 && xx < w)
+                        _rowSame[row + xx] = RowSameAt(xx, row);
+                }
+                int x0 = Math.Max(0, x - r), x1 = Math.Min(w - 1, x + r), y0 = Math.Max(0, y - r), y1 = Math.Min(h - 1, y + r);
+                for (int yy = y0; yy <= y1; yy++)
+                {
+                    _dirtyRows[yy] = true;
+                    int rr = yy * w;
+                    for (int xx = x0; xx <= x1; xx++)
+                        _dirty[rr + xx] = 1;
+                }
+                MipChain.MarkDirty(DirtyBlocks, w, x0, y0, x1, y1);
+            }
+
+            var inside = new bool[w];
+            var ctx = new Context(style);
+            for (int y = 0; y < h; y++)
+            {
+                if (!_dirtyRows[y])
+                    continue;
+                _dirtyRows[y] = false;
+                FillInside(y, inside);
+                int row = y * w;
+                for (int x = 0; x < w; x++)
+                {
+                    if (_dirty[row + x] == 0)
+                        continue;
+                    _dirty[row + x] = 0;
+                    output[row + x] = Pixel(x, y, inside[x], ref ctx);
+                }
+            }
+            _composed = true;
+            return _changed.Count;
         }
 
         /// <summary>True when everything within the blend reach shows the same as this pixel: no blending needed.</summary>

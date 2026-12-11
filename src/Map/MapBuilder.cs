@@ -330,7 +330,7 @@ namespace HenlosMinimap
             if (!_saveWhenDone)
             {
                 _statsScene = HoleContext.SceneName;
-                Recolours.Add((float)upload.Elapsed.TotalMilliseconds, colourMs);
+                Recolours.Add((float)upload.Elapsed.TotalMilliseconds, colourMs, job.InPlace);
             }
             var rect = new Rect(r.OriginWorld.x, r.OriginWorld.y, r.Width * r.MetresPerPixel, r.Rows * r.MetresPerPixel);
             ReplaceCurrent(tex, rect);

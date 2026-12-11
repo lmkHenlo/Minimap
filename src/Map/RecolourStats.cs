@@ -5,11 +5,14 @@ namespace HenlosMinimap
     {
         internal int Count { get; private set; }
         internal float MaxUploadMs { get; private set; }
+        /// <summary>Recolours that only redrew the shoreline (patched the shown picture in place).</summary>
+        internal int InPlace { get; private set; }
         private double _uploadMs, _colourMs;
 
-        internal void Add(float uploadMs, float colourMs)
+        internal void Add(float uploadMs, float colourMs, bool inPlace)
         {
             Count++;
+            if (inPlace) InPlace++;
             _uploadMs += uploadMs;
             _colourMs += colourMs;
             if (uploadMs > MaxUploadMs) MaxUploadMs = uploadMs;
@@ -18,6 +21,7 @@ namespace HenlosMinimap
         internal void Reset()
         {
             Count = 0;
+            InPlace = 0;
             MaxUploadMs = 0f;
             _uploadMs = _colourMs = 0;
         }
@@ -27,7 +31,7 @@ namespace HenlosMinimap
         {
             if (Count == 0)
                 return null;
-            return $"Followed the water on {scene}: {Count} recolours; upload {(_uploadMs / Count):0.0} ms on average, " +
+            return $"Followed the water on {scene}: {Count} recolours ({InPlace} shoreline-only); upload {(_uploadMs / Count):0.0} ms on average, " +
                    $"{MaxUploadMs:0.0} ms at most (main thread); colouring {(_colourMs / Count):0} ms on average (worker).";
         }
     }

@@ -30,6 +30,8 @@ namespace HenlosMinimap
         private Exception _workerError;
         private Color32[] _workerOutput;
         private Color32[][] _workerMips;
+        private bool _workerInPlace;
+        private int _workerChanged;
 
         internal bool Cancelled => _cancelled;
         internal bool Completed { get; private set; }
@@ -39,6 +41,10 @@ namespace HenlosMinimap
         internal Color32[] Output { get; private set; }
         /// <summary>With buildMips: the smaller levels, half size each down to 1 x 1 (level 1 first).</summary>
         internal Color32[][] Mips { get; private set; }
+        /// <summary>The level change was drawn by patching the shown picture (only the shoreline), not in full.</summary>
+        internal bool InPlace { get; private set; }
+        /// <summary>With <see cref="InPlace"/>: how many pixels turned to or from water.</summary>
+        internal int ChangedPixels { get; private set; }
 
         /// <param name="buffers">Arrays from a finished job of the same size to fill again, instead of allocating.</param>
         internal BakeJob(int generation, MapRaster raster, Func<int, int, (byte layer, float height)> sample,
@@ -120,6 +126,8 @@ namespace HenlosMinimap
             if (Gone() || Error != null) yield break;
             Output = _workerOutput;
             Mips = _workerMips;
+            InPlace = _workerInPlace;
+            ChangedPixels = _workerChanged;
             Completed = true;
         }
 
@@ -158,11 +166,35 @@ namespace HenlosMinimap
         /// <summary>Worker: the boundary, the colours and (if asked) the mipmaps.</summary>
         private void Compose()
         {
+            int n = Raster.Width * Raster.Rows;
+            Color32[] shown = _buffers?.Output;
+            if (_sample == null && shown != null && shown.Length == n && Raster.CanRecolourInPlace(_style, shown))
+            {
+                int changed = Raster.RecolourInPlace(_style, shown, () => _cancelled);
+                if (changed < 0)
+                    return; // cancelled: the raster now asks for a full recolour next time
+                Color32[][] patched = null;
+                if (_buildMips)
+                {
+                    patched = _buffers.Mips;
+                    if (MipChain.Fits(patched, Raster.Width, Raster.Rows))
+                        MipChain.Update(patched, shown, Raster.Width, Raster.Rows, Raster.DirtyBlocks);
+                    else
+                        patched = MipChain.Build(shown, Raster.Width, Raster.Rows, patched);
+                }
+                if (Raster.DirtyBlocks != null)
+                    Array.Clear(Raster.DirtyBlocks, 0, Raster.DirtyBlocks.Length);
+                _workerOutput = shown;
+                _workerMips = patched;
+                _workerInPlace = true;
+                _workerChanged = changed;
+                return;
+            }
+
             Raster.ClearBoundary();
             if (_polygons != null)
                 foreach (Vector2[] polygon in _polygons)
                     Raster.DrawBoundary(polygon);
-            int n = Raster.Width * Raster.Rows;
             Color32[] output = _buffers?.Output != null && _buffers.Output.Length == n ? _buffers.Output : new Color32[n];
             foreach (bool _ in Raster.ComposeSteps(_style, output, WorkerRowsPerCheck))
                 if (_cancelled)
@@ -191,6 +223,74 @@ namespace HenlosMinimap
     /// <summary>Mipmap levels made on the CPU (off the main thread), the sizes Unity expects.</summary>
     internal static class MipChain
     {
+        private const int BlockShift = 5; // 32 px blocks
+
+        internal static int BlocksAcross(int size) => (size + (1 << BlockShift) - 1) >> BlockShift;
+
+        /// <summary>Marks the blocks covering pixels x0..x1, y0..y1 (inclusive) of a picture <paramref name="width"/> wide.</summary>
+        internal static void MarkDirty(bool[] blocks, int width, int x0, int y0, int x1, int y1)
+        {
+            int across = BlocksAcross(width);
+            for (int by = Math.Max(0, y0) >> BlockShift; by <= y1 >> BlockShift; by++)
+            for (int bx = Math.Max(0, x0) >> BlockShift; bx <= x1 >> BlockShift; bx++)
+                blocks[by * across + bx] = true;
+        }
+
+        /// <summary>Whether <paramref name="levels"/> is a full chain for a picture of this size (as Build makes).</summary>
+        internal static bool Fits(Color32[][] levels, int width, int height)
+        {
+            if (levels == null)
+                return false;
+            int w = width, h = height, k = 0;
+            while (w > 1 || h > 1)
+            {
+                w = Math.Max(1, w >> 1);
+                h = Math.Max(1, h >> 1);
+                if (k >= levels.Length || levels[k] == null || levels[k].Length != w * h)
+                    return false;
+                k++;
+            }
+            return k == levels.Length;
+        }
+
+        /// <summary>
+        /// Recomputes, in every level, only the pixels under the marked blocks of <paramref name="pixels"/>, exactly as
+        /// <see cref="Build"/> would. The blocks are left marked (the caller clears them).
+        /// </summary>
+        internal static void Update(Color32[][] levels, Color32[] pixels, int width, int height, bool[] blocks)
+        {
+            int across = BlocksAcross(width), down = BlocksAcross(height);
+            Color32[] src = pixels;
+            int w = width, h = height;
+            for (int k = 0; k < levels.Length; k++)
+            {
+                int nw = Math.Max(1, w >> 1), nh = Math.Max(1, h >> 1), shift = k + 1;
+                Color32[] dst = levels[k];
+                for (int by = 0; by < down; by++)
+                for (int bx = 0; bx < across; bx++)
+                {
+                    if (!blocks[by * across + bx])
+                        continue;
+                    int xs = (bx << BlockShift) >> shift, xe = Math.Min(nw - 1, ((bx << BlockShift) + (1 << BlockShift) - 1) >> shift);
+                    int ys = (by << BlockShift) >> shift, ye = Math.Min(nh - 1, ((by << BlockShift) + (1 << BlockShift) - 1) >> shift);
+                    for (int y = ys; y <= ye; y++)
+                    {
+                        int y0 = Math.Min(y * 2, h - 1), y1 = Math.Min(y * 2 + 1, h - 1);
+                        for (int x = xs; x <= xe; x++)
+                        {
+                            int x0 = Math.Min(x * 2, w - 1), x1 = Math.Min(x * 2 + 1, w - 1);
+                            Color32 a = src[y0 * w + x0], b = src[y0 * w + x1], c = src[y1 * w + x0], d = src[y1 * w + x1];
+                            dst[y * nw + x] = new Color32((byte)((a.r + b.r + c.r + d.r + 2) >> 2), (byte)((a.g + b.g + c.g + d.g + 2) >> 2),
+                                                          (byte)((a.b + b.b + c.b + d.b + 2) >> 2), (byte)((a.a + b.a + c.a + d.a + 2) >> 2));
+                        }
+                    }
+                }
+                src = dst;
+                w = nw;
+                h = nh;
+            }
+        }
+
         /// <summary>
         /// Levels 1.. for a <paramref name="width"/> x <paramref name="height"/> picture (bottom row first): each half
         /// the last (rounded down, at least 1), each pixel the average of the 2 x 2 it covers. Arrays in

@@ -59,5 +59,13 @@ little points at the game; a slow step names the part of the mod to look at.
   PNG decoder (8-bit RGB/RGBA, every row filter) reads, decodes and mipmaps them on a worker; the main thread
   only uploads (about 13 ms for the biggest map, as after a build). If a worker can't decode (for example no
   zlib in the runtime), the log says `Saved maps will be read on the main thread (...)` and the old way is used.
+- Following the water (log e338e10a, Dec 11): uploads were fine (0.2-1.2 ms), but every 5 cm step recoloured
+  the whole map on the worker: 374 ms on Zig Zag (769x1384), about 655 ms on No Man's Land (1743x2035), so the
+  map could only follow about 1.3 times a second. Now a level change redraws only the shoreline: pixels that turn
+  to or from water plus the blend reach around them (nothing else can change; hill shading depends only on
+  heights), and the mipmaps are patched only in the 32 px blocks touched. The result is bit-for-bit what a full
+  recolour draws (checked in tools/Dev for rising, falling and pool levels, mipmaps included). In tools/Dev, a
+  5 cm step on a 1600 x 1600 map took 61 ms instead of 1159 ms. The first recolour on a hole after building or
+  loading its map is still a full one. Still to measure in game: the `(N shoreline-only)` colouring average.
 - Icons: drawing the icon set took about 174 ms in one go on the main thread (measured in tools/Dev, .NET 8). They
   are now drawn on a worker thread and uploaded a few frames later; the minimap's markers appear a moment after it.

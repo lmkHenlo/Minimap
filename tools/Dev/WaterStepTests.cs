@@ -14,12 +14,13 @@ namespace HenlosMinimap.Dev
 
             var stats = new RecolourStats();
             Check(stats.Summary("Gatehouse") == null, "no recolours: nothing to report");
-            stats.Add(3f, 150f);
-            stats.Add(5f, 250f);
+            stats.Add(3f, 150f, inPlace: false);
+            stats.Add(5f, 250f, inPlace: true);
             string line = stats.Summary("Gatehouse");
             Check(stats.Count == 2 && Near(stats.MaxUploadMs, 5f), $"recolours are counted with their slowest upload ({stats.Count}, {stats.MaxUploadMs} ms)");
             Check(line != null && line.Contains("Gatehouse") && line.Contains("2 ") && line.Contains("4.0 ms") && line.Contains("5.0 ms") && line.Contains("200 ms"),
                   $"the summary gives the count, average and slowest upload, and the colouring time ('{line}')");
+            Check(line != null && line.Contains("1 shoreline-only"), $"and how many only redrew the shoreline ('{line}')");
             stats.Reset();
             Check(stats.Count == 0 && stats.Summary("x") == null, "and starts again for the next hole");
         }
