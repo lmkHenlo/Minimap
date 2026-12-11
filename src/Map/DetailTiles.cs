@@ -24,6 +24,10 @@ namespace HenlosMinimap
             internal Rect World;
             internal int WaterKey;
             internal float Since;
+            /// <summary>The ground samples, kept while the tile is in view so a new water level is just a redraw.</summary>
+            internal byte[] Layer;
+            internal float[] Height;
+            internal int WantedFrame;
         }
 
         /// <summary>The tiles to draw this frame (empty when none should show).</summary>
@@ -40,6 +44,7 @@ namespace HenlosMinimap
 
         private static BakeJob _job;
         private static TileKey _jobTile;
+        private static Tile _jobReplaces;
         private static int _jobWater;
         private static IEnumerator<bool> _steps;
 
@@ -87,9 +92,20 @@ namespace HenlosMinimap
                 Wanted.RemoveRange(Capacity * 3 / 4, Wanted.Count - Capacity * 3 / 4);
 
             // Draw what is ready (including tiles from an older water level, until their replacement is done).
+            int frame = Time.frameCount;
             foreach (TileKey key in Wanted)
                 if (Tiles.TryGet(key, out Tile tile))
+                {
+                    tile.WantedFrame = frame;
                     Shown.Add(tile);
+                }
+            // Samples are only worth keeping for tiles in view.
+            foreach (Tile t in Tiles.Values)
+                if (t.WantedFrame != frame && t.Layer != null)
+                {
+                    t.Layer = null;
+                    t.Height = null;
+                }
             if (building)
                 return;
 
@@ -114,23 +130,30 @@ namespace HenlosMinimap
         {
             foreach (TileKey key in Wanted)
             {
-                if (Tiles.TryGet(key, out Tile have) && have.WaterKey == water)
+                Tiles.TryGet(key, out Tile have);
+                if (have != null && have.WaterKey == water)
                     continue;
                 string path = MapCache.TilePath(_holeKey, key, water);
                 if (MapCache.TryLoadFile(path, out Texture2D loaded))
                 {
                     TouchFile(path);
-                    Store(key, loaded, water);
+                    Store(key, loaded, water, null, null, have);
                     return true;
                 }
-                MapRaster raster = _grid.NewRaster(key);
+                // Same tile at an older water level with its samples kept: just redraw. Otherwise sample afresh.
+                bool redraw = have != null && have.Layer != null;
+                MapRaster raster = redraw ? _grid.NewRaster(key, have.Layer, have.Height) : _grid.NewRaster(key);
                 int generation = HoleContext.Generation;
-                _job = new BakeJob(generation, raster, (x, y) =>
-                {
-                    Vector2 p = raster.PixelCentreWorld(x, y);
-                    return TerrainSampler.Sample(p.x, p.y);
-                }, MapBuilder.CurrentStyle(), HoleContext.Polygons, () => MapBuilder.StillValid(generation));
+                System.Func<int, int, (byte, float)> sample = null;
+                if (!redraw)
+                    sample = (x, y) =>
+                    {
+                        Vector2 p = raster.PixelCentreWorld(x, y);
+                        return TerrainSampler.Sample(p.x, p.y);
+                    };
+                _job = new BakeJob(generation, raster, sample, MapBuilder.CurrentStyle(), HoleContext.Polygons, () => MapBuilder.StillValid(generation));
                 _jobTile = key;
+                _jobReplaces = have;
                 _jobWater = water;
                 _steps = _job.Steps(Budget, Settings.MapBudgetMs.Value).GetEnumerator();
                 return true;
@@ -143,6 +166,8 @@ namespace HenlosMinimap
             BakeJob job = _job;
             _job = null;
             _steps = null;
+            Tile replaces = _jobReplaces;
+            _jobReplaces = null;
             if (!job.Completed || !MapBuilder.StillValid(job.Generation) || _grid == null)
                 return;
             var tex = new Texture2D(_grid.TilePx, _grid.TilePx, TextureFormat.RGBA32, true);
@@ -151,12 +176,26 @@ namespace HenlosMinimap
             tex.SetPixels32(pixels);
             tex.Apply(true, false);
             SaveInBackground(MapCache.TilePath(_holeKey, _jobTile, _jobWater), pixels, _grid.TilePx);
-            Store(_jobTile, tex, _jobWater);
+            Store(_jobTile, tex, _jobWater, job.Raster.Layer, job.Raster.Height, replaces);
         }
 
-        private static void Store(TileKey key, Texture2D tex, int water)
+        /// <summary>
+        /// Stores a finished tile. A replacement (new water level) takes over in place without fading in again;
+        /// only a tile new to the view fades in.
+        /// </summary>
+        private static void Store(TileKey key, Texture2D tex, int water, byte[] layer, float[] height, Tile replaces)
         {
-            Tiles.Put(key, new Tile { Texture = tex, World = _grid.TileRect(key), WaterKey = water, Since = Time.unscaledTime });
+            bool sameTile = replaces != null && Tiles.TryGet(key, out Tile current) && ReferenceEquals(current, replaces);
+            Tiles.Put(key, new Tile
+            {
+                Texture = tex,
+                World = _grid.TileRect(key),
+                WaterKey = water,
+                Since = sameTile ? replaces.Since : Time.unscaledTime,
+                Layer = layer,
+                Height = height,
+                WantedFrame = sameTile ? replaces.WantedFrame : 0,
+            });
         }
 
         /// <summary>
@@ -192,6 +231,7 @@ namespace HenlosMinimap
             _job?.Cancel();
             _job = null;
             _steps = null;
+            _jobReplaces = null;
         }
 
         /// <summary>PNG encoding takes a few milliseconds, so it and the file write happen off the main thread.</summary>

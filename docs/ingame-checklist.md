@@ -20,10 +20,14 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] A second visit to a hole logs `map from cache`.
 - [ ] Quitting to the menu while a map is building logs no exception.
 - [ ] On a hole with rising water or lava, the map's water area follows the level.
-- [ ] Edges between ground types, the shoreline and the boundary line look smooth, with no stair steps or scattered single pixels, at the closest zoom (60 m) and the widest (600 m), while turning with the camera.
+- [ ] There are no white or light outlines anywhere: ground types and shorelines blend into each other over about a metre, with no stair steps or scattered single pixels, at the closest zoom (60 m) and the widest (600 m), while turning with the camera.
+- [ ] The playable area's edge shows as a soft shadow on the inside, with no line; with `Map > ShowBoundary` off there is no shadow.
+- [ ] Neighbouring surfaces are still easy to tell apart on every course (fairway, green, rough, sand, ash, road, ice and breakable ice), with no outlines to help.
+- [ ] The map is the right way up (north badge and markers agree with the ground). If the log says `Map pictures come out upside down on this GPU; correcting.`, note your graphics API.
 - [ ] Zooming with the mouse wheel in edit mode, and the auto-zoom while lined up, never make the map shimmer or crawl.
 - [ ] Make the minimap large (about 60% of the screen height) and zoom in close: the log shows `Detail tiles for ... at N m/px`, sharp tiles fade in around the centre first, and pipes, ridges and edges become crisp.
-- [ ] There are no visible lines or colour steps where tiles meet, or where tiles meet the whole-hole map.
+- [ ] There are no visible lines, rectangles or colour steps where tiles meet, or where tiles meet the whole-hole map, at any opacity setting.
+- [ ] Tiles never flash: not while lining up (auto zoom), not while lava or water rises, not when turning or walking.
 - [ ] At the default size and zoom no detail tiles are built (no `Detail tiles` line).
 - [ ] Moving across the hole: new tiles appear ahead without hitches; frame time stays steady while tiles are built (record in `docs/perf.md`).
 - [ ] On a lava or rising-water hole, tiles keep showing while the level rises and are replaced with the new level shortly after.

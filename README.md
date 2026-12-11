@@ -67,7 +67,7 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | Map | ZoomMeters | 160 | Metres of the hole shown from top to bottom (60–600). |
 | Map | AutoZoomWhileAiming | true | Zoom out while lined up so the whole shot line fits. |
 | Map | Hillshade | true | Shade slopes. |
-| Map | ShowBoundary | true | Draw the edge of the playable area. |
+| Map | ShowBoundary | true | Shade the ground just inside the edge of the playable area (a soft shadow, about 2 m). |
 | Markers | ShowOtherPlayers | true | Show other players. |
 | Markers | TeammatesOnly | false | In team matches, show only teammates. |
 | Markers | ShowOtherBalls | false | Show other players' balls. |

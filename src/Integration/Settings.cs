@@ -64,7 +64,7 @@ namespace HenlosMinimap
             ZoomMeters = cfg.Bind("Map", "ZoomMeters", 160f, new ConfigDescription("How many metres of the hole the minimap shows from top to bottom.", new AcceptableValueRange<float>(60f, 600f)));
             AutoZoomWhileAiming = cfg.Bind("Map", "AutoZoomWhileAiming", true, "Zoom out while lined up at your ball so the whole shot line fits.");
             Hillshade = cfg.Bind("Map", "Hillshade", true, "Shade slopes so hills and dips are visible on the map.");
-            ShowBoundary = cfg.Bind("Map", "ShowBoundary", true, "Draw the edge of the playable area.");
+            ShowBoundary = cfg.Bind("Map", "ShowBoundary", true, "Shade the ground just inside the edge of the playable area (a soft shadow, about 2 m).");
 
             ShowOtherPlayers = cfg.Bind("Markers", "ShowOtherPlayers", true, "Show other players on the map.");
             TeammatesOnly = cfg.Bind("Markers", "TeammatesOnly", false, "In team matches, show only your teammates.");

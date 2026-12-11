@@ -19,12 +19,10 @@ namespace HenlosMinimap
         private readonly RectTransform _canvasRect;
         private readonly RectTransform _frame;
         private readonly RectTransform _content;
-        private readonly RectTransform _mapPivot;
-        /// <summary>Sharp detail tiles drawn over the whole-hole map (see <see cref="DetailTiles"/>).</summary>
-        private readonly List<RawImage> _tileImages = new List<RawImage>();
-        private const float TileFadeSeconds = 0.25f;
+        /// <summary>Shows the one composed picture of the map and its detail tiles (see <see cref="MapCompositor"/>).</summary>
         private readonly RawImage _map;
-        private readonly RectTransform _mapRect;
+        private MapCompositor _compositor;
+        private bool _tilesShown;
         private readonly RectTransform _north;
         private readonly MarkerLayer _markers;
         private readonly RibbonGraphic _ribbon;
@@ -33,7 +31,6 @@ namespace HenlosMinimap
 
         private float _yaw;
         private bool _yawInitialised;
-        private Texture2D _shownTexture;
 
         internal bool Hidden { get; set; }
         internal ReachFan Fan { get; set; }
@@ -78,23 +75,12 @@ namespace HenlosMinimap
             _content.offsetMax = new Vector2(-Padding, -Padding);
             _content.gameObject.AddComponent<RectMask2D>();
 
-            // Out-of-bounds ground behind the map, so the content area is never see-through where the map
-            // texture doesn't reach (the frame's edit-mode highlight used to show in those corners).
-            RectTransform ground = NewRect("Ground", _content);
-            ground.anchorMin = Vector2.zero;
-            ground.anchorMax = Vector2.one;
-            ground.offsetMin = ground.offsetMax = Vector2.zero;
-            Image groundImage = ground.gameObject.AddComponent<Image>();
-            groundImage.color = Palette.OutOfBounds;
-            groundImage.raycastTarget = false;
-
-            _mapPivot = NewRect("MapPivot", _content);
-            _mapPivot.anchorMin = _mapPivot.anchorMax = new Vector2(0.5f, 0.5f);
-            _mapPivot.sizeDelta = Vector2.zero;
-            _mapRect = NewRect("Map", _mapPivot);
-            _mapRect.anchorMin = _mapRect.anchorMax = new Vector2(0.5f, 0.5f);
-            _mapRect.pivot = Vector2.zero;
-            _map = _mapRect.gameObject.AddComponent<RawImage>();
+            // The map: one picture filling the content area, redrawn each frame for the current view.
+            RectTransform mapRect = NewRect("Map", _content);
+            mapRect.anchorMin = Vector2.zero;
+            mapRect.anchorMax = Vector2.one;
+            mapRect.offsetMin = mapRect.offsetMax = Vector2.zero;
+            _map = mapRect.gameObject.AddComponent<RawImage>();
             _map.raycastTarget = false;
             _map.enabled = false;
 
@@ -139,6 +125,8 @@ namespace HenlosMinimap
 
         internal void Destroy()
         {
+            _compositor?.Destroy();
+            _compositor = null;
             if (_root != null)
                 Object.Destroy(_root);
         }
@@ -232,74 +220,30 @@ namespace HenlosMinimap
         private void UpdateMap()
         {
             Texture2D tex = MapBuilder.Current;
-            if (tex != _shownTexture)
-            {
-                _map.texture = tex;
-                _map.enabled = tex != null;
-                _shownTexture = tex;
-            }
             if (tex == null)
             {
+                _map.enabled = false;
+                _tilesShown = false;
                 DetailTiles.Request(default, 0f, 0f, false);
-                DrawTiles(false, default, 0f);
                 return;
             }
             MapFrame f = _state.Frame;
-            float ppm = f.PixelsPerMetre;
             Rect world = MapBuilder.CurrentWorldRect;
-            _mapPivot.anchoredPosition = f.WorldToMap(f.CentreWorld);
-            _mapPivot.localEulerAngles = new Vector3(0f, 0f, f.YawDeg);
-            _mapRect.anchoredPosition = new Vector2((world.xMin - f.CentreWorld.x) * ppm, (world.yMin - f.CentreWorld.y) * ppm);
-            _mapRect.sizeDelta = new Vector2(world.width * ppm, world.height * ppm);
+            float scale = _canvas.scaleFactor;
+            Vector2 size = _content.rect.size;
 
             // Sharp tiles where the whole-hole map would be visibly stretched (big minimap, close zoom).
-            float viewPx = _content.rect.height * _canvas.scaleFactor;
+            float viewPx = size.y * scale;
             float level = TileGrid.Level(Settings.ZoomMeters.Value, viewPx);
-            bool showTiles = TileGrid.ShouldShow(world.width / tex.width, level, f.MetresAcross, viewPx);
-            DetailTiles.Request(f.MapToWorld(Vector2.zero), 0.5f * f.SizePx.magnitude / ppm, level, showTiles);
-            DrawTiles(showTiles, f.CentreWorld, ppm);
-        }
+            _tilesShown = TileGrid.ShouldShow(world.width / tex.width, level, f.MetresAcross, viewPx, _tilesShown);
+            DetailTiles.Request(f.MapToWorld(Vector2.zero), 0.5f * f.SizePx.magnitude / f.PixelsPerMetre, level, _tilesShown);
 
-        private void DrawTiles(bool show, Vector2 centreWorld, float ppm)
-        {
-            int count = show ? DetailTiles.Shown.Count : 0;
-            float now = Time.unscaledTime;
-            for (int i = 0; i < count; i++)
-            {
-                DetailTiles.Tile tile = DetailTiles.Shown[i];
-                if (tile.Texture == null)
-                {
-                    count = i;
-                    break;
-                }
-                RawImage image = TileImage(i);
-                image.texture = tile.Texture;
-                image.color = new Color(1f, 1f, 1f, Mathf.Clamp01((now - tile.Since) / TileFadeSeconds));
-                image.rectTransform.anchoredPosition = (tile.World.min - centreWorld) * ppm;
-                image.rectTransform.sizeDelta = tile.World.size * ppm;
-                image.enabled = true;
-            }
-            for (int i = count; i < _tileImages.Count; i++)
-                if (_tileImages[i].enabled)
-                {
-                    _tileImages[i].enabled = false;
-                    _tileImages[i].texture = null;
-                }
-        }
-
-        private RawImage TileImage(int index)
-        {
-            while (_tileImages.Count <= index)
-            {
-                RectTransform rect = NewRect("Tile", _mapPivot);
-                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-                rect.pivot = Vector2.zero;
-                RawImage image = rect.gameObject.AddComponent<RawImage>();
-                image.raycastTarget = false;
-                image.enabled = false;
-                _tileImages.Add(image);
-            }
-            return _tileImages[index];
+            if (_compositor == null)
+                _compositor = new MapCompositor();
+            _compositor.Render(f, size, scale, tex, world, _tilesShown ? DetailTiles.Shown : null, Time.unscaledTime);
+            _map.texture = _compositor.Texture;
+            _map.uvRect = _compositor.UvRect;
+            _map.enabled = true;
         }
 
         private void UpdateNorth()

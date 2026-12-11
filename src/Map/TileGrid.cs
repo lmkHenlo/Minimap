@@ -92,10 +92,18 @@ namespace HenlosMinimap
         /// <summary>An empty raster for the tile, its border included.</summary>
         internal MapRaster NewRaster(TileKey key)
         {
-            Rect r = TileRect(key);
             int size = TilePx + 2 * Apron;
-            return new MapRaster(size, size, MetresPerPixel, r.min - new Vector2(Apron, Apron) * MetresPerPixel);
+            return new MapRaster(size, size, MetresPerPixel, RasterOrigin(key));
         }
+
+        /// <summary>A raster over samples kept from an earlier build of the same tile.</summary>
+        internal MapRaster NewRaster(TileKey key, byte[] layer, float[] height)
+        {
+            int size = TilePx + 2 * Apron;
+            return new MapRaster(size, size, MetresPerPixel, RasterOrigin(key), layer, height);
+        }
+
+        private Vector2 RasterOrigin(TileKey key) => TileRect(key).min - new Vector2(Apron, Apron) * MetresPerPixel;
 
         /// <summary>The tile's own pixels from a composed tile raster (the border dropped), bottom row first.</summary>
         internal Color32[] Crop(Color32[] rasterOutput)
@@ -144,6 +152,16 @@ namespace HenlosMinimap
         }
 
         internal int Count => _map.Count;
+
+        /// <summary>Every stored value, most recently used first (doesn't change the order).</summary>
+        internal IEnumerable<T> Values
+        {
+            get
+            {
+                foreach ((TileKey _, T value) in _order)
+                    yield return value;
+            }
+        }
 
         internal bool TryGet(TileKey key, out T value)
         {
