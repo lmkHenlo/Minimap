@@ -234,7 +234,7 @@ namespace HenlosMinimap
 
         private void UpdateMap()
         {
-            Texture2D tex = MapBuilder.Current;
+            Texture tex = MapBuilder.Current;
             if (tex == null)
             {
                 _map.enabled = false;

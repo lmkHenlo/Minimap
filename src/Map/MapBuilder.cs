@@ -15,7 +15,8 @@ namespace HenlosMinimap
         /// <summary>Bumped whenever the map looks different for the same samples, so old saved maps are not reused.</summary>
         private const int StyleVersion = 4; // 2: smooth edges; 3: metre-scale blends, no outlines, edge shadow, new palette; 4: pools
 
-        internal static Texture2D Current { get; private set; }
+        /// <summary>The shown map: a GPU-only RenderTexture filled in pieces, or a Texture2D where that is unavailable.</summary>
+        internal static Texture Current { get; private set; }
         /// <summary>World x/z rectangle covered by <see cref="Current"/>.</summary>
         internal static Rect CurrentWorldRect { get; private set; }
         internal static bool Building => _job != null || _load != null;
@@ -44,6 +45,13 @@ namespace HenlosMinimap
         private static MapLoad _load;
         /// <summary>Set if this runtime can't decode saved maps on a worker; they are then read the old way.</summary>
         private static bool _loadOnMainThread;
+        /// <summary>Puts maps on the GPU a few MB per frame.</summary>
+        private static readonly MapUploader Uploader = new MapUploader();
+        private static Rect _uploadRect;
+        /// <summary>The shown map's pixels on the CPU (for the dump, and to refill a lost GPU texture).</summary>
+        private static Color32[] _shownPixels;
+        private static Color32[][] _shownMips;
+        private static int _shownWidth, _shownHeight;
 
         internal static void Init()
         {
@@ -57,14 +65,18 @@ namespace HenlosMinimap
             HoleContext.WaterChanged -= OnWaterChanged;
             LogRecolours();
             CancelJob();
+            Uploader.Cancel();
             ReplaceCurrent(null, default);
+            Uploader.ReleaseStaging();
         }
 
         private static void OnHoleChanged()
         {
             LogRecolours();
             CancelJob();
+            Uploader.Cancel();
             ReplaceCurrent(null, default);
+            Uploader.ReleaseStaging();
             _lastRaster = null;
             _lastRasterGeneration = -1;
             _recolourWanted = false;
@@ -112,6 +124,19 @@ namespace HenlosMinimap
             {
                 MapCache.Clear();
                 Settings.ClearMapCache.Value = false;
+            }
+
+            // A map on its way to the GPU comes first; nothing may touch its pixels until it is there.
+            if (Uploader.Busy)
+            {
+                StepUpload();
+                return;
+            }
+            if (Current is RenderTexture lost && !lost.IsCreated() && _shownPixels != null)
+            {
+                Plugin.Log.LogInfo("The map's GPU copy was lost (graphics reset?); uploading it again.");
+                Show(_shownPixels, _shownMips, _shownWidth, _shownHeight, CurrentWorldRect, null);
+                return;
             }
 
             if (_wanted && ReadyToStart())
@@ -222,7 +247,7 @@ namespace HenlosMinimap
                 return;
             if (load.Pixels != null)
             {
-                ReplaceCurrent(Upload(load.Pixels, load.Mips, load.Width, load.Height), _pending.Rect);
+                Show(load.Pixels, load.Mips, load.Width, load.Height, _pending.Rect, null);
                 if (load.Raster != null)
                 {
                     // Saved with its samples: recolour at once if the level differs from the picture's.
@@ -256,6 +281,7 @@ namespace HenlosMinimap
             int w = _pending.Width, h = _pending.Height;
             if (MapCache.TryLoad(_pending.Key, out Texture2D cached) && cached.width == w && cached.height == h)
             {
+                _shownPixels = null; // read straight into a texture: no CPU copy to refill from
                 ReplaceCurrent(cached, _pending.Rect);
                 Plugin.Log.LogInfo($"map from cache ({HoleContext.SceneName}, {w}x{h}, read on the main thread)");
                 return;
@@ -325,14 +351,13 @@ namespace HenlosMinimap
             MapRaster r = job.Raster;
             float colourMs = (float)Total.Elapsed.TotalMilliseconds;
             var upload = Stopwatch.StartNew();
-            Texture2D tex = Upload(job.Output, job.Mips, r.Width, r.Rows);
+            var rect = new Rect(r.OriginWorld.x, r.OriginWorld.y, r.Width * r.MetresPerPixel, r.Rows * r.MetresPerPixel);
+            Show(job.Output, job.Mips, r.Width, r.Rows, rect, job.InPlace ? job.ChangedBlocks : null);
             if (!_saveWhenDone)
             {
                 _statsScene = HoleContext.SceneName;
                 Recolours.Add((float)upload.Elapsed.TotalMilliseconds, colourMs, job.InPlace);
             }
-            var rect = new Rect(r.OriginWorld.x, r.OriginWorld.y, r.Width * r.MetresPerPixel, r.Rows * r.MetresPerPixel);
-            ReplaceCurrent(tex, rect);
             if (_saveWhenDone)
             {
                 // The saving worker reads the picture, so it is not handed on for reuse.
@@ -371,12 +396,47 @@ namespace HenlosMinimap
         }
 
         /// <summary>
-        /// Puts a finished picture on the GPU. Its mipmaps were made on the worker, so this is only copies: no
+        /// Shows a finished picture: sent to the GPU a few MB per frame where possible (a new map replaces the shown one
+        /// once it is all there; a recolour copies only its changed blocks into the shown one), else all at once.
+        /// </summary>
+        private static void Show(Color32[] pixels, Color32[][] mips, int width, int height, Rect rect, bool[] changedBlocks)
+        {
+            _shownPixels = pixels;
+            _shownMips = mips;
+            _shownWidth = width;
+            _shownHeight = height;
+            if (MapUploader.Usable && mips != null && mips.Length + 1 == UploadPlan.Levels(width, height))
+            {
+                Uploader.Begin(pixels, mips, width, height, Current as RenderTexture, changedBlocks);
+                _uploadRect = rect;
+                StepUpload();
+                return;
+            }
+            ReplaceCurrent(Upload(pixels, mips, width, height), rect);
+        }
+
+        private static void StepUpload()
+        {
+            if (!Uploader.Step())
+            {
+                ReplaceCurrent(Upload(_shownPixels, _shownMips, _shownWidth, _shownHeight), _uploadRect);
+                return;
+            }
+            if (Uploader.Busy)
+                return;
+            if (Uploader.IntoShown)
+                Uploader.TakeFinished();
+            else
+                ReplaceCurrent(Uploader.TakeFinished(), _uploadRect);
+        }
+
+        /// <summary>
+        /// Puts a finished picture on the GPU in one go (where pieces can't be used). Its mipmaps were made on the worker, so this is only copies: no
         /// mipmapping or new texture on the main thread when the current one is the same size (a recolour).
         /// </summary>
         private static Texture2D Upload(Color32[] pixels, Color32[][] mips, int width, int height)
         {
-            Texture2D tex = Current;
+            Texture2D tex = Current as Texture2D;
             int levels = mips != null ? mips.Length + 1 : 0;
             if (tex == null || tex.width != width || tex.height != height || !tex.isReadable || tex.mipmapCount != levels)
             {
@@ -405,11 +465,13 @@ namespace HenlosMinimap
             _steps = null;
         }
 
-        private static void ReplaceCurrent(Texture2D tex, Rect rect)
+        private static void ReplaceCurrent(Texture tex, Rect rect)
         {
             if (Current != null && Current != tex)
                 Object.Destroy(Current);
             Current = tex;
+            if (tex == null)
+                _shownPixels = null;
             CurrentWorldRect = rect;
         }
 
@@ -422,7 +484,15 @@ namespace HenlosMinimap
                 return;
             }
             string path = Path.Combine(Paths.BepInExRootPath, $"HenlosMinimap_dump_{HoleContext.SceneName}.png");
-            File.WriteAllBytes(path, Current.EncodeToPNG());
+            byte[] png = _shownPixels != null
+                ? ImageConversion.EncodeArrayToPNG(_shownPixels, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB, (uint)_shownWidth, (uint)_shownHeight)
+                : (Current as Texture2D)?.EncodeToPNG();
+            if (png == null)
+            {
+                Plugin.Log.LogInfo("There is no map to save.");
+                return;
+            }
+            File.WriteAllBytes(path, png);
             Plugin.Log.LogInfo($"Map saved to {path}");
         }
     }

@@ -67,6 +67,13 @@ little points at the game; a slow step names the part of the mod to look at.
   recolour draws (checked in tools/Dev for rising, falling and pool levels, mipmaps included). In tools/Dev, a
   5 cm step on a 1600 x 1600 map took 61 ms instead of 1159 ms. The first recolour on a hole after building or
   loading its map is still a full one. Still to measure in game: the `(N shoreline-only)` colouring average.
+- Map uploads (log Dec 11): every load or new map cost one 8-14 ms frame, the upload of a 25-36 MB texture.
+  The map is now a GPU-only RenderTexture filled 4 MB per frame through small staging textures
+  (Graphics.CopyTexture), in bands of 32 rows per mip level (`UploadPlan`); a lava step copies only the bands of
+  blocks it changed. A 2788 x 3255 map takes about 13 frames to appear. Where region copies aren't supported, or
+  anything fails, it falls back to the one-shot upload.
+- Map detail no longer follows the zoom or minimap size (only the screen height), so changing them never
+  rebuilds the saved maps.
 - Lava on a big map (log Dec 11, No Man's Land 2788 x 3255): 180 ms per step, mostly one pass over all 9 M pixels
   to find the few that turn. Each 32 x 32 block now keeps its lowest and highest ground (inside pools and outside
   apart), and a step only looks at blocks whose range the level crossed. tools/Dev: a 5 cm step on 1600 x 1600

@@ -123,6 +123,11 @@ With `DebugDumpKey` set:
 - [ ] Spectate a player: the minimap centres on them (the white arrow, pointing the way they face), their ball is shown, PIN is their distance, and they aren't drawn a second time. Switch to another player: the map jumps to them. Watching the hole overview: the map follows the camera, no arrow.
 - [ ] An opponent uses a smoke bomb: their marker disappears while they are invisible and comes back after. Same for a teammate in a team game. Spectating a smoke-bombed player still shows them.
 - [ ] Load into a match: the log says `Slow step: creating the minimap: ...` (if any part is over 8 ms) at start-up, not when you spawn into the first hole. Any `Long frame` line where the minimap used over 8 ms lists its parts; send those lines.
+- [ ] Pool holes (Jacuzzi, Courtyard, Brimstone): the `Followed the water on ...` line's colouring average is far below the earlier 691-972 ms, and the pools still fill and drain correctly on the map.
+- [ ] Any lava hole: the colouring average is far below 180 ms (No Man's Land at 0.25 m/px), and the lava edge looks the same as before.
+- [ ] Zoom in and out with the mouse wheel in F2, or resize the minimap: on the next hole the log says `map from cache`, not `Building the map`.
+- [ ] Loading a hole: no `Slow step: building or loading the hole map` over 8 ms; the map appears a few frames after the hole loads. The log never says `Uploading the map in pieces failed`.
+- [ ] Rising lava: the edge still creeps smoothly, with no flicker, stale stripes or patches. Alt-tab out and back mid-hole: the map is still there (or the log says it was uploaded again).
 
 ## After the final review
 

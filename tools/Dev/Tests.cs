@@ -31,6 +31,7 @@ namespace HenlosMinimap.Dev
             ShorelineTests();
             SpectateTests();
             FullMapTests();
+            UploadPlanTests();
             DefaultLayoutTests();
             PlacesTests();
             JumpPadTests();

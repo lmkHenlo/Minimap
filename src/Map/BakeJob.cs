@@ -33,6 +33,7 @@ namespace HenlosMinimap
         private bool _workerInPlace;
         private int _workerChanged;
         private int _workerScanned;
+        private bool[] _workerBlocks;
 
         internal bool Cancelled => _cancelled;
         internal bool Completed { get; private set; }
@@ -48,6 +49,8 @@ namespace HenlosMinimap
         internal int ChangedPixels { get; private set; }
         /// <summary>With <see cref="InPlace"/>: how many pixels it looked at to find the ones that turned.</summary>
         internal int ScannedPixels { get; private set; }
+        /// <summary>With <see cref="InPlace"/>: the 32 x 32 blocks that changed (for uploading only those).</summary>
+        internal bool[] ChangedBlocks { get; private set; }
 
         /// <param name="buffers">Arrays from a finished job of the same size to fill again, instead of allocating.</param>
         internal BakeJob(int generation, MapRaster raster, Func<int, int, (byte layer, float height)> sample,
@@ -132,6 +135,7 @@ namespace HenlosMinimap
             InPlace = _workerInPlace;
             ChangedPixels = _workerChanged;
             ScannedPixels = _workerScanned;
+            ChangedBlocks = _workerBlocks;
             Completed = true;
         }
 
@@ -187,7 +191,10 @@ namespace HenlosMinimap
                         patched = MipChain.Build(shown, Raster.Width, Raster.Rows, patched);
                 }
                 if (Raster.DirtyBlocks != null)
+                {
+                    _workerBlocks = (bool[])Raster.DirtyBlocks.Clone(); // what the upload must copy
                     Array.Clear(Raster.DirtyBlocks, 0, Raster.DirtyBlocks.Length);
+                }
                 _workerOutput = shown;
                 _workerMips = patched;
                 _workerInPlace = true;
