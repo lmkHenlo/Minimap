@@ -16,6 +16,7 @@ namespace HenlosMinimap.Dev
             SmoothMapTests();
             MapDetailTests();
             PinDistanceTests();
+            TileTests();
             MapBuilderTests();
             ViewModelTests();
             PlayerTableTests();
