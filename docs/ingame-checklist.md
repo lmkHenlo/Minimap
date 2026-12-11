@@ -30,6 +30,7 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] Make the minimap large (about 60% of the screen height) and zoom in close: the log shows `Detail tiles for ... at N m/px`, sharp tiles fade in around the centre first, and pipes, ridges and edges become crisp.
 - [ ] There are no visible lines, rectangles or colour steps where tiles meet, or where tiles meet the whole-hole map, at any opacity setting.
 - [ ] Tiles never flash: not while lining up (auto zoom), not while lava or water rises, not when turning or walking.
+- [ ] Frozen Bay (Snow 3), playing or spectating: `Map built in` appears within about 15 s, the frame rate stays normal while it builds, and the game's memory does not climb (AudioOverhaul's `managed heap` stays in the hundreds of MB).
 - [ ] At the default size and zoom no detail tiles are built (no `Detail tiles` line).
 - [ ] With the large, close-zoomed minimap, open and close the full map and zoom it in several times: each `Detail tiles ... at N m/px` line shows once per level on a hole (not on every switch), and switching back shows the tiles at once without a hitch.
 - [ ] Moving across the hole: new tiles appear ahead without hitches; frame time stays steady while tiles are built (record in `docs/perf.md`).

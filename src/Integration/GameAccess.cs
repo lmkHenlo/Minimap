@@ -39,6 +39,7 @@ namespace HenlosMinimap
         internal const string ShotFeature = "shot ribbon";
         internal const string FanFeature = "reach fan";
         internal const string MapFeature = "hole map";
+        internal const string HazardSkipFeature = "skipping the game's level hazard check while reading terrain heights (used when building maps on holes with level hazards)";
         internal const string ViewFeature = "minimap view";
         internal const string LayoutFeature = "layout editing";
         internal const string HudFadeFeature = "fading with the game HUD";
@@ -72,6 +73,7 @@ namespace HenlosMinimap
             new Need("Brimstone.BallDistanceJobs.CalculateGroundRollStopDistancesJob", null, Kind.Type, FanFeature),
             new Need("TerrainManager", "GetDominantGlobalLayerAtPoint", Kind.Method, MapFeature),
             new Need("TerrainManager", "GetWorldHeightAtPoint", Kind.Method, MapFeature),
+            new Need("BoundsManager", "TryGetLevelHazardHeightAt", Kind.Method, HazardSkipFeature),
             new Need("BoundsManager", "LevelBoundsWorldCurves", Kind.Property, MapFeature),
             new Need("BoundsManager", "LevelBoundsCurveStartIndices", Kind.Property, MapFeature),
             new Need("MainOutOfBoundsHazard", "Height", Kind.Property, MapFeature),

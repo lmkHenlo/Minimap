@@ -61,7 +61,10 @@ namespace HenlosMinimap
             else
                 Log.LogWarning("While the full map is up, the mouse wheel may also change swing pitch and the right stick may also turn the camera in this version of the game.");
             if (GameAccess.FeatureWorks(GameAccess.MapFeature))
+            {
+                PatchHazardSkip();
                 MapBuilder.Init();
+            }
             Log.LogInfo($"{Name} {Version} loaded.");
         }
 
@@ -138,6 +141,25 @@ namespace HenlosMinimap
             catch (System.Exception e)
             {
                 Log.LogWarning($"Swing pitch and gamepad look will not be paused while the full map is up ({e.Message}).");
+            }
+        }
+
+        private static void PatchHazardSkip()
+        {
+            if (!GameAccess.FeatureWorks(GameAccess.HazardSkipFeature))
+            {
+                Log.LogWarning("Map heights leave out raised terrain pieces in this version of the game (the hazard check could not be skipped).");
+                return;
+            }
+            try
+            {
+                Harmony.Patch(AccessTools.Method(typeof(global::BoundsManager), "TryGetLevelHazardHeightAt"),
+                              prefix: new HarmonyMethod(typeof(Patches.HazardSkip), nameof(Patches.HazardSkip.TryGetLevelHazardHeightAtPrefix)));
+                TerrainSampler.HazardSkipReady = true;
+            }
+            catch (System.Exception e)
+            {
+                Log.LogWarning($"Map heights leave out raised terrain pieces: the hazard check could not be skipped ({e.Message}).");
             }
         }
 

@@ -28,7 +28,7 @@ namespace HenlosMinimap.Dev
                     }
                     return Check(args[1], args.Length > 2 ? args[2] : Path.Combine("bin", "Release", "HenlosMinimap.dll"));
                 case "il":
-                    return Il(args[1], args[2], args[3]);
+                    return Il(args[1], args[2], args[3], args.Length > 4 ? args[4] : "GameAssembly.dll");
                 case "calls":
                     return Calls(args[1], args[2]);
                 case "refs":
@@ -46,9 +46,9 @@ namespace HenlosMinimap.Dev
         }
 
         /// <summary>Dev aid: prints the IL of a game method (type full name, method name).</summary>
-        private static int Il(string managedDir, string typeName, string methodName)
+        private static int Il(string managedDir, string typeName, string methodName, string assembly)
         {
-            using AssemblyDefinition game = AssemblyDefinition.ReadAssembly(Path.Combine(managedDir, "GameAssembly.dll"));
+            using AssemblyDefinition game = AssemblyDefinition.ReadAssembly(Path.Combine(managedDir, assembly));
             foreach (TypeDefinition t in game.MainModule.GetTypes())
                 if (t.FullName == typeName)
                     foreach (MethodDefinition m in t.Methods)
