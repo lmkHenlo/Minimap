@@ -67,6 +67,10 @@ little points at the game; a slow step names the part of the mod to look at.
   recolour draws (checked in tools/Dev for rising, falling and pool levels, mipmaps included). In tools/Dev, a
   5 cm step on a 1600 x 1600 map took 61 ms instead of 1159 ms. The first recolour on a hole after building or
   loading its map is still a full one. Still to measure in game: the `(N shoreline-only)` colouring average.
+- Lava on pool holes (log Dec 11, maps at 0.25 m/px): colouring per 5 cm step was 40 ms on Spire (no pools)
+  but 691-972 ms on Brimstone, Courtyard and Jacuzzi, because every step tested every pixel against every pool's
+  outline. The pool each pixel lies in is now worked out once and reused while the outlines stay put (only levels
+  move). tools/Dev: 8 pools on 1200 x 1200, 528 ms per step before, about the same as no pools after.
 - First spawn (log Dec 11): a 74 ms frame, 26.3 ms of it the minimap; "creating the minimap" alone 12.6 ms. The
   minimap is now made in the game's first frames (start-up, already about 1 s long), not on the first spawn, and
   timed in four parts (icons, canvas and markers, layout editor, info strip). Any long frame where the minimap

@@ -234,6 +234,7 @@ namespace HenlosMinimap
                 rowsPerStep = 1;
             EnsureSamples();
             EnsureComposeBuffers();
+            PreparePools(style.Pools);
             _composed = false;
             int done = 0;
             for (int y = 0; y < Rows; y++)
@@ -310,8 +311,87 @@ namespace HenlosMinimap
         /// What covers a pixel's ground: the first pool whose area holds it decides (its type at or below its level,
         /// else dry ground), as in the game; outside every pool, the main water level.
         /// </summary>
+        // Which pool (1-based, 0 for none) each pixel lies in, for the pools' outlines in _poolShapes. A pixel's pool
+        // depends only on where it is (and its fixed height), so it is worked out once per outline set; only levels move.
+        private byte[] _poolOf;
+        private WaterPool[] _poolShapes;
+        private float[] _poolLevel;
+        private short[] _poolClass;
+
+        /// <summary>
+        /// Readies the per-pixel pool lookup for these pools: kept while their outlines stay the same, rebuilt when
+        /// they change. Levels and types are refreshed every time. Without the lookup (no pools, or too many to number
+        /// in a byte) <see cref="WaterAt"/> checks each pool directly, with the same result.
+        /// </summary>
+        private void PreparePools(IReadOnlyList<WaterPool> pools)
+        {
+            int count = pools?.Count ?? 0;
+            if (count == 0 || count > 254)
+            {
+                _poolOf = null;
+                _poolShapes = null;
+                return;
+            }
+            if (_poolLevel == null || _poolLevel.Length != count)
+            {
+                _poolLevel = new float[count];
+                _poolClass = new short[count];
+            }
+            for (int k = 0; k < count; k++)
+            {
+                _poolLevel[k] = pools[k].Height;
+                _poolClass[k] = (short)(WaterClass + (int)pools[k].Type);
+            }
+            if (_poolOf != null && SameShapes(pools))
+                return;
+
+            var shapes = new WaterPool[count];
+            for (int k = 0; k < count; k++)
+                shapes[k] = pools[k];
+            byte[] of = _poolOf != null && _poolOf.Length == Width * Rows ? _poolOf : new byte[Width * Rows];
+            for (int y = 0; y < Rows; y++)
+            {
+                int row = y * Width;
+                for (int x = 0; x < Width; x++)
+                {
+                    Vector2 w = PixelCentreWorld(x, y);
+                    var p = new Vector3(w.x, _height[row + x], w.y);
+                    byte found = 0;
+                    for (int k = 0; k < count; k++)
+                        if (shapes[k].Contains(p))
+                        {
+                            found = (byte)(k + 1);
+                            break;
+                        }
+                    of[row + x] = found;
+                }
+            }
+            _poolOf = of;
+            _poolShapes = shapes;
+        }
+
+        private bool SameShapes(IReadOnlyList<WaterPool> pools)
+        {
+            if (_poolShapes == null || _poolShapes.Length != pools.Count)
+                return false;
+            for (int k = 0; k < pools.Count; k++)
+            {
+                WaterPool a = _poolShapes[k], b = pools[k];
+                if (!a.WorldToLocal.Equals(b.WorldToLocal) || !a.Min.Equals(b.Min) || !a.Max.Equals(b.Max))
+                    return false;
+            }
+            return true;
+        }
+
         private short WaterAt(int x, int y, float height, MapStyle style, byte layer)
         {
+            if (_poolOf != null)
+            {
+                int k = _poolOf[y * Width + x];
+                if (k > 0)
+                    return height <= _poolLevel[k - 1] ? _poolClass[k - 1] : layer;
+                return height < style.WaterHeight ? (short)(WaterClass + (int)style.WaterType) : layer;
+            }
             IReadOnlyList<WaterPool> pools = style.Pools;
             if (pools != null && pools.Count > 0)
             {
@@ -396,6 +476,7 @@ namespace HenlosMinimap
         {
             int w = Width, h = Rows, r = _blendReach;
             _composed = false; // until this finishes, the picture and the raster don't agree
+            PreparePools(style.Pools);
             _changed.Clear();
             for (int y = 0; y < h; y++)
             {

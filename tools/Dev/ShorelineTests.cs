@@ -69,6 +69,27 @@ namespace HenlosMinimap.Dev
             for (int k = 0; patchSame && k < fresh.Length; k++) patchSame = SameAll(mips[k], fresh[k]);
             Check(patchSame, "patched mipmaps equal freshly built ones (odd sizes too)");
 
+            // A pool moved to a new place (new outline): still exact.
+            var moved = pooled;
+            moved.Pools = new List<WaterPool> { new WaterPool(Matrix4x4.identity, new Vector2(100f, 30f), new Vector2(150f, 80f), 3.2f, OutOfBoundsHazard.Water) };
+            var shift = Run(new BakeJob(1, shown.Raster, null, moved, polygons, buildMips: true, buffers: new BakeBuffers(pool.Output, pool.Mips)));
+            BakeJob shiftRef = Run(new BakeJob(1, new MapRaster(n, n, 0.4f, Vector2.zero), ground, moved, polygons, buildMips: true));
+            Check(SameAll(shift.Output, shiftRef.Output), "a pool in a new place recolours exactly");
+
+            // Many pools cost little more than none (seen in game: 700-970 ms per step on pool holes, 40-60 ms without).
+            const int mid = 1200;
+            System.Func<int, int, (byte, float)> midGround = (x, y) => ((byte)((x / 40 + y / 30) % 4), (x + y) * 0.005f + Mathf.Sin(x * 0.02f) * 2f);
+            var noPools = new MapStyle { WaterHeight = 4f, WaterType = OutOfBoundsHazard.Lava, Hillshade = true };
+            var eight = new List<WaterPool>();
+            float cs = Mathf.Cos(30f * Mathf.Deg2Rad), sn = Mathf.Sin(30f * Mathf.Deg2Rad); // turned 30 degrees about up
+            var turn = new Matrix4x4(new Vector4(cs, 0f, -sn, 0f), new Vector4(0f, 1f, 0f, 0f), new Vector4(sn, 0f, cs, 0f), new Vector4(0f, 0f, 0f, 1f));
+            for (int k = 0; k < 8; k++)
+                eight.Add(new WaterPool(turn, new Vector2(k * 50f, 20f), new Vector2(k * 50f + 30f, 400f), 5f, OutOfBoundsHazard.Water));
+            var withPools = noPools;
+            withPools.Pools = eight;
+            double plain = StepMs(mid, midGround, noPools), pooledMs = StepMs(mid, midGround, withPools);
+            Check(pooledMs < plain * 3 + 15, $"a lava step with 8 pools costs about the same as with none ({pooledMs:0} ms vs {plain:0} ms)");
+
             // Much cheaper than a full recolour on a big map.
             const int big = 1600;
             System.Func<int, int, (byte, float)> bigGround = (x, y) => ((byte)((x / 40 + y / 30) % 4), (x + y) * 0.005f + Mathf.Sin(x * 0.02f) * 2f);
@@ -85,6 +106,19 @@ namespace HenlosMinimap.Dev
             BakeJob part = Run(new BakeJob(1, bigShown.Raster, null, bigStep, null, buildMips: true, buffers: new BakeBuffers(full.Output, full.Mips)));
             double partMs = timer.Elapsed.TotalMilliseconds;
             Check(part.InPlace && partMs < fullMs / 4, $"a 5 cm step on a 1600 x 1600 map is much cheaper in place ({partMs:0} ms vs {fullMs:0} ms)");
+        }
+
+        /// <summary>Times the second of two 5 cm lava steps (the first sets up in-place recolouring).</summary>
+        private static double StepMs(int n, System.Func<int, int, (byte, float)> ground, MapStyle style)
+        {
+            BakeJob shown = Run(new BakeJob(1, new MapRaster(n, n, 0.4f, Vector2.zero), ground, style, null, buildMips: true));
+            style.WaterHeight += 0.05f;
+            BakeJob first = Run(new BakeJob(1, shown.Raster, null, style, null, buildMips: true));
+            style.WaterHeight += 0.05f;
+            var timer = Stopwatch.StartNew();
+            BakeJob step = Run(new BakeJob(1, shown.Raster, null, style, null, buildMips: true, buffers: new BakeBuffers(first.Output, first.Mips)));
+            Check(step.InPlace, "the timed step is in place");
+            return timer.Elapsed.TotalMilliseconds;
         }
 
         private static BakeJob Run(BakeJob job)
