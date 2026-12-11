@@ -54,5 +54,10 @@ little points at the game; a slow step names the part of the mod to look at.
   background. In tools/Dev a 2048 x 2048 recolour's worst main-thread step went from 13.7 ms to under 4 ms, and
   creating a 4096 x 4096 raster from 77 ms to under 2 ms. Water that rises mid-build is applied afterwards
   instead of being dropped. Still to measure in game: the upload itself, and loading a big map from the cache.
+- Saved maps (second log, Dec 11): reading one cost one main-thread step of 63.7 ms (Driving Range, 2554x2479)
+  and 30.3 ms (Gatehouse, 1301x2252): Unity's LoadImage decodes PNGs only on the main thread. Now the mod's own
+  PNG decoder (8-bit RGB/RGBA, every row filter) reads, decodes and mipmaps them on a worker; the main thread
+  only uploads (about 13 ms for the biggest map, as after a build). If a worker can't decode (for example no
+  zlib in the runtime), the log says `Saved maps will be read on the main thread (...)` and the old way is used.
 - Icons: drawing the icon set took about 174 ms in one go on the main thread (measured in tools/Dev, .NET 8). They
   are now drawn on a worker thread and uploaded a few frames later; the minimap's markers appear a moment after it.

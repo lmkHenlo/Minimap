@@ -18,7 +18,7 @@ namespace HenlosMinimap
         internal static Texture2D Current { get; private set; }
         /// <summary>World x/z rectangle covered by <see cref="Current"/>.</summary>
         internal static Rect CurrentWorldRect { get; private set; }
-        internal static bool Building => _job != null;
+        internal static bool Building => _job != null || _load != null;
 
         private static BakeJob _job;
         private static IEnumerator<bool> _steps;
@@ -32,6 +32,11 @@ namespace HenlosMinimap
         private static bool _recolourWanted;
         /// <summary>The last shown picture's arrays, free to fill again when the water next changes.</summary>
         private static BakeBuffers _spare;
+        private static PendingMap _pending;
+        /// <summary>A saved map being read on a worker.</summary>
+        private static MapLoad _load;
+        /// <summary>Set if this runtime can't decode saved maps on a worker; they are then read the old way.</summary>
+        private static bool _loadOnMainThread;
 
         internal static void Init()
         {
@@ -55,6 +60,7 @@ namespace HenlosMinimap
             _lastRasterGeneration = -1;
             _recolourWanted = false;
             _spare = null;
+            _load = null;
             _wanted = HoleContext.Hole != null;
         }
 
@@ -91,6 +97,11 @@ namespace HenlosMinimap
                 LoadOrBake();
             }
 
+            if (_load != null)
+            {
+                FinishLoad();
+                return;
+            }
             if (_job == null)
             {
                 bool haveRaster = _lastRaster != null && _lastRasterGeneration == HoleContext.Generation;
@@ -140,30 +151,100 @@ namespace HenlosMinimap
             mpp = MapDetail.FitSide(Mathf.Max(bounds.width, bounds.height), mpp);
             int w = Mathf.Max(1, Mathf.CeilToInt(bounds.width / mpp));
             int h = Mathf.Max(1, Mathf.CeilToInt(bounds.height / mpp));
-            var rect = new Rect(bounds.xMin, bounds.yMin, w * mpp, h * mpp);
-
             MapStyle style = CurrentStyle();
-            string key = MapCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, mpp, StyleKey(style));
-            if (MapCache.TryLoad(key, out Texture2D cached) && cached.width == w && cached.height == h)
+            _pending = new PendingMap
             {
-                ReplaceCurrent(cached, rect);
-                Plugin.Log.LogInfo($"map from cache ({HoleContext.SceneName}, {w}x{h})");
+                Width = w,
+                Height = h,
+                MetresPerPixel = mpp,
+                Origin = bounds.min,
+                Rect = new Rect(bounds.xMin, bounds.yMin, w * mpp, h * mpp),
+                Style = style,
+                Key = MapCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, mpp, StyleKey(style)),
+                Generation = HoleContext.Generation,
+            };
+            string path = MapCache.MapPath(_pending.Key);
+            if (!File.Exists(path))
+            {
+                Bake();
+                return;
+            }
+            if (!_loadOnMainThread)
+            {
+                _load = MapLoad.Start(path, w, h); // finished in Tick
+                return;
+            }
+            LoadOnMainThread();
+        }
+
+        /// <summary>Main thread, each frame while a saved map is being read: when it is, shows it (or builds one).</summary>
+        private static void FinishLoad()
+        {
+            MapLoad load = _load;
+            if (!load.Done)
+                return;
+            _load = null;
+            if (_pending.Generation != HoleContext.Generation)
+                return;
+            if (load.Pixels != null)
+            {
+                ReplaceCurrent(Upload(load.Pixels, load.Mips, load.Width, load.Height), _pending.Rect);
+                Plugin.Log.LogInfo($"map from cache ({HoleContext.SceneName}, {load.Width}x{load.Height})");
+                return;
+            }
+            if (load.Missing)
+            {
+                Bake();
+                return;
+            }
+            if (load.Error != null && !load.Error.StartsWith("saved at"))
+            {
+                // This runtime can't decode on a worker: read saved maps the old way from now on.
+                _loadOnMainThread = true;
+                Plugin.Log.LogInfo($"Saved maps will be read on the main thread ({load.Error}).");
+            }
+            LoadOnMainThread();
+        }
+
+        private static void LoadOnMainThread()
+        {
+            int w = _pending.Width, h = _pending.Height;
+            if (MapCache.TryLoad(_pending.Key, out Texture2D cached) && cached.width == w && cached.height == h)
+            {
+                ReplaceCurrent(cached, _pending.Rect);
+                Plugin.Log.LogInfo($"map from cache ({HoleContext.SceneName}, {w}x{h}, read on the main thread)");
                 return;
             }
             if (cached != null)
                 Object.Destroy(cached);
+            Bake();
+        }
 
-            var raster = new MapRaster(w, h, mpp, bounds.min);
-            int generation = HoleContext.Generation;
+        private static void Bake()
+        {
+            PendingMap p = _pending;
+            var raster = new MapRaster(p.Width, p.Height, p.MetresPerPixel, p.Origin);
+            int generation = p.Generation;
             _lastRaster = raster;
-            _lastRasterGeneration = HoleContext.Generation;
+            _lastRasterGeneration = generation;
             var job = new BakeJob(generation, raster, (x, y) =>
             {
-                Vector2 p = raster.PixelCentreWorld(x, y);
-                return TerrainSampler.Sample(p.x, p.y);
-            }, style, HoleContext.Polygons, () => StillValid(generation), buildMips: true);
-            StartJob(job, key);
-            Plugin.Log.LogInfo($"Building the map for {HoleContext.SceneName} ({w}x{h} at {mpp:0.##} m/px)...");
+                Vector2 c = raster.PixelCentreWorld(x, y);
+                return TerrainSampler.Sample(c.x, c.y);
+            }, p.Style, HoleContext.Polygons, () => StillValid(generation), buildMips: true);
+            StartJob(job, p.Key);
+            Plugin.Log.LogInfo($"Building the map for {HoleContext.SceneName} ({p.Width}x{p.Height} at {p.MetresPerPixel:0.##} m/px)...");
+        }
+
+        /// <summary>The map being looked up or built for the current hole.</summary>
+        private struct PendingMap
+        {
+            internal int Width, Height, Generation;
+            internal float MetresPerPixel;
+            internal Vector2 Origin;
+            internal Rect Rect;
+            internal MapStyle Style;
+            internal string Key;
         }
 
         /// <summary>The hole the bake is for is still the live hole and its terrain is still loaded.</summary>

@@ -104,7 +104,7 @@ With `DebugDumpKey` set:
 - [ ] While spectating after finishing a hole, PIN shows the distance from the player being watched (not a huge number).
 - [ ] The strip under the map shows PIN, the wind badge and speed, and CARRY (or ROLL for putts) while lined up; at the bottom edge of the screen it moves above the map.
 - [ ] On a lava or rising-water hole (Gatehouse): the map recolours as the level rises with no `Slow step` over 8 ms and no visible hitch; the map's water stays in step with the game's.
-- [ ] Second visit to a hole: the saved map loads the right way up, and note any `Slow step: building or loading the hole map` from loading it.
+- [ ] Second visit to a hole: the log says `map from cache (...)` without "read on the main thread", the map is the right way up and matches the first visit, and no `Slow step` over about 15 ms comes from loading it. If the log says `Saved maps will be read on the main thread`, send the reason it gives.
 - [ ] Loading into a match: no freeze when the minimap first appears (its icons may pop in a moment later). Send the log lines starting `Slow step:` or `Long frame:` from the first minute.
 - [ ] The log says `Info strip: using the game's HUD font and wind badge.` once in a match, and the strip's text is in the game's rounded HUD font, readable over sand, snow and bright grass.
 - [ ] The wind badge looks like the game's (top left): same background, arrow and outline, and its colours change with the game's as the wind picks up or the hole changes. With map rotation on, its arrow points the same way as the game's.
