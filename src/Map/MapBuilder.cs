@@ -179,8 +179,7 @@ namespace HenlosMinimap
         private static void LoadOrBake()
         {
             Rect bounds = HoleContext.BoundsWorld;
-            float mapHeightPx = Screen.height * Settings.HeightPercent.Value / 100f;
-            float mpp = MapDetail.MetresPerPixel(Settings.MapDetailOverride.Value, Settings.ZoomMeters.Value, mapHeightPx);
+            float mpp = MapDetail.ForScreen(Settings.MapDetailOverride.Value, Screen.height);
             mpp = MapDetail.FitSide(Mathf.Max(bounds.width, bounds.height), mpp);
             int w = Mathf.Max(1, Mathf.CeilToInt(bounds.width / mpp));
             int h = Mathf.Max(1, Mathf.CeilToInt(bounds.height / mpp));

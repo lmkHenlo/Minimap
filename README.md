@@ -86,7 +86,7 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | ShotRange | FanDirections | 32 | Directions the reach area is worked out in (8–64). |
 | InfoStrip | ShowDistanceToPin, ShowWind, ShowCarry | true | What the strip shows. |
 | InfoStrip | Units | Metres | `Metres` or `Yards`. |
-| Advanced | MapDetailOverride | 0 | Map detail in metres per map pixel. 0 = automatic (matched to the minimap's size and zoom). |
+| Advanced | MapDetailOverride | 0 | Map detail in metres per map pixel. 0 = automatic (matched to the screen height; changing the zoom or minimap size never rebuilds saved maps). |
 | Advanced | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map. |
 | Advanced | WaterStepMetres | 0.05 | How far water and lava move before the map is recoloured (0.01–1 m). Smaller follows the shoreline more closely. |
 | Advanced | ClearMapCache | false | Set to true to delete the saved maps; it turns itself off. |
