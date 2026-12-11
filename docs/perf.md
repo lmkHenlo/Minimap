@@ -25,6 +25,15 @@ Detail tiles are 256 px (260 with their border), so one is about 1/60th of a 204
 spread over the frame budget. A view filling an 860 px tall minimap at 0.125 m/px wants about 30-40 tiles; they are
 built nearest first and saved, and PNG saving happens off the main thread.
 
+## Double resolution (two map pixels per screen pixel, up to 4096 px)
+
+The whole-hole map and the detail tiles now aim for two map pixels per screen pixel at the closest zoom, and the map
+limit went from 2048 to 4096 px a side. Four times the pixels: composing a synthetic 4096 px hole took 5.35 s against
+1.24 s at 2048 px (tools/Dev debug build, `render out.rgb 4096`), and terrain sampling grows the same way, so expect
+first-visit builds of about 4x the times above (up to ~40 s at MapBudgetMs = 2). A 4096 px map is 64 MB of pixels
+(about 85 MB on the GPU with mipmaps) plus a few hundred MB of working arrays while it builds. Watch the log for
+`Slow step: building or loading the hole map` when a big map finishes or loads from the cache.
+
 ## Frame time (Task 10)
 
 | Scenario | Mod off: avg / 1% low (ms) | Mod on: avg / 1% low (ms) |

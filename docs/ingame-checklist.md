@@ -34,7 +34,8 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] Moving across the hole: new tiles appear ahead without hitches; frame time stays steady while tiles are built (record in `docs/perf.md`).
 - [ ] On a lava or rising-water hole, tiles keep showing while the level rises and are replaced with the new level shortly after.
 - [ ] Revisiting a hole: tiles in view appear almost at once (loaded from `BepInEx/cache/HenlosMinimap/tiles/`).
-- [ ] The log's `Building the map ... at N m/px` matches about (ZoomMeters / minimap height in screen pixels), rounded to 0.05, unless the hole is too big for 2048 px.
+- [ ] The log's `Building the map ... at N m/px` matches about (ZoomMeters / minimap height in screen pixels / 2), rounded to 0.05, unless the hole is too big for 4096 px. Record first-visit build times in `docs/perf.md`: about 4x the old ones is expected.
+- [ ] At the default zoom, the map looks crisper than before (thin paths and shorelines clean, no shimmer when turning), and no detail tiles are needed unless you zoom in past the setting.
 
 ## Task 5: Minimap view
 
