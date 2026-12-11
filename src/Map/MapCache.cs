@@ -33,10 +33,20 @@ namespace HenlosMinimap
 
         private static string Round(float v) => (Mathf.Round(v * 10f) / 10f).ToString("0.0", CultureInfo.InvariantCulture);
 
-        internal static bool TryLoad(string key, out Texture2D tex)
+        internal static bool TryLoad(string key, out Texture2D tex) => TryLoadFile(Path.Combine(Folder, key + ".png"), out tex);
+
+        internal static void Save(string key, Texture2D tex) => SaveFile(Path.Combine(Folder, key + ".png"), tex);
+
+        /// <summary>Saved detail tiles live here, kept under <see cref="TileFolderLimitBytes"/> by <see cref="PruneTiles"/>.</summary>
+        internal static string TileFolder => Path.Combine(Folder, "tiles");
+        internal const long TileFolderLimitBytes = 256L * 1024 * 1024;
+
+        internal static string TilePath(string holeKey, TileKey tile, int waterKey) =>
+            Path.Combine(TileFolder, holeKey + "_" + tile.X + "_" + tile.Y + "_w" + waterKey + ".png");
+
+        internal static bool TryLoadFile(string path, out Texture2D tex)
         {
             tex = null;
-            string path = Path.Combine(Folder, key + ".png");
             if (!File.Exists(path))
                 return false;
             try
@@ -67,16 +77,44 @@ namespace HenlosMinimap
             }
         }
 
-        internal static void Save(string key, Texture2D tex)
+        internal static void SaveFile(string path, Texture2D tex)
         {
             try
             {
-                Directory.CreateDirectory(Folder);
-                File.WriteAllBytes(Path.Combine(Folder, key + ".png"), tex.EncodeToPNG());
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllBytes(path, tex.EncodeToPNG());
             }
             catch (Exception e)
             {
                 Plugin.Log.LogWarning($"Could not save the map: {e.Message}");
+            }
+        }
+
+        /// <summary>Deletes the oldest saved tiles until the tile folder is under <paramref name="limitBytes"/>.</summary>
+        internal static void PruneTiles(long limitBytes)
+        {
+            try
+            {
+                if (!Directory.Exists(TileFolder))
+                    return;
+                FileInfo[] files = new DirectoryInfo(TileFolder).GetFiles("*.png");
+                long total = 0;
+                foreach (FileInfo f in files)
+                    total += f.Length;
+                if (total <= limitBytes)
+                    return;
+                Array.Sort(files, (a, b) => a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc));
+                int deleted = 0;
+                for (int i = 0; i < files.Length && total > limitBytes; i++, deleted++)
+                {
+                    total -= files[i].Length;
+                    files[i].Delete();
+                }
+                Plugin.Log.LogInfo($"Deleted {deleted} old saved map tiles.");
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Could not tidy the saved map tiles: {e.Message}");
             }
         }
 

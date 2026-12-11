@@ -40,6 +40,12 @@ namespace HenlosMinimap
         internal readonly float TileMetres;
         internal readonly int Columns, Rows;
 
+        private Vector2 _sortCentre;
+        private System.Comparison<TileKey> _byDistance; // made once, so sorting each frame allocates nothing
+
+        private int ByDistance(TileKey a, TileKey b) =>
+            (TileRect(a).center - _sortCentre).sqrMagnitude.CompareTo((TileRect(b).center - _sortCentre).sqrMagnitude);
+
         internal TileGrid(Rect extent, float metresPerPixel, int tilePx = DefaultTilePx)
         {
             Extent = extent;
@@ -114,7 +120,8 @@ namespace HenlosMinimap
                 if ((nearest - centre).sqrMagnitude <= r2)
                     into.Add(new TileKey(x, y));
             }
-            into.Sort((a, b) => (TileRect(a).center - centre).sqrMagnitude.CompareTo((TileRect(b).center - centre).sqrMagnitude));
+            _sortCentre = centre;
+            into.Sort(_byDistance ?? (_byDistance = ByDistance));
         }
     }
 

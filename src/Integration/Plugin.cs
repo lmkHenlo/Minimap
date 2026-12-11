@@ -82,6 +82,7 @@ namespace HenlosMinimap
             {
                 HoleContext.Tick();
                 MapBuilder.Tick();
+                DetailTiles.Tick();
                 if (Keys.Pressed(Settings.DebugDumpKey.Value))
                 {
                     MapBuilder.Dump();
@@ -162,6 +163,7 @@ namespace HenlosMinimap
         {
             _editor?.Exit();
             _fan.Dispose();
+            DetailTiles.Shutdown();
             MapBuilder.Shutdown();
             _view?.Destroy();
             Harmony?.UnpatchSelf();

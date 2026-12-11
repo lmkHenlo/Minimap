@@ -99,7 +99,7 @@ namespace HenlosMinimap
             return drivingRange || CourseManager.MatchState >= MatchState.HoleOverview;
         }
 
-        private static MapStyle CurrentStyle() => new MapStyle
+        internal static MapStyle CurrentStyle() => new MapStyle
         {
             WaterHeight = HoleContext.WaterHeight,
             WaterType = HoleContext.WaterType,
@@ -109,7 +109,7 @@ namespace HenlosMinimap
             Night = HoleContext.IsNight,
         };
 
-        private static int StyleKey(MapStyle s) =>
+        internal static int StyleKey(MapStyle s) =>
             StyleVersion * 8 + (s.Hillshade ? 1 : 0) + (s.Boundary ? 2 : 0) + (s.Night ? 4 : 0);
 
         private static void LoadOrBake()
@@ -147,7 +147,7 @@ namespace HenlosMinimap
         }
 
         /// <summary>The hole the bake is for is still the live hole and its terrain is still loaded.</summary>
-        private static bool StillValid(int generation) =>
+        internal static bool StillValid(int generation) =>
             generation == HoleContext.Generation && HoleContext.Hole != null && TerrainManager.TerrainSize != Vector2.zero;
 
         private static void StartJob(BakeJob job, string cacheKey)

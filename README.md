@@ -84,7 +84,9 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | Advanced | ClearMapCache | false | Set to true to delete the saved maps; it turns itself off. |
 | Advanced | DebugDumpKey | (none) | Key that saves the current map as a PNG and logs a shot-line check. |
 
-Saved maps are kept in `BepInEx/cache/HenlosMinimap/`.
+Saved maps are kept in `BepInEx/cache/HenlosMinimap/`. When the minimap is large or zoomed in close, sharp detail
+tiles are built for the area in view over the whole-hole map (nearest first, after the whole-hole map is done); they are
+saved in `BepInEx/cache/HenlosMinimap/tiles/`, which is kept under 256 MB by deleting the least recently used tiles.
 
 ## Limitations
 

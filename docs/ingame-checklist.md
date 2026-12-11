@@ -22,6 +22,12 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] On a hole with rising water or lava, the map's water area follows the level.
 - [ ] Edges between ground types, the shoreline and the boundary line look smooth, with no stair steps or scattered single pixels, at the closest zoom (60 m) and the widest (600 m), while turning with the camera.
 - [ ] Zooming with the mouse wheel in edit mode, and the auto-zoom while lined up, never make the map shimmer or crawl.
+- [ ] Make the minimap large (about 60% of the screen height) and zoom in close: the log shows `Detail tiles for ... at N m/px`, sharp tiles fade in around the centre first, and pipes, ridges and edges become crisp.
+- [ ] There are no visible lines or colour steps where tiles meet, or where tiles meet the whole-hole map.
+- [ ] At the default size and zoom no detail tiles are built (no `Detail tiles` line).
+- [ ] Moving across the hole: new tiles appear ahead without hitches; frame time stays steady while tiles are built (record in `docs/perf.md`).
+- [ ] On a lava or rising-water hole, tiles keep showing while the level rises and are replaced with the new level shortly after.
+- [ ] Revisiting a hole: tiles in view appear almost at once (loaded from `BepInEx/cache/HenlosMinimap/tiles/`).
 - [ ] The log's `Building the map ... at N m/px` matches about (ZoomMeters / minimap height in screen pixels), rounded to 0.05, unless the hole is too big for 2048 px.
 
 ## Task 5: Minimap view
@@ -74,6 +80,7 @@ With `DebugDumpKey` set:
 - [ ] Right-click on the map shows "Reset position"; clicking it puts the map back bottom-left.
 - [ ] F2 again locks the cursor and play carries on normally.
 - [ ] The position and size are the same after restarting the game and after changing resolution.
+- [ ] While spectating after finishing a hole, PIN shows the distance from the player being watched (not a huge number).
 - [ ] The strip under the map shows PIN, the wind arrow and speed, and CARRY (or ROLL for putts) while lined up; at the bottom edge of the screen it moves above the map.
 - [ ] `Units = Yards` shows `yd` everywhere.
 - [ ] Changing settings in ReConfig updates the minimap straight away.
