@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A full map of the whole hole, turned so the tee is straight below the pin: hold C (`FullMapKey`) or L3 on a gamepad (`FullMapButton`), or set `FullMapMode = Toggle` to tap it open and closed. The mouse wheel or right stick zooms it toward you; swing pitch, and camera look on a gamepad, pause while it is up.
 - Spectating follows the player you watch, with their ball and, while they line up, a dashed line the way they aim (direction only; shown when the shot line is on).
 - Opponents hidden by a smoke bomb are never shown unless you are spectating them; teammates stay on the map.
-- Layout editing on F2: move, resize, zoom with the mouse wheel, and reset. The game's input is paused while editing.
+- Layout editing on F7: move, resize, zoom with the mouse wheel, and reset. The game's input is paused while editing.
 - Settings in `BepInEx/config/com.henlosminimap.cfg`, editable in-game with any BepInEx config editor. `Advanced > LogTimings` writes timing lines to the log for troubleshooting stutter.
 
 [Unreleased]: https://github.com/lmkHenlo/HenlosMinimap/compare/v0.1.0...HEAD

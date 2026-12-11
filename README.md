@@ -38,14 +38,14 @@ To install by hand, put `HenlosMinimap.dll` in `BepInEx/plugins/HenlosMinimap/`.
 
 ## Usage
 
-- **F2** turns layout editing on and off. While editing:
+- **F7** turns layout editing on and off. While editing:
   - the cursor is free and the game ignores your clicks;
   - drag the map to move it;
   - drag the yellow dot at its top-right corner to resize it;
   - use the mouse wheel over the map to zoom;
   - right-click the map for **Reset position**.
 
-  When you let go, the map snaps to the screen edges and to a 1% grid. Press F2 again to play on.
+  When you let go, the map snaps to the screen edges and to a 1% grid. Press F7 again to play on.
 - **ToggleKey** (no key by default) hides and shows the minimap.
 - **Hold C** (`FullMapKey`), or **L3** on a gamepad (`FullMapButton`), for a full map of the whole hole in the middle of the screen, turned so the tee is straight below the pin. Let go to return to the minimap. Set `FullMapMode = Toggle` to tap once to open and again to close instead. While it is up, the mouse wheel (or the right stick up and down) zooms toward you, down to 40 m across; it opens at the whole hole each time. The wheel does not change your swing pitch while the full map is up, and on a gamepad the right stick does not turn the camera.
 - **Spectating**: the map follows the player you watch (the arrow), with their ball. Watching the hole instead, it follows the camera. While they line up a shot, a dashed line runs from their ball the way they aim (direction only: the game does not share other players' shot distances). It shows when your shot line (`ShowRibbon`) is on.
@@ -63,7 +63,7 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | General | FullMapKey | C | Hold to show the full map of the hole (tee below the pin). Empty means no key. |
 | General | FullMapButton | LeftStickPress | Gamepad button for the full map: LeftStickPress, RightStickPress, or an Input System button name (South, Select, DpadUp...). Empty means no button. |
 | General | FullMapMode | Hold | Hold: shown while held. Toggle: a press opens, the next press closes. |
-| General | EditLayoutKey | F2 | Key for layout editing. |
+| General | EditLayoutKey | F7 | Key for layout editing. (The game uses F1 and F2 for vote-kick votes.) |
 | Layout | AnchorX, AnchorY | 0.02, 0.32 | Bottom-left corner, as fractions of the screen (default: middle of the left edge, clear of the game's HUD). |
 | Layout | HeightPercent | 22 | Height as a percentage of the screen (10–60). |
 | Layout | Aspect | 1.3333 | Width divided by height. |

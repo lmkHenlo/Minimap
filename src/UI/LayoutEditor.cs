@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace HenlosMinimap
 {
     /// <summary>
-    /// Layout editing (F2 by default): frees the cursor, pauses the game's player input, and lets the mouse
+    /// Layout editing (F7 by default): frees the cursor, pauses the game's player input, and lets the mouse
     /// move the minimap, resize it from its top-right handle, zoom with the wheel, and reset it from a
     /// right-click menu. Reads the mouse directly, so it needs no UI event system.
     /// </summary>
