@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HenlosMinimap
 {
     /// <summary>The icons drawn from the chosen icon sheet (see <see cref="Sprites.IconPixel"/>).</summary>
-    internal enum Icon { You, Player, Flag, Tee, Crate, JumpPad, JumpPadUp }
+    internal enum Icon { You, Player, Flag, Tee, Crate, JumpPad, JumpPadUp, WindDisc, WindArrow, WindArrowOutline }
 
     /// <summary>The minimap's sprites, drawn in code once (no asset bundle). White with black outlines, so they can be tinted.</summary>
     internal static class Sprites
@@ -27,6 +27,12 @@ namespace HenlosMinimap
         internal static Sprite JumpPad { get; private set; }
         /// <summary>A jump pad that launches straight up: a rounded square plate with a ring.</summary>
         internal static Sprite JumpPadUp { get; private set; }
+        /// <summary>The wind badge drawn in code, for when the game's own badge can't be borrowed: a disc...</summary>
+        internal static Sprite WindDisc { get; private set; }
+        /// <summary>...a block arrow pointing up...</summary>
+        internal static Sprite WindArrow { get; private set; }
+        /// <summary>...and the arrow's outline, drawn behind it.</summary>
+        internal static Sprite WindArrowOutline { get; private set; }
         internal static Sprite Rounded { get; private set; }
         /// <summary>The outline of <see cref="Rounded"/>, 3 px wide, for 9-slicing.</summary>
         internal static Sprite RoundedOutline { get; private set; }
@@ -52,6 +58,9 @@ namespace HenlosMinimap
             Diamond = Make(32, DiamondPixel);
             JumpPad = MakeIcon(Icon.JumpPad);
             JumpPadUp = MakeIcon(Icon.JumpPadUp);
+            WindDisc = MakeIcon(Icon.WindDisc);
+            WindArrow = MakeIcon(Icon.WindArrow);
+            WindArrowOutline = MakeIcon(Icon.WindArrowOutline);
             Rounded = MakeRounded(64, 16f);
             RoundedOutline = MakeRounded(64, 3f, 3f); // square corners, to match the map's edge
             Font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -69,6 +78,11 @@ namespace HenlosMinimap
         private static readonly Vector2[] CrateShape =
         {
             new Vector2(0f, -0.92f), new Vector2(0.8f, -0.5f), new Vector2(0.8f, 0.5f), new Vector2(0f, 0.92f), new Vector2(-0.8f, 0.5f), new Vector2(-0.8f, -0.5f),
+        };
+        private static readonly Vector2[] WindArrowShape =
+        {
+            new Vector2(0f, -0.8f), new Vector2(0.62f, -0.05f), new Vector2(0.26f, -0.05f), new Vector2(0.26f, 0.75f),
+            new Vector2(-0.26f, 0.75f), new Vector2(-0.26f, -0.05f), new Vector2(-0.62f, -0.05f),
         };
         private static readonly Vector2[] PadShape = PadOutline(1f);
         private static readonly Vector2[] PadInner = PadOutline(0.83f);
@@ -120,6 +134,12 @@ namespace HenlosMinimap
                     if (RoundedBoxDistance(p, 0.64f, 0.14f) > 0f) return Outline;
                     return Mathf.Abs(d - 0.24f) <= 0.065f ? Outline : White;
                 }
+                case Icon.WindDisc:
+                    return d <= 1.12f ? White : Clear;
+                case Icon.WindArrow:
+                    return InPolygon(p, WindArrowShape) ? White : Clear;
+                case Icon.WindArrowOutline:
+                    return InPolygon(p, WindArrowShape) || PolygonDistance(p, WindArrowShape) <= 0.14f ? White : Clear;
                 default:
                     return Clear;
             }

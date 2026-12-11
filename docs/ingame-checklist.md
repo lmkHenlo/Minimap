@@ -100,7 +100,10 @@ With `DebugDumpKey` set:
 - [ ] Opening the pause menu hides the minimap and its strip; closing it brings them back.
 - [ ] The wind reads like the game's own (`29 km/h`); with Units = Yards it reads in mph.
 - [ ] While spectating after finishing a hole, PIN shows the distance from the player being watched (not a huge number).
-- [ ] The strip under the map shows PIN, the wind arrow and speed, and CARRY (or ROLL for putts) while lined up; at the bottom edge of the screen it moves above the map.
+- [ ] The strip under the map shows PIN, the wind badge and speed, and CARRY (or ROLL for putts) while lined up; at the bottom edge of the screen it moves above the map.
+- [ ] The log says `Info strip: using the game's HUD font and wind badge.` once in a match, and the strip's text is in the game's rounded HUD font, readable over sand, snow and bright grass.
+- [ ] The wind badge looks like the game's (top left): same background, arrow and outline, and its colours change with the game's as the wind picks up or the hole changes. With map rotation on, its arrow points the same way as the game's.
+- [ ] Calm wind: the badge shows just its background and the text reads CALM.
 - [ ] `Units = Yards` shows `yd` everywhere.
 - [ ] Changing settings in ReConfig updates the minimap straight away.
 
