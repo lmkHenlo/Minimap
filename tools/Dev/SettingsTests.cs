@@ -46,6 +46,7 @@ namespace HenlosMinimap.Dev
             Check(Near(Settings.MapBudgetMs.Value, 2f), "2 ms bake budget");
             Check(!Settings.ClearMapCache.Value, "clear-cache trigger off");
             Check(Settings.DebugDumpKey.Value == "", "no debug key by default");
+            Check(!Settings.LogTimings.Value, "timing lines stay out of the log by default");
 
             Settings.HeightPercent.Value = 90f;
             Check(Near(Settings.HeightPercent.Value, 60f), "height is clamped to 60%");

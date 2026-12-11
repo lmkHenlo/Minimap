@@ -15,12 +15,24 @@ namespace HenlosMinimap
         internal const float LongFrameMs = 50f;
         internal const int MaxReports = 60;
 
+        /// <summary>Whether timing lines go to the log (the LogTimings setting). Off, nothing is written.</summary>
+        internal static bool Enabled;
+
         private static int _reports;
         private static double _modMsThisFrame;
         private static int _frame = -1;
         private static readonly List<(string, double)> _parts = new List<(string, double)>();
 
         internal static bool ShouldReport(float ms, int reportsSoFar) => ms > StepMs && reportsSoFar < MaxReports;
+
+        internal static bool ShouldLog(bool enabled, int reportsSoFar) => enabled && reportsSoFar < MaxReports;
+
+        /// <summary>A timing summary from elsewhere (map uploads, following the water): written only with LogTimings on.</summary>
+        internal static void Log(string line)
+        {
+            if (Enabled && line != null)
+                Plugin.Log.LogInfo(line);
+        }
 
         internal static bool IsLongFrame(float ms) => ms > LongFrameMs;
 
@@ -32,7 +44,7 @@ namespace HenlosMinimap
         {
             if (frame == _frame)
                 return;
-            if (_frame >= 0 && IsLongFrame(lastFrameMs) && _reports < MaxReports)
+            if (_frame >= 0 && IsLongFrame(lastFrameMs) && ShouldLog(Enabled, _reports))
                 Report(LongFrameLine(lastFrameMs, _modMsThisFrame, _parts));
             _frame = frame;
             _modMsThisFrame = 0;
@@ -87,7 +99,7 @@ namespace HenlosMinimap
                 double ms = (Stopwatch.GetTimestamp() - _start) * 1000.0 / Stopwatch.Frequency;
                 _modMsThisFrame += ms;
                 AddPart(_what, ms);
-                if (ShouldReport((float)ms, _reports))
+                if (Enabled && ShouldReport((float)ms, _reports))
                     Report(SlowStepLine(_what, ms, GC.CollectionCount(0) != _collections));
             }
         }

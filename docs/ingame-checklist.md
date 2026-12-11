@@ -1,7 +1,7 @@
 # In-game checks
 
-These checks need the game and can only be run on the author's PC. Each task's gate from the implementation
-plan is listed here. Tick each one in a play session before release.
+These checks need the game. Tick them in a play session before a release. Checks that read timing lines
+(`Slow step`, `Long frame`, `Map uploaded`, `Followed the water`) need `Advanced > LogTimings = true`.
 
 Install for testing: build with `pwsh ./build.ps1 -BepInExCore "<r2modman profile>\BepInEx\core"`, then copy
 `bin\HenlosMinimap.dll` to `<r2modman profile>\BepInEx\plugins\HenlosMinimap\`.
@@ -114,7 +114,7 @@ With `DebugDumpKey` set:
 - [ ] The wind badge looks like the game's (top left): same background, arrow and outline, and its colours change with the game's as the wind picks up or the hole changes. With map rotation on, its arrow points the same way as the game's.
 - [ ] Calm wind: the badge shows just its background and the text reads CALM.
 - [ ] `Units = Yards` shows `yd` everywhere.
-- [ ] Changing settings in ReConfig updates the minimap straight away.
+- [ ] Changing settings in a BepInEx config editor updates the minimap straight away.
 
 ## Full map, spectating, smoke bomb, load hitch (Dec 11)
 

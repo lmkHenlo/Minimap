@@ -3,3 +3,5 @@ bin/
 obj/
 # Executor scratch
 .superpowers/
+# Thunderstore packages (package.ps1)
+dist/

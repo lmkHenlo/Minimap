@@ -42,6 +42,7 @@ namespace HenlosMinimap
         internal static WindInfoUi Announced;
         /// <summary>Whether that hook is in; without it the scene is searched every 2 s while there is a hole.</summary>
         internal static bool Hooked;
+        private static bool _logged;
 
         private WindInfoUi _ui;
         private Image _background, _arrow, _outline;
@@ -100,7 +101,9 @@ namespace HenlosMinimap
             OutlineRect = Measure(_outline.rectTransform, bg);
             FromGame = true;
             Version++;
-            Plugin.Log.LogInfo("Info strip: using the game's HUD font and wind badge.");
+            if (!_logged)
+                Plugin.Log.LogInfo("Info strip: using the game's HUD font and wind badge.");
+            _logged = true; // once a session: it is borrowed again on every hole
             return true;
         }
 

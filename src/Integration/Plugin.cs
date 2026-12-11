@@ -36,6 +36,8 @@ namespace HenlosMinimap
             Log = Logger;
             Settings.Bind(Config);
             ApplyTeamColours();
+            Hitches.Enabled = Settings.LogTimings.Value;
+            Settings.LogTimings.SettingChanged += (_, __) => Hitches.Enabled = Settings.LogTimings.Value;
             Settings.RedTeamColour.SettingChanged += (_, __) => ApplyTeamColours();
             Settings.BlueTeamColour.SettingChanged += (_, __) => ApplyTeamColours();
 
