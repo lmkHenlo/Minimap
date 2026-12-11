@@ -119,7 +119,7 @@ With `DebugDumpKey` set:
 ## Full map, spectating, smoke bomb, load hitch (Dec 11)
 
 - [ ] Hold C on a hole: a large map appears in the middle of the screen with the whole playable area, the tee straight below the flag; the minimap and its strip are gone while it is up. Let go: the minimap is back where it was. C does nothing else in the game.
-- [ ] Full map: your arrow is where you are and points where the camera looks; other players, balls, item boxes and jump pads are where they should be. It also opens with the minimap hidden by its toggle key, and not while editing the layout (F2).
+- [ ] Full map: your arrow is where you are and points where the camera looks; other players, balls, item boxes and jump pads are where they should be. It also opens with the minimap hidden by its toggle key, and not while editing the layout (F7).
 - [ ] Spectate a player: the minimap centres on them (the white arrow, pointing the way they face), their ball is shown, PIN is their distance, and they aren't drawn a second time. Switch to another player: the map jumps to them. Watching the hole overview: the map follows the camera, no arrow.
 - [ ] An opponent uses a smoke bomb: their marker disappears while they are invisible and comes back after. A teammate who uses one in a team game stays on the map. Spectating a smoke-bombed player still shows them.
 - [ ] Load into a match: the log says `Slow step: creating the minimap: ...` (if any part is over 8 ms) at start-up, not when you spawn into the first hole. Any `Long frame` line where the minimap used over 8 ms lists its parts; send those lines.
