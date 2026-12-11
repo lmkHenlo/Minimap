@@ -52,7 +52,15 @@ namespace HenlosMinimap
             {
                 Hole = hole;
                 Generation++;
-                Refresh();
+                try
+                {
+                    Refresh();
+                }
+                catch (Exception e)
+                {
+                    // Still announce the new hole, so the map moves on from the last one with what could be read.
+                    Plugin.Log.LogError($"Reading the new hole failed; its map may be incomplete ({e.GetType().Name}: {e.Message}).");
+                }
                 Changed?.Invoke();
                 return;
             }
