@@ -33,6 +33,7 @@ namespace HenlosMinimap.Dev
             Check(Settings.ShowItemBoxes.Value && Settings.ShowCheckpoints.Value, "item boxes and checkpoints show by default");
             Check(Settings.ShowJumpPads.Value, "jump pads show by default");
             Check(Settings.EdgePointers.Value, "edge pointers on");
+            Check(Settings.RedTeamColour.Value == "" && Settings.BlueTeamColour.Value == "", "team colours empty (the usual red and blue) by default");
             Check(!Settings.ShowRibbon.Value, "shot line off by default");
             Check(!Settings.ShowReachFan.Value, "reach fan off by default");
             Check(Settings.ShowFlagTick.Value, "flag tick on");

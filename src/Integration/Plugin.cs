@@ -32,6 +32,9 @@ namespace HenlosMinimap
         {
             Log = Logger;
             Settings.Bind(Config);
+            ApplyTeamColours();
+            Settings.RedTeamColour.SettingChanged += (_, __) => ApplyTeamColours();
+            Settings.BlueTeamColour.SettingChanged += (_, __) => ApplyTeamColours();
 
             GameAccess.Init();
             foreach (string missing in GameAccess.Missing)
@@ -48,6 +51,8 @@ namespace HenlosMinimap
                 MapBuilder.Init();
             Log.LogInfo($"{Name} {Version} loaded.");
         }
+
+        private static void ApplyTeamColours() => TeamColours.Apply(Settings.RedTeamColour.Value, Settings.BlueTeamColour.Value);
 
         private static void PatchPowerBar()
         {

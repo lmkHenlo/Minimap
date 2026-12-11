@@ -30,6 +30,7 @@ namespace HenlosMinimap.Dev
             WaterStepTests();
             ShorelineTests();
             SpectateTests();
+            TeamColourTests();
             FullMapTests();
             UploadPlanTests();
             DefaultLayoutTests();

@@ -80,6 +80,8 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | Markers | ShowCheckpoints | true | Show checkpoints; yours is green. |
 | Markers | ShowJumpPads | true | Show jump pads as the game's amber five-sided pad with a chevron, pointing the way they launch you; a rounded square with a ring for pads that launch straight up. |
 | Markers | EdgePointers | true | Keep the flag, your ball and teammates on the edge when they are off the map. |
+| Markers | RedTeamColour | (empty) | Hex colour for the red team's markers and balls, for example `#E8483E`. Empty uses the usual red. |
+| Markers | BlueTeamColour | (empty) | Hex colour for the blue team's markers and balls, for example `#3E8EEC`. Empty uses the usual blue. |
 | ShotRange | ShowRibbon | false | Show the shot line while lined up. CARRY under the map works either way. |
 | ShotRange | ShowReachFan | false | Show the reach area when away from your ball. |
 | ShotRange | ShowFlagTick | true | Mark the power that reaches the flag. |

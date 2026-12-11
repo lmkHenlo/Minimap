@@ -31,6 +31,8 @@ namespace HenlosMinimap
         internal static ConfigEntry<bool> ShowCheckpoints;
         internal static ConfigEntry<bool> ShowJumpPads;
         internal static ConfigEntry<bool> EdgePointers;
+        internal static ConfigEntry<string> RedTeamColour;
+        internal static ConfigEntry<string> BlueTeamColour;
 
         internal static ConfigEntry<bool> ShowRibbon;
         internal static ConfigEntry<bool> ShowReachFan;
@@ -80,6 +82,8 @@ namespace HenlosMinimap
             ShowCheckpoints = cfg.Bind("Markers", "ShowCheckpoints", true, "Show checkpoints; yours is green.");
             ShowJumpPads = cfg.Bind("Markers", "ShowJumpPads", true, "Show jump pads, pointing the way they launch you (a ring for pads that launch straight up).");
             EdgePointers = cfg.Bind("Markers", "EdgePointers", true, "Keep the flag, your ball and teammates on the map's edge when they are off the map.");
+            RedTeamColour = cfg.Bind("Markers", "RedTeamColour", "", "Colour for the red team's markers and balls, as a hex code (for example #E8483E). Empty uses the usual red.");
+            BlueTeamColour = cfg.Bind("Markers", "BlueTeamColour", "", "Colour for the blue team's markers and balls, as a hex code (for example #3E8EEC). Empty uses the usual blue.");
 
             ShowRibbon = cfg.Bind("ShotRange", "ShowRibbon", false, "Show the shot line: where your shot lands at each power while you are lined up at your ball. CARRY under the map works either way.");
             ShowReachFan = cfg.Bind("ShotRange", "ShowReachFan", false, "Show the reach area: how far your ball can go in every direction, while you are away from it.");

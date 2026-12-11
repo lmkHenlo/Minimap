@@ -130,6 +130,10 @@ With `DebugDumpKey` set:
 - [ ] Rising lava: the edge still creeps smoothly, with no flicker, stale stripes or patches. Alt-tab out and back mid-hole: the map is still there (or the log says it was uploaded again).
 - [ ] Load Brimstone twice: the log says `Map uploaded (...) in N frames, X ms at most in one (S staging textures).` with X under 8 and S at most 9, no `Slow step` in the first seconds of the lava rising, and any `Slow step` line says whether a garbage collection ran during it.
 
+## Controls, team colours, full map zoom, watched aim line (Dec 11, second batch)
+
+- [ ] Team match, `RedTeamColour = #FFD700` and `BlueTeamColour = #00E5FF`: red-team markers and balls are gold, blue-team ones cyan, straight away. Empty both: back to the usual red and blue. A bad code (`#12`) keeps the default and the log says why.
+
 ## After the final review
 
 - [ ] Line up, then let go of aim and walk away without swinging: the shot line turns grey and disappears within half a second, the map zooms back, CARRY leaves the strip, and the reach area appears around your ball.
