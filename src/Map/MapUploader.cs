@@ -99,7 +99,7 @@ namespace HenlosMinimap
                 _frames++;
                 _worstMs = Math.Max(_worstMs, ms);
                 if (_queue.Count == 0 && _report)
-                    Plugin.Log.LogInfo($"Map uploaded ({_width}x{_height}) in {_frames} frames, {_worstMs:0.0} ms at most in one ({_staging.Count} staging textures).");
+                    Hitches.Log($"Map uploaded ({_width}x{_height}) in {_frames} frames, {_worstMs:0.0} ms at most in one ({_staging.Count} staging textures).");
                 return true;
             }
             catch (Exception e)

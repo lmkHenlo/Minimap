@@ -374,9 +374,7 @@ namespace HenlosMinimap
 
         private static void LogRecolours()
         {
-            string line = Recolours.Summary(_statsScene);
-            if (line != null)
-                Plugin.Log.LogInfo(line);
+            Hitches.Log(Recolours.Summary(_statsScene));
             Recolours.Reset();
         }
 

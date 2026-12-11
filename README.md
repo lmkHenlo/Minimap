@@ -54,7 +54,7 @@ To install by hand, put `HenlosMinimap.dll` in `BepInEx/plugins/HenlosMinimap/`.
 
 ## Configuration
 
-Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed in-game with ReConfig.
+Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed in-game with any BepInEx config editor.
 
 | Section | Setting | Default | What it does |
 |---|---|---|---|
@@ -95,6 +95,7 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | Advanced | WaterStepMetres | 0.05 | How far water and lava move before the map is recoloured (0.01–1 m). Smaller follows the shoreline more closely. |
 | Advanced | ClearMapCache | false | Set to true to delete the saved maps; it turns itself off. |
 | Advanced | DebugDumpKey | (none) | Key that saves the current map as a PNG and logs a shot-line check. |
+| Advanced | LogTimings | false | Write timing lines to the log (slow steps, long frames, map uploads, following the water), for troubleshooting stutter. |
 
 Saved maps are kept in `BepInEx/cache/HenlosMinimap/`. When the minimap is large or zoomed in close, sharp detail
 tiles are built for the area in view over the whole-hole map (nearest first, after the whole-hole map is done); they are
@@ -117,6 +118,7 @@ saved in `BepInEx/cache/HenlosMinimap/tiles/`, which is kept under 256 MB by del
 
 - Install the game and BepInEx 5.
 - Build with PowerShell 7: `pwsh ./build.ps1 -BepInExCore "<r2modman profile>\BepInEx\core"`. The DLL is written to `bin/`.
+- Package for Thunderstore with `pwsh ./package.ps1` (after building). The zip is written to `dist/`.
 - Alternatively, build with the .NET SDK: `dotnet build HenlosMinimap.csproj -c Release -p:GameDir="<game folder>" -p:BepInExDir="<BepInEx folder>"`.
 
 ### Checks
@@ -125,12 +127,12 @@ saved in `BepInEx/cache/HenlosMinimap/tiles/`, which is kept under 256 MB by del
 
 - `dotnet run --project tools/Dev -- test` runs the unit tests. They need no game.
 - `dotnet run --project tools/Dev -- check "<game>\Super Battle Golf_Data\Managed"` confirms that the game still has every member the mod depends on. Run it after each game update.
-- `docs/ingame-checklist.md` lists the checks that need the game.
+- `docs/ingame-checklist.md` lists the checks that need the game. Timing lines in the log need `Advanced > LogTimings = true`.
 
 ## Contributing
 
-Issues and pull requests are welcome on GitHub.
+Issues and pull requests are welcome on [GitHub](https://github.com/lmkHenlo/HenlosMinimap).
 
 ## License
 
-[MIT](LICENSE) © 2026 lmkHenlo
+[MIT](https://github.com/lmkHenlo/HenlosMinimap/blob/main/LICENSE) © 2026 lmkHenlo

@@ -51,6 +51,7 @@ namespace HenlosMinimap
         internal static ConfigEntry<float> WaterStepMetres;
         internal static ConfigEntry<bool> ClearMapCache;
         internal static ConfigEntry<string> DebugDumpKey;
+        internal static ConfigEntry<bool> LogTimings;
 
         internal static ConfigFile File { get; private set; }
 
@@ -104,6 +105,7 @@ namespace HenlosMinimap
             WaterStepMetres = cfg.Bind("Advanced", "WaterStepMetres", 0.05f, new ConfigDescription("How far rising or falling water and lava move, in metres, before the map is recoloured. Smaller follows the shoreline more closely but recolours more often (each recolour is a short upload on the main thread).", new AcceptableValueRange<float>(0.01f, 1f)));
             ClearMapCache = cfg.Bind("Advanced", "ClearMapCache", false, "Set to true to delete the saved hole maps. It turns itself off again.");
             DebugDumpKey = cfg.Bind("Advanced", "DebugDumpKey", "", "Key that saves the current map to a PNG and logs shot checks, for troubleshooting. Empty means no key.");
+            LogTimings = cfg.Bind("Advanced", "LogTimings", false, "Write timing lines to the log (slow steps, long frames, map uploads, following the water), for troubleshooting stutter.");
         }
     }
 }

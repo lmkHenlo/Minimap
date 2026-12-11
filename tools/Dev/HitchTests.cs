@@ -7,6 +7,9 @@ namespace HenlosMinimap.Dev
     {
         private static void HitchTests()
         {
+            Check(!Hitches.ShouldLog(false, 0) && Hitches.ShouldLog(true, 0), "timing lines are written only when LogTimings is on");
+            Check(!Hitches.ShouldLog(true, Hitches.MaxReports), "and never more than the session's limit");
+
             // The icons' pixels are a pure function, so they can be drawn on a worker thread.
             Color32[] you = Sprites.IconPixels(Icon.You, 16);
             Check(you.Length == 256, $"16 px icon has 256 pixels ({you.Length})");
