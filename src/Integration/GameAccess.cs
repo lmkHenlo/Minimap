@@ -68,6 +68,7 @@ namespace HenlosMinimap
             new Need("CameraModuleController", "TryGetOrbitModule", Kind.Method, ViewFeature),
             new Need("CameraModuleController", "TryGetFirstPersonModule", Kind.Method, ViewFeature),
             new Need("HudManager", "canvasGroup", Kind.Field, HudFadeFeature, "UnityEngine.CanvasGroup"),
+            new Need("PauseMenu", "IsPaused", Kind.Property, HudFadeFeature),
             new Need("PlayerInput", "Update", Kind.Method, InputBlockFeature),
         };
 
@@ -82,6 +83,7 @@ namespace HenlosMinimap
         private static AccessTools.FieldRef<NativeArray<float>> _speeds;
         private static AccessTools.FieldRef<NativeReference<float>> _flagSpeed;
         private static AccessTools.FieldRef<HudManager, CanvasGroup> _hudGroup;
+        private static Func<bool> _isPaused;
 
         internal static bool FeatureWorks(string feature) => !_brokenFeatures.Contains(feature);
 
@@ -110,6 +112,13 @@ namespace HenlosMinimap
             {
                 try { _hudGroup = AccessTools.FieldRefAccess<HudManager, CanvasGroup>("canvasGroup"); }
                 catch (Exception e) { _missing.Add($"HudManager.canvasGroup could not be read ({e.GetType().Name})"); }
+                try
+                {
+                    MethodInfo getter = AccessTools.PropertyGetter(AccessTools.TypeByName("PauseMenu"), "IsPaused");
+                    if (getter != null)
+                        _isPaused = (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), getter);
+                }
+                catch (Exception e) { _missing.Add($"PauseMenu.IsPaused could not be read ({e.GetType().Name})"); }
             }
 
             ShotEstimateReady = FeatureWorks(ShotFeature) && _estimated != null && _flagSpeed != null;
@@ -159,6 +168,20 @@ namespace HenlosMinimap
         {
             NativeReference<float> r = _flagSpeed();
             return r.IsCreated ? r.Value : -1f;
+        }
+
+        /// <summary>Whether the game's pause menu is open; false when it can't be read.</summary>
+        internal static bool GamePaused()
+        {
+            try
+            {
+                return _isPaused != null && _isPaused();
+            }
+            catch (Exception)
+            {
+                _isPaused = null; // stop asking a member that throws
+                return false;
+            }
         }
 
         /// <summary>How visible the game's HUD is (0 to 1); 1 when it can't be read.</summary>

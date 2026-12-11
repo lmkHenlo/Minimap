@@ -25,9 +25,9 @@ namespace HenlosMinimap
             _root.anchoredPosition = new Vector2(0f, -3f);
             _root.sizeDelta = new Vector2(0f, Height);
 
-            _pin = Cell("Pin", 0f, 0.36f, TextAnchor.MiddleLeft);
-            _wind = Cell("Wind", 0.36f, 0.62f, TextAnchor.MiddleLeft);
-            _carry = Cell("Carry", 0.62f, 1f, TextAnchor.MiddleRight);
+            _pin = Cell("Pin", 0f, 0.33f, TextAnchor.MiddleLeft);
+            _wind = Cell("Wind", 0.33f, 0.64f, TextAnchor.MiddleLeft); // room for "29 km/h"
+            _carry = Cell("Carry", 0.64f, 1f, TextAnchor.MiddleRight);
 
             _windArrow = MinimapView.NewRect("WindArrow", _wind.rectTransform);
             _windArrow.anchorMin = _windArrow.anchorMax = new Vector2(0f, 0.5f);
@@ -100,10 +100,11 @@ namespace HenlosMinimap
                     float windYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
                     _windArrow.localEulerAngles = new Vector3(0f, 0f, ViewModel.HeadingRotation(windYaw, state.Frame.YawDeg));
                 }
-                if (speed != _windKey)
+                int windKey = speed * 2 + u;
+                if (windKey != _windKey)
                 {
-                    _windKey = speed;
-                    _wind.text = calm ? "CALM" : "      " + speed;
+                    _windKey = windKey;
+                    _wind.text = calm ? "CALM" : "      " + Units.FormatWind(speed, unit);
                 }
             }
 

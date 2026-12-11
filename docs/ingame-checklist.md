@@ -84,6 +84,8 @@ With `DebugDumpKey` set:
 - [ ] Right-click on the map shows "Reset position"; clicking it puts the map back bottom-left.
 - [ ] F2 again locks the cursor and play carries on normally.
 - [ ] The position and size are the same after restarting the game and after changing resolution.
+- [ ] Opening the pause menu hides the minimap and its strip; closing it brings them back.
+- [ ] The wind reads like the game's own (`29 km/h`); with Units = Yards it reads in mph.
 - [ ] While spectating after finishing a hole, PIN shows the distance from the player being watched (not a huge number).
 - [ ] The strip under the map shows PIN, the wind arrow and speed, and CARRY (or ROLL for putts) while lined up; at the bottom edge of the screen it moves above the map.
 - [ ] `Units = Yards` shows `yd` everywhere.

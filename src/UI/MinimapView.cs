@@ -145,7 +145,7 @@ namespace HenlosMinimap
             UpdateZoom(dt);
             ViewInputs inputs = ReadGame(dt);
             ViewModel.Build(inputs, _state, addOthers);
-            bool show = Settings.Enabled.Value && !Hidden && _state.Visible;
+            bool show = ViewModel.Shows(Settings.Enabled.Value, Hidden, _state.Visible, GameAccess.GamePaused());
             _group.alpha = show ? Settings.Opacity.Value * GameAccess.HudAlpha() : 0f;
             if (!show)
             {

@@ -101,6 +101,13 @@ namespace HenlosMinimap
         /// other players' markers at their place in that order.
         /// </summary>
         /// <summary>
+        /// Whether the minimap shows: turned on, not hidden with the toggle key, something to show, and the game
+        /// not paused (the game hides its own HUD then without fading it, so fading with the HUD isn't enough).
+        /// </summary>
+        internal static bool Shows(bool enabled, bool hiddenByKey, bool hasView, bool gamePaused) =>
+            enabled && !hiddenByKey && hasView && !gamePaused;
+
+        /// <summary>
         /// Metres from where the map is centred (you, or the spectator camera when spectating) to the cup, on the
         /// ground plane. Not from the local player: after finishing, the game parks it far away.
         /// </summary>
