@@ -37,6 +37,7 @@ namespace HenlosMinimap
                     s.Team = p.GetEffectiveTeam();
                     bool spectating = p.AsSpectator != null && p.AsSpectator.IsSpectating;
                     s.Visible = p.Movement != null && p.Movement.IsVisible && !spectating;
+                    s.Invisible = p.IsSmokeBombInvisibilityActive;
                     GolfBall ball = p.AsGolfer != null ? p.AsGolfer.OwnBall : null;
                     s.HasBall = ball != null;
                     s.Ball = ball != null ? ball.transform.position : default;

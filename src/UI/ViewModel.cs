@@ -226,7 +226,7 @@ namespace HenlosMinimap
                 for (int i = 0; i < players.Count; i++)
                 {
                     ref readonly TrackedPlayer p = ref players[i];
-                    if (!p.Snapshot.Visible || IsTeammate(p.Snapshot.Team, options.LocalTeam))
+                    if (!Shown(p.Snapshot) || IsTeammate(p.Snapshot.Team, options.LocalTeam))
                         continue;
                     float metres = Vector2.Distance(new Vector2(p.SmoothPos.x, p.SmoothPos.z), new Vector2(localPos.x, localPos.z));
                     AddPoint(state, MarkerKind.Opponent, p.SmoothPos, half, false,
@@ -237,7 +237,7 @@ namespace HenlosMinimap
             for (int i = 0; i < players.Count; i++)
             {
                 ref readonly TrackedPlayer p = ref players[i];
-                if (!p.Snapshot.Visible || !IsTeammate(p.Snapshot.Team, options.LocalTeam))
+                if (!Shown(p.Snapshot) || !IsTeammate(p.Snapshot.Team, options.LocalTeam))
                     continue;
                 AddPoint(state, MarkerKind.Teammate, p.SmoothPos, half, options.EdgePointers,
                          HeadingRotation(p.SmoothYaw, state.Frame.YawDeg), 1f, 1f, (byte)p.Snapshot.Team);
@@ -266,6 +266,9 @@ namespace HenlosMinimap
                     state.Markers[before].Variant = p.Variant;
             }
         }
+
+        /// <summary>Whether another player may be drawn: spawned, not spectating, and not invisible (smoke bomb).</summary>
+        internal static bool Shown(in PlayerSnapshot p) => p.Visible && !p.Invisible;
 
         internal static bool IsTeammate(Team theirs, Team mine) => theirs != Team.None && theirs == mine;
 

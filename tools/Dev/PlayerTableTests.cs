@@ -126,6 +126,21 @@ namespace HenlosMinimap.Dev
             ghosts.Update(frame, 1, dt);
             ViewModel.Build(inputs, state, s => ViewModel.AddOthers(s, ghosts, options, inputs.LocalPos));
             Check(CountKind(state, MarkerKind.Opponent) == 0, "a hidden player is not drawn");
+
+            // Smoke-bombed (invisible) players are never drawn, opponents or teammates; their balls keep the usual rules.
+            frame[0] = Snap(11, new Vector3(5f, 0f, 5f), team: Team.Blue);
+            frame[0].Invisible = true;
+            frame[0].HasBall = true;
+            frame[0].Ball = new Vector3(3f, 0f, 3f);
+            frame[1] = Snap(12, new Vector3(-5f, 0f, 5f), team: Team.Red);
+            frame[1].Invisible = true;
+            var smoke = new PlayerTable();
+            smoke.Update(frame, 2, dt);
+            var all = new OthersOptions { LocalTeam = Team.Red, ShowOthers = true, ShowOtherBalls = true };
+            ViewModel.Build(inputs, state, s => ViewModel.AddOthers(s, smoke, all, inputs.LocalPos));
+            Check(CountKind(state, MarkerKind.Opponent) == 0, "an invisible opponent is not drawn");
+            Check(CountKind(state, MarkerKind.Teammate) == 0, "an invisible teammate is not drawn either");
+            Check(CountKind(state, MarkerKind.OtherBall) == 1, "an invisible player's ball still follows the other-balls setting");
         }
     }
 }
