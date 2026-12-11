@@ -127,8 +127,7 @@ namespace HenlosMinimap
             if (_addOthers == null)
                 _addOthers = AddOthers;
             _view.Tick(dt, _addOthers);
-            PlayerInfo local = GameManager.LocalPlayerInfo;
-            _strip.Tick(_view.State, local != null ? local.transform.position : Vector3.zero, HoleContext.Hole != null, HoleContext.Cup,
+            _strip.Tick(_view.State, HoleContext.Hole != null && _view.State.Visible, HoleContext.Cup,
                         EstimateReader.Model, Time.unscaledTime);
         }
 

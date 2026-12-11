@@ -69,7 +69,7 @@ namespace HenlosMinimap
             _root.anchoredPosition = new Vector2(0f, above ? 3f : -3f);
         }
 
-        internal void Tick(in ViewState state, Vector3 local, bool hasCup, Vector3 cup, RibbonModel ribbon, float now)
+        internal void Tick(ViewState state, bool hasCup, Vector3 cup, RibbonModel ribbon, float now)
         {
             DistanceUnit unit = Settings.Units.Value;
             int u = unit == DistanceUnit.Yards ? 1 : 0;
@@ -78,7 +78,7 @@ namespace HenlosMinimap
             SetActive(_pin, showPin);
             if (showPin)
             {
-                float metres = Vector2.Distance(new Vector2(local.x, local.z), new Vector2(cup.x, cup.z));
+                float metres = ViewModel.PinMetres(state, cup);
                 int key = Quantise(metres, unit) * 2 + u;
                 if (key != _pinKey)
                 {

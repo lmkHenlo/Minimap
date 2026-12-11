@@ -11,6 +11,8 @@ namespace HenlosMinimap
         internal static Sprite Ring { get; private set; }
         internal static Sprite Flag { get; private set; }
         internal static Sprite Rounded { get; private set; }
+        /// <summary>The outline of <see cref="Rounded"/>, 3 px wide, for 9-slicing.</summary>
+        internal static Sprite RoundedOutline { get; private set; }
         internal static Font Font { get; private set; }
 
         private static readonly Color32 Outline = new Color32(20, 20, 24, 255);
@@ -24,6 +26,7 @@ namespace HenlosMinimap
             Ring = Make(32, RingPixel);
             Flag = Make(48, FlagPixel);
             Rounded = MakeRounded(64, 16f);
+            RoundedOutline = MakeRounded(64, 16f, 3f);
             Font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
@@ -104,8 +107,8 @@ namespace HenlosMinimap
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
-        /// <summary>A white rounded rectangle for 9-slicing.</summary>
-        private static Sprite MakeRounded(int size, float radius)
+        /// <summary>A white rounded rectangle for 9-slicing; with <paramref name="outline"/> above 0, only its rim that wide.</summary>
+        private static Sprite MakeRounded(int size, float radius, float outline = 0f)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             var pixels = new Color32[size * size];
@@ -115,7 +118,10 @@ namespace HenlosMinimap
                 float cx = Mathf.Clamp(x + 0.5f, radius, size - radius);
                 float cy = Mathf.Clamp(y + 0.5f, radius, size - radius);
                 float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(cx, cy));
-                byte alpha = (byte)(Mathf.Clamp01(radius - d + 0.5f) * 255f);
+                float cover = Mathf.Clamp01(radius - d + 0.5f);
+                if (outline > 0f)
+                    cover *= Mathf.Clamp01(d - (radius - outline) + 0.5f); // drop the inside, keeping the rim
+                byte alpha = (byte)(cover * 255f);
                 pixels[y * size + x] = new Color32(255, 255, 255, alpha);
             }
             tex.SetPixels32(pixels);

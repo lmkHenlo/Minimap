@@ -100,6 +100,13 @@ namespace HenlosMinimap
         /// flag, and the local arrow last so it is drawn on top). <paramref name="addOthers"/> lets the caller add
         /// other players' markers at their place in that order.
         /// </summary>
+        /// <summary>
+        /// Metres from where the map is centred (you, or the spectator camera when spectating) to the cup, on the
+        /// ground plane. Not from the local player: after finishing, the game parks it far away.
+        /// </summary>
+        internal static float PinMetres(ViewState state, Vector3 cup) =>
+            Vector2.Distance(state.Frame.CentreWorld, new Vector2(cup.x, cup.z));
+
         internal static void Build(in ViewInputs inputs, ViewState state, System.Action<ViewState> addOthers = null)
         {
             state.Clear();
