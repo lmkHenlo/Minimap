@@ -49,7 +49,7 @@ To install by hand, put `HenlosMinimap.dll` in `BepInEx/plugins/HenlosMinimap/`.
 - **ToggleKey** (no key by default) hides and shows the minimap.
 - **Hold C** (`FullMapKey`) for a full map of the whole hole in the middle of the screen, turned so the tee is straight below the pin. Let go to return to the minimap.
 - **Spectating**: the map follows the player you watch (the arrow), with their ball. Watching the hole instead, it follows the camera.
-- Players hidden by a smoke bomb are never shown, teammates included, unless you are spectating them.
+- Opponents hidden by a smoke bomb are never shown unless you are spectating them. Teammates stay on the map while smoke-bombed.
 - The minimap fades out with the game's HUD.
 
 ## Configuration

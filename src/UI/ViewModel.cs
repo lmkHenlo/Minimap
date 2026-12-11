@@ -257,8 +257,8 @@ namespace HenlosMinimap
             for (int i = 0; i < players.Count; i++)
             {
                 ref readonly TrackedPlayer p = ref players[i];
-                if (!Shown(p.Snapshot) || IsSpectated(p.Snapshot, options) || !IsTeammate(p.Snapshot.Team, options.LocalTeam))
-                    continue;
+                if (!p.Snapshot.Visible || IsSpectated(p.Snapshot, options) || !IsTeammate(p.Snapshot.Team, options.LocalTeam))
+                    continue; // teammates stay on the map while smoke-bombed
                 AddPoint(state, MarkerKind.Teammate, p.SmoothPos, half, options.EdgePointers,
                          HeadingRotation(p.SmoothYaw, state.Frame.YawDeg), 1f, 1f, (byte)p.Snapshot.Team);
             }
@@ -287,7 +287,7 @@ namespace HenlosMinimap
             }
         }
 
-        /// <summary>Whether another player may be drawn: spawned, not spectating, and not invisible (smoke bomb).</summary>
+        /// <summary>Whether an opponent may be drawn: spawned, not spectating, and not invisible (smoke bomb). Teammates skip the smoke-bomb check.</summary>
         internal static bool Shown(in PlayerSnapshot p) => p.Visible && !p.Invisible;
 
         private static bool IsSpectated(in PlayerSnapshot p, in OthersOptions options) => options.SpectatedId != 0 && p.Id == options.SpectatedId;

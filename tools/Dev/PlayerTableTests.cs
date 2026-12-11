@@ -127,7 +127,7 @@ namespace HenlosMinimap.Dev
             ViewModel.Build(inputs, state, s => ViewModel.AddOthers(s, ghosts, options, inputs.LocalPos));
             Check(CountKind(state, MarkerKind.Opponent) == 0, "a hidden player is not drawn");
 
-            // Smoke-bombed (invisible) players are never drawn, opponents or teammates; their balls keep the usual rules.
+            // Smoke-bombed (invisible) opponents are never drawn; teammates still are; their balls keep the usual rules.
             frame[0] = Snap(11, new Vector3(5f, 0f, 5f), team: Team.Blue);
             frame[0].Invisible = true;
             frame[0].HasBall = true;
@@ -139,8 +139,20 @@ namespace HenlosMinimap.Dev
             var all = new OthersOptions { LocalTeam = Team.Red, ShowOthers = true, ShowOtherBalls = true };
             ViewModel.Build(inputs, state, s => ViewModel.AddOthers(s, smoke, all, inputs.LocalPos));
             Check(CountKind(state, MarkerKind.Opponent) == 0, "an invisible opponent is not drawn");
-            Check(CountKind(state, MarkerKind.Teammate) == 0, "an invisible teammate is not drawn either");
+            Check(CountKind(state, MarkerKind.Teammate) == 1, "an invisible teammate is still drawn");
             Check(CountKind(state, MarkerKind.OtherBall) == 1, "an invisible player's ball still follows the other-balls setting");
+            var teamOnly = new OthersOptions { LocalTeam = Team.Red, ShowOthers = true, TeammatesOnly = true };
+            ViewModel.Build(inputs, state, s => ViewModel.AddOthers(s, smoke, teamOnly, inputs.LocalPos));
+            Check(CountKind(state, MarkerKind.Teammate) == 1, "an invisible teammate is drawn with teammates-only on");
+
+            // Without teams (free for all) everyone is an opponent, so a smoke-bombed player stays hidden.
+            frame[0] = Snap(13, new Vector3(5f, 0f, 5f), team: Team.None);
+            frame[0].Invisible = true;
+            var solo = new PlayerTable();
+            solo.Update(frame, 1, dt);
+            var noTeams = new OthersOptions { LocalTeam = Team.None, ShowOthers = true };
+            ViewModel.Build(inputs, state, s => ViewModel.AddOthers(s, solo, noTeams, inputs.LocalPos));
+            Check(CountKind(state, MarkerKind.Opponent) == 0 && CountKind(state, MarkerKind.Teammate) == 0, "without teams an invisible player is not drawn");
         }
     }
 }
