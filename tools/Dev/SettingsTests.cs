@@ -15,7 +15,7 @@ namespace HenlosMinimap.Dev
             Check(Settings.Enabled.Value, "enabled by default");
             Check(Settings.ToggleKey.Value == "", "no toggle key by default");
             Check(Settings.EditLayoutKey.Value == "F2", "edit key defaults to F2");
-            Check(Near(Settings.AnchorX.Value, 0.02f) && Near(Settings.AnchorY.Value, 0.04f), "anchor defaults to bottom-left");
+            Check(Near(Settings.AnchorX.Value, 0.02f) && Near(Settings.AnchorY.Value, 0.32f), "anchor defaults to the middle of the left edge");
             Check(Near(Settings.HeightPercent.Value, 22f), "height 22% of screen");
             Check(Near(Settings.Aspect.Value, 1.3333f), "aspect 4:3");
             Check(Near(Settings.Opacity.Value, 0.9f), "opacity 0.9");

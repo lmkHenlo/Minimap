@@ -54,7 +54,7 @@ namespace HenlosMinimap
             EditLayoutKey = cfg.Bind("General", "EditLayoutKey", "F2", "Key that turns layout editing on and off, which frees the cursor to move and resize the minimap.");
 
             AnchorX = cfg.Bind("Layout", "AnchorX", 0.02f, new ConfigDescription("Left edge of the minimap, as a fraction of the screen width.", new AcceptableValueRange<float>(0f, 1f)));
-            AnchorY = cfg.Bind("Layout", "AnchorY", 0.04f, new ConfigDescription("Bottom edge of the minimap, as a fraction of the screen height.", new AcceptableValueRange<float>(0f, 1f)));
+            AnchorY = cfg.Bind("Layout", "AnchorY", 0.32f, new ConfigDescription("Bottom edge of the minimap, as a fraction of the screen height.", new AcceptableValueRange<float>(0f, 1f)));
             HeightPercent = cfg.Bind("Layout", "HeightPercent", 22f, new ConfigDescription("Height of the minimap as a percentage of the screen height.", new AcceptableValueRange<float>(10f, 60f)));
             Aspect = cfg.Bind("Layout", "Aspect", 1.3333f, new ConfigDescription("Width divided by height of the minimap.", new AcceptableValueRange<float>(0.75f, 2f)));
             Opacity = cfg.Bind("Layout", "Opacity", 0.9f, new ConfigDescription("How opaque the minimap is.", new AcceptableValueRange<float>(0.2f, 1f)));

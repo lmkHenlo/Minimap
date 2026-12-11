@@ -24,7 +24,7 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] There are no white or light outlines anywhere: ground types and shorelines blend into each other over about a metre, with no stair steps or scattered single pixels, at the closest zoom (60 m) and the widest (600 m), while turning with the camera.
 - [ ] The playable area's edge shows as a soft shadow on the inside, with no line; with `Map > ShowBoundary` off there is no shadow.
 - [ ] Neighbouring surfaces are still easy to tell apart on every course (fairway, green, rough, sand, ash, road, ice and breakable ice), with no outlines to help.
-- [ ] The map is the right way up (north badge and markers agree with the ground). If the log says `Map pictures come out upside down on this GPU; correcting.`, note your graphics API.
+- [ ] The map is the right way up (markers and the shot line agree with the ground). If the log says `Map pictures come out upside down on this GPU; correcting.`, note your graphics API.
 - [ ] Zooming with the mouse wheel in edit mode, and the auto-zoom while lined up, never make the map shimmer or crawl.
 - [ ] Make the minimap large (about 60% of the screen height) and zoom in close: the log shows `Detail tiles for ... at N m/px`, sharp tiles fade in around the centre first, and pipes, ridges and edges become crisp.
 - [ ] There are no visible lines, rectangles or colour steps where tiles meet, or where tiles meet the whole-hole map, at any opacity setting.
@@ -42,7 +42,7 @@ On three different holes, with `RotateWithCamera` on and then off:
 - [ ] Walk to the cup and to the tee: the flag and tee markers meet the local arrow at the real spots, within 2 m.
 - [ ] There is no dark frame round the minimap: the map runs to its square edges.
 - [ ] In edit mode (F2) a thin square yellow outline shows round the map's edge, with no yellow tint over the map itself, on every hole and at every zoom.
-- [ ] Spin the camera: with rotation on, the map turns and the arrow stays pointing up, and the N badge circles the rim; with rotation off, the map stays north-up and the arrow turns.
+- [ ] Spin the camera: with rotation on, the map turns and the arrow stays pointing up, and there is no N badge; with rotation off, the map stays north-up and the arrow turns.
 - [ ] Your ball's ring pulses while the ball moves and sits still when it stops.
 - [ ] The minimap fades out with the game HUD (hole overview, menus) and comes back with it.
 - [ ] The toggle key (if set) hides and shows it.
@@ -83,7 +83,8 @@ With `DebugDumpKey` set:
 - [ ] F2 frees the cursor and highlights the minimap with a yellow handle at its top-right corner.
 - [ ] Dragging the map moves it; dragging the handle resizes it (shape kept); the mouse wheel over the map zooms; on release it snaps to edges and a 1% grid.
 - [ ] While editing, clicking and holding never swings, walks, or uses an item. Check whether the camera turns when the mouse moves; note it if so.
-- [ ] Right-click on the map shows "Reset position"; clicking it puts the map back bottom-left.
+- [ ] Right-click on the map shows "Reset position"; clicking it puts the map back at the middle of the left edge.
+- [ ] A fresh install (delete `com.henlosminimap.cfg`) starts the map at the middle of the left edge, clear of the progress bar, control prompts, swing power meter and swing-stance speed. Also open the text chat, the quick-chat menu and talk on voice chat, and check none of them sit under the map.
 - [ ] F2 again locks the cursor and play carries on normally.
 - [ ] The position and size are the same after restarting the game and after changing resolution.
 - [ ] Opening the pause menu hides the minimap and its strip; closing it brings them back.

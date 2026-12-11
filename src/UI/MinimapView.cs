@@ -24,7 +24,6 @@ namespace HenlosMinimap
         private readonly RawImage _map;
         private MapCompositor _compositor;
         private bool _tilesShown;
-        private readonly RectTransform _north;
         private readonly MarkerLayer _markers;
         private readonly RibbonGraphic _ribbon;
         private float _zoom;
@@ -92,26 +91,6 @@ namespace HenlosMinimap
             markerRoot.anchorMin = markerRoot.anchorMax = new Vector2(0.5f, 0.5f);
             markerRoot.sizeDelta = Vector2.zero;
             _markers = new MarkerLayer(markerRoot);
-
-            _north = NewRect("North", _content);
-            _north.anchorMin = _north.anchorMax = new Vector2(0.5f, 0.5f);
-            _north.sizeDelta = new Vector2(16f, 16f);
-            Image northDot = _north.gameObject.AddComponent<Image>();
-            northDot.sprite = Sprites.Dot;
-            northDot.color = new Color32(20, 20, 24, 255);
-            northDot.raycastTarget = false;
-            RectTransform northText = NewRect("N", _north);
-            northText.anchorMin = Vector2.zero;
-            northText.anchorMax = Vector2.one;
-            northText.offsetMin = northText.offsetMax = Vector2.zero;
-            Text n = northText.gameObject.AddComponent<Text>();
-            n.font = Sprites.Font;
-            n.text = "N";
-            n.fontSize = 11;
-            n.fontStyle = FontStyle.Bold;
-            n.alignment = TextAnchor.MiddleCenter;
-            n.color = Color.white;
-            n.raycastTarget = false;
         }
 
         internal static RectTransform NewRect(string name, Transform parent)
@@ -151,7 +130,6 @@ namespace HenlosMinimap
                 return;
             }
             UpdateMap();
-            UpdateNorth();
             _ribbon.Refresh(EstimateReader.Model, Fan?.Model, Fan != null && Fan.Visible, _state.Frame, Time.unscaledTime, Settings.ShowFlagTick.Value);
             _markers.Apply(_state, Time.unscaledTime);
         }
@@ -242,19 +220,6 @@ namespace HenlosMinimap
             _map.texture = _compositor.Texture;
             _map.uvRect = _compositor.UvRect;
             _map.enabled = true;
-        }
-
-        private void UpdateNorth()
-        {
-            bool show = _state.Frame.YawDeg != 0f || Settings.RotateWithCamera.Value;
-            if (_north.gameObject.activeSelf != show)
-                _north.gameObject.SetActive(show);
-            if (!show)
-                return;
-            MapFrame f = _state.Frame;
-            Vector2 farNorth = f.WorldToMap(f.CentreWorld + new Vector2(0f, 100000f)) - f.WorldToMap(f.CentreWorld);
-            EdgeClamp.Clamp(farNorth * 1000f, _content.rect.size * 0.5f, 10f, out Vector2 rim, out _);
-            _north.anchoredPosition = rim;
         }
     }
 }
