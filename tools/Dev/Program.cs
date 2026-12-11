@@ -29,6 +29,8 @@ namespace HenlosMinimap.Dev
                     return Check(args[1]);
                 case "il":
                     return Il(args[1], args[2], args[3]);
+                case "calls":
+                    return Calls(args[1], args[2]);
                 case "refs":
                     return Refs(args[1], args.Length > 2 ? args[2] : null);
                 case "members":
@@ -112,9 +114,40 @@ namespace HenlosMinimap.Dev
                     set.Add(t.Name + "." + m.Name);
                 }
             }
+            bool IsDeclared(string key) => declared.Contains(key.Replace(" (WRITE)", ""));
             foreach (KeyValuePair<string, SortedSet<string>> u in uses)
-                Console.WriteLine($"{(declared.Contains(u.Key) ? "declared  " : "DIRECT    ")}{u.Key}  <- {string.Join(", ", u.Value)}");
-            Console.WriteLine($"{uses.Count} members, {uses.Keys.Count(k => !declared.Contains(k))} not declared in GameAccess.Needs.");
+                Console.WriteLine($"{(IsDeclared(u.Key) ? "declared  " : "DIRECT    ")}{u.Key}  <- {string.Join(", ", u.Value)}");
+            Console.WriteLine($"{uses.Count} members, {uses.Keys.Count(k => !IsDeclared(k))} not declared in GameAccess.Needs.");
+            return 0;
+        }
+
+        /// <summary>
+        /// Audit aid: every method in the game's DLL that calls <paramref name="target"/> (Type::Method), with the
+        /// integer constant loaded just before the call (e.g. which input mode is passed).
+        /// </summary>
+        private static int Calls(string managedDir, string target)
+        {
+            using AssemblyDefinition game = AssemblyDefinition.ReadAssembly(Path.Combine(managedDir, "GameAssembly.dll"));
+            foreach (TypeDefinition t in game.MainModule.GetTypes())
+            foreach (MethodDefinition m in t.Methods)
+            {
+                if (!m.HasBody)
+                    continue;
+                var ins = m.Body.Instructions;
+                for (int i = 0; i < ins.Count; i++)
+                {
+                    if (!(ins[i].Operand is MethodReference r) || (r.DeclaringType.Name + "::" + r.Name) != target)
+                        continue;
+                    string arg = "?";
+                    for (int j = i - 1; j >= 0 && j >= i - 3; j--)
+                    {
+                        Mono.Cecil.Cil.Instruction a = ins[j];
+                        if (a.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4 || a.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4_S) { arg = Convert.ToString(a.Operand); break; }
+                        if (a.OpCode.Name.StartsWith("ldc.i4.")) { arg = a.OpCode.Name.Substring(7); break; }
+                    }
+                    Console.WriteLine($"{t.FullName}.{m.Name}  arg {arg}");
+                }
+            }
             return 0;
         }
 
