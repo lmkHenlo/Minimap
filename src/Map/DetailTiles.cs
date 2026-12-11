@@ -34,14 +34,25 @@ namespace HenlosMinimap
         /// <summary>The tiles to draw this frame (empty when none should show).</summary>
         internal static readonly List<Tile> Shown = new List<Tile>();
 
-        private static readonly TileLru<Tile> Tiles = new TileLru<Tile>(Capacity, t => Object.Destroy(t.Texture));
+        /// <summary>A grid and its tiles at one detail level, for the current hole.</summary>
+        private sealed class LevelTiles
+        {
+            internal TileGrid Grid;
+            internal TileLru<Tile> Tiles;
+            internal string HoleKey;
+        }
+
+        // The last two levels are kept, so switching between the minimap and the full map's close zoom (each with
+        // its own level) keeps both sets of tiles instead of reloading them each time.
+        private static readonly LevelSlots<LevelTiles> Levels = new LevelSlots<LevelTiles>(2, l => l.Tiles.Clear());
+        private static LevelTiles _active;
+        private static TileLru<Tile> Tiles => _active.Tiles;
+        private static TileGrid Grid => _active?.Grid;
         private static readonly List<TileKey> Wanted = new List<TileKey>();
         private static readonly Stopwatch Budget = new Stopwatch();
 
-        private static TileGrid _grid;
         private static int _gridGeneration = -1, _gridStyle;
         private static Rect _gridExtent;
-        private static string _holeKey;
 
         private static BakeJob _job;
         private static TileKey _jobTile;
@@ -70,9 +81,10 @@ namespace HenlosMinimap
         internal static void Shutdown()
         {
             CancelJob();
-            Tiles.Clear();
+            Levels.Clear();
+            _active = null;
+            _gridGeneration = -1;
             Shown.Clear();
-            _grid = null;
         }
 
         /// <summary>Builds tiles within this frame's budget. Runs only once the whole-hole map is finished.</summary>
@@ -86,11 +98,11 @@ namespace HenlosMinimap
             bool building = MapBuilder.Building;
             if (!building && !EnsureGrid())
                 return;
-            if (_grid == null)
+            if (Grid == null)
                 return;
 
             int water = WaterKey();
-            _grid.Wanted(_centre, _radius, Wanted);
+            Grid.Wanted(_centre, _radius, Wanted);
             if (Wanted.Count > Capacity * 3 / 4)
                 Wanted.RemoveRange(Capacity * 3 / 4, Wanted.Count - Capacity * 3 / 4);
 
@@ -136,7 +148,7 @@ namespace HenlosMinimap
                 Tiles.TryGet(key, out Tile have);
                 if (have != null && have.WaterKey == water)
                     continue;
-                string path = MapCache.TilePath(_holeKey, key, water);
+                string path = MapCache.TilePath(_active.HoleKey, key, water);
                 if (MapCache.TryLoadFile(path, out Texture2D loaded))
                 {
                     try
@@ -153,7 +165,7 @@ namespace HenlosMinimap
                 }
                 // Same tile at an older water level with its samples kept: just redraw. Otherwise sample afresh.
                 bool redraw = have != null && have.Layer != null;
-                MapRaster raster = redraw ? _grid.NewRaster(key, have.Layer, have.Height) : _grid.NewRaster(key);
+                MapRaster raster = redraw ? Grid.NewRaster(key, have.Layer, have.Height) : Grid.NewRaster(key);
                 int generation = HoleContext.Generation;
                 System.Func<int, int, (byte, float)> sample = null;
                 if (!redraw)
@@ -186,14 +198,14 @@ namespace HenlosMinimap
                 Plugin.Log.LogWarning($"Detail tiles are off for this hole: a tile could not be drawn ({job.Error.GetType().Name}: {job.Error.Message}).");
                 return;
             }
-            if (!job.Completed || !MapBuilder.StillValid(job.Generation) || _grid == null)
+            if (!job.Completed || !MapBuilder.StillValid(job.Generation) || Grid == null)
                 return;
-            var tex = new Texture2D(_grid.TilePx, _grid.TilePx, TextureFormat.RGBA32, true);
+            var tex = new Texture2D(Grid.TilePx, Grid.TilePx, TextureFormat.RGBA32, true);
             MapCache.Prepare(tex);
-            Color32[] pixels = _grid.Crop(job.Output);
+            Color32[] pixels = Grid.Crop(job.Output);
             tex.SetPixels32(pixels);
             tex.Apply(true, false);
-            MapCache.SaveInBackground(MapCache.TilePath(_holeKey, _jobTile, _jobWater), pixels, _grid.TilePx, _grid.TilePx);
+            MapCache.SaveInBackground(MapCache.TilePath(_active.HoleKey, _jobTile, _jobWater), pixels, Grid.TilePx, Grid.TilePx);
             Store(_jobTile, tex, _jobWater, job.Raster.Layer, job.Raster.Height, replaces);
         }
 
@@ -207,7 +219,7 @@ namespace HenlosMinimap
             Tiles.Put(key, new Tile
             {
                 Texture = tex,
-                World = _grid.TileRect(key),
+                World = Grid.TileRect(key),
                 WaterKey = water,
                 Since = sameTile ? replaces.Since : Time.unscaledTime,
                 Layer = layer,
@@ -226,19 +238,30 @@ namespace HenlosMinimap
                 return false;
             int style = MapBuilder.StyleKey(MapBuilder.CurrentStyle());
             Rect extent = MapBuilder.CurrentWorldRect;
-            if (_grid != null && _gridGeneration == HoleContext.Generation && _gridExtent == extent
-                && Mathf.Approximately(_grid.MetresPerPixel, _level) && _gridStyle == style)
+            if (_gridGeneration != HoleContext.Generation || _gridExtent != extent || _gridStyle != style)
+            {
+                // A new hole, whole-hole map or style: every level's tiles are out of date.
+                CancelJob();
+                Levels.Clear();
+                _active = null;
+                _gridGeneration = HoleContext.Generation;
+                _gridExtent = extent;
+                _gridStyle = style;
+                MapCache.PruneTilesInBackground(MapCache.TileFolderLimitBytes);
+            }
+            if (_active != null && Mathf.Approximately(_active.Grid.MetresPerPixel, _level))
                 return true;
 
             CancelJob();
-            Tiles.Clear();
-            _grid = new TileGrid(extent, _level);
-            _gridGeneration = HoleContext.Generation;
-            _gridExtent = extent;
-            _gridStyle = style;
-            _holeKey = MapCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, _level, style);
-            MapCache.PruneTiles(MapCache.TileFolderLimitBytes);
-            Plugin.Log.LogInfo($"Detail tiles for {HoleContext.SceneName} at {_level:0.###} m/px ({_grid.Columns}x{_grid.Rows} possible).");
+            float level = _level;
+            _active = Levels.Get(level, () => new LevelTiles
+            {
+                Grid = new TileGrid(extent, level),
+                Tiles = new TileLru<Tile>(Capacity, t => Object.Destroy(t.Texture)),
+                HoleKey = MapCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, level, style),
+            }, out bool made);
+            if (made)
+                Plugin.Log.LogInfo($"Detail tiles for {HoleContext.SceneName} at {level:0.###} m/px ({_active.Grid.Columns}x{_active.Grid.Rows} possible).");
             return true;
         }
 

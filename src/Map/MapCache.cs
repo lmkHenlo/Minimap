@@ -158,6 +158,20 @@ namespace HenlosMinimap
                     f.Delete();
         }
 
+        private static int _pruning;
+
+        /// <summary>Runs <see cref="PruneTiles"/> on a worker (scanning a full folder takes a while); one at a time.</summary>
+        internal static void PruneTilesInBackground(long limitBytes)
+        {
+            if (System.Threading.Interlocked.CompareExchange(ref _pruning, 1, 0) != 0)
+                return;
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try { PruneTiles(limitBytes); }
+                finally { System.Threading.Interlocked.Exchange(ref _pruning, 0); }
+            });
+        }
+
         /// <summary>Deletes the oldest saved tiles until the tile folder is under <paramref name="limitBytes"/>.</summary>
         internal static void PruneTiles(long limitBytes)
         {
