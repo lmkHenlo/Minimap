@@ -40,7 +40,8 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 On three different holes, with `RotateWithCamera` on and then off:
 
 - [ ] Walk to the cup and to the tee: the flag and tee markers meet the local arrow at the real spots, within 2 m.
-- [ ] In edit mode (F2) the yellow highlight shows only on the frame's rim, never inside the map's corners, on every hole and at every zoom.
+- [ ] There is no dark frame round the minimap: the map runs to its square edges.
+- [ ] In edit mode (F2) a thin square yellow outline shows round the map's edge, with no yellow tint over the map itself, on every hole and at every zoom.
 - [ ] Spin the camera: with rotation on, the map turns and the arrow stays pointing up, and the N badge circles the rim; with rotation off, the map stays north-up and the arrow turns.
 - [ ] Your ball's ring pulses while the ball moves and sits still when it stops.
 - [ ] The minimap fades out with the game HUD (hole overview, menus) and comes back with it.

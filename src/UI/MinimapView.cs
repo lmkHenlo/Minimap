@@ -10,7 +10,8 @@ namespace HenlosMinimap
     /// </summary>
     internal sealed class MinimapView
     {
-        private const float Padding = 4f;
+        /// <summary>No frame panel: the map fills the whole minimap area.</summary>
+        private const float Padding = 0f;
         private const float OffsetFraction = 0.2f;
 
         private readonly GameObject _root;
@@ -62,11 +63,8 @@ namespace HenlosMinimap
             _frame = NewRect("Frame", _canvasRect);
             _frame.anchorMin = _frame.anchorMax = Vector2.zero;
             _frame.pivot = Vector2.zero;
-            Image frameImage = _frame.gameObject.AddComponent<Image>();
-            frameImage.sprite = Sprites.Rounded;
-            frameImage.type = Image.Type.Sliced;
-            frameImage.color = new Color32(14, 16, 18, 215);
-            frameImage.raycastTarget = true;
+            // No visible frame panel: the frame is only the area the map, edit outline and handle sit in
+            // (edit mode hit-tests this rect, not an image).
 
             _content = NewRect("Content", _frame);
             _content.anchorMin = Vector2.zero;

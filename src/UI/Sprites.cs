@@ -26,7 +26,7 @@ namespace HenlosMinimap
             Ring = Make(32, RingPixel);
             Flag = Make(48, FlagPixel);
             Rounded = MakeRounded(64, 16f);
-            RoundedOutline = MakeRounded(64, 16f, 3f);
+            RoundedOutline = MakeRounded(64, 3f, 3f); // square corners, to match the map's edge
             Font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
@@ -107,6 +107,28 @@ namespace HenlosMinimap
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        /// <summary>
+        /// How much of pixel (x, y) a rounded square of <paramref name="size"/> covers; with <paramref name="outline"/>
+        /// above 0, only its rim that wide (the inside is empty).
+        /// </summary>
+        internal static float Coverage(int x, int y, int size, float radius, float outline)
+        {
+            var p = new Vector2(x + 0.5f - size * 0.5f, y + 0.5f - size * 0.5f);
+            float half = size * 0.5f;
+            float cover = Mathf.Clamp01(0.5f - RoundedBoxDistance(p, half, radius));
+            if (outline > 0f)
+                cover *= Mathf.Clamp01(0.5f + RoundedBoxDistance(p, half - outline, Mathf.Max(radius - outline, 0f)));
+            return cover;
+        }
+
+        /// <summary>Signed distance from <paramref name="p"/> (from the centre) to a rounded square's edge; negative inside.</summary>
+        private static float RoundedBoxDistance(Vector2 p, float half, float radius)
+        {
+            float qx = Mathf.Abs(p.x) - (half - radius), qy = Mathf.Abs(p.y) - (half - radius);
+            float outside = new Vector2(Mathf.Max(qx, 0f), Mathf.Max(qy, 0f)).magnitude;
+            return outside + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
+        }
+
         /// <summary>A white rounded rectangle for 9-slicing; with <paramref name="outline"/> above 0, only its rim that wide.</summary>
         private static Sprite MakeRounded(int size, float radius, float outline = 0f)
         {
@@ -115,19 +137,14 @@ namespace HenlosMinimap
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
-                float cx = Mathf.Clamp(x + 0.5f, radius, size - radius);
-                float cy = Mathf.Clamp(y + 0.5f, radius, size - radius);
-                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(cx, cy));
-                float cover = Mathf.Clamp01(radius - d + 0.5f);
-                if (outline > 0f)
-                    cover *= Mathf.Clamp01(d - (radius - outline) + 0.5f); // drop the inside, keeping the rim
-                byte alpha = (byte)(cover * 255f);
+                byte alpha = (byte)(Coverage(x, y, size, radius, outline) * 255f);
                 pixels[y * size + x] = new Color32(255, 255, 255, alpha);
             }
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
+            float border = Mathf.Max(radius, outline) + 1f; // the rim and corners stay in the unstretched border
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect,
-                                 new Vector4(radius, radius, radius, radius));
+                                 new Vector4(border, border, border, border));
         }
     }
 }
