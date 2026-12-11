@@ -25,6 +25,8 @@ namespace HenlosMinimap
         private System.Action<ViewState> _addOthers;
         private Vector2 _lastAnchor = new Vector2(-1f, -1f);
         private Vector2 _lastSize;
+        private FullMapView _fullMap;
+        private (int, bool, Vector2, Vector2?, Vector2, Rect) _fullMapKey;
 
         private void Awake()
         {
@@ -125,13 +127,14 @@ namespace HenlosMinimap
             if (LayoutEditor.Active && (GameManager.LocalPlayerInfo == null || !Settings.Enabled.Value || _view.Hidden))
                 _editor.Exit();
             _editor.Tick();
-            ApplyLayout();
+            UpdateFullMap();
             float dt = Time.unscaledDeltaTime;
             using (Hitches.Measure("tracking players")) _players.Tick(dt);
             using (Hitches.Measure("finding item boxes, checkpoints and jump pads")) _places.Tick(Time.unscaledTime);
             if (_addOthers == null)
                 _addOthers = AddOthers;
             using (Hitches.Measure("drawing the minimap")) _view.Tick(dt, _addOthers);
+            _strip.SetShown(!_view.FullMap.HasValue);
             using (Hitches.Measure("info strip")) _strip.Tick(_view.State, HoleContext.Hole != null && _view.State.Visible, HoleContext.Cup,
                         EstimateReader.Model, Time.unscaledTime);
         }
@@ -159,6 +162,37 @@ namespace HenlosMinimap
                 ShowJumpPads = Settings.ShowJumpPads.Value,
             });
             ViewModel.AddOthers(state, _players.Table, options, local);
+        }
+
+        /// <summary>
+        /// While the full map key is held (on a hole, not editing the layout), the minimap becomes a large panel in
+        /// the middle of the screen showing the whole hole, tee straight below the pin; released, it goes back.
+        /// </summary>
+        private void UpdateFullMap()
+        {
+            bool held = !LayoutEditor.Active && HoleContext.Hole != null && Settings.Enabled.Value && Keys.Held(Settings.FullMapKey.Value);
+            if (!held)
+            {
+                if (_view.FullMap.HasValue)
+                {
+                    _view.FullMap = null;
+                    _lastSize = Vector2.zero; // put the minimap back where it was
+                }
+                ApplyLayout();
+                return;
+            }
+            Vector2 canvas = _view.CanvasSize;
+            Vector2? tee = HoleContext.Tee.HasValue ? new Vector2(HoleContext.Tee.Value.x, HoleContext.Tee.Value.z) : (Vector2?)null;
+            var cup = new Vector2(HoleContext.Cup.x, HoleContext.Cup.z);
+            var key = (HoleContext.Generation, HoleContext.BoundsReady, canvas, tee, cup, MapBuilder.CurrentWorldRect);
+            if (!_fullMapKey.Equals(key))
+            {
+                _fullMapKey = key;
+                _fullMap = FullMap.Fit(tee, cup, HoleContext.Polygons, MapBuilder.CurrentWorldRect, canvas);
+            }
+            _view.FullMap = _fullMap;
+            _view.SetLayout(new Rect((canvas - _fullMap.PanelSize) * 0.5f, _fullMap.PanelSize));
+            _lastSize = Vector2.zero;
         }
 
         private void ApplyLayout()

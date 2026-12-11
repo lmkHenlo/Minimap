@@ -97,6 +97,10 @@ namespace HenlosMinimap
         internal float SpectatedYawDeg;
         internal Vector3? SpectatedBall;
         internal bool SpectatedBallMoving;
+        /// <summary>The full map: a fixed frame (centre and turn) instead of following you and the camera.</summary>
+        internal bool FixedView;
+        internal Vector2 FixedCentre;
+        internal float FixedYawDeg;
     }
 
     /// <summary>The minimap's contents for one frame. Reused every frame; never reallocated.</summary>
@@ -108,6 +112,8 @@ namespace HenlosMinimap
 
         internal bool Visible;
         internal MapFrame Frame;
+        /// <summary>Who the map follows (you, or the player you watch), on the ground plane. Usually the frame's centre.</summary>
+        internal Vector2 FollowedWorld;
         internal readonly MarkerState[] Markers = new MarkerState[Capacity];
         internal int MarkerCount;
 
@@ -163,7 +169,7 @@ namespace HenlosMinimap
         /// ground plane. Not from the local player: after finishing, the game parks it far away.
         /// </summary>
         internal static float PinMetres(ViewState state, Vector3 cup) =>
-            Vector2.Distance(state.Frame.CentreWorld, new Vector2(cup.x, cup.z));
+            Vector2.Distance(state.FollowedWorld, new Vector2(cup.x, cup.z));
 
         internal static void Build(in ViewInputs inputs, ViewState state, System.Action<ViewState> addOthers = null)
         {
@@ -173,10 +179,11 @@ namespace HenlosMinimap
             state.Visible = true;
             bool following = inputs.IsSpectating && inputs.HasSpectated;
             Vector3 centre = following ? inputs.SpectatedPos : inputs.LocalPos;
+            state.FollowedWorld = new Vector2(centre.x, centre.z);
             state.Frame = new MapFrame
             {
-                CentreWorld = new Vector2(centre.x, centre.z),
-                YawDeg = inputs.RotateWithCamera ? inputs.CameraYawDeg : 0f,
+                CentreWorld = inputs.FixedView ? inputs.FixedCentre : state.FollowedWorld,
+                YawDeg = inputs.FixedView ? inputs.FixedYawDeg : inputs.RotateWithCamera ? inputs.CameraYawDeg : 0f,
                 MetresAcross = inputs.MetresAcross,
                 SizePx = inputs.SizePx,
                 CentreOffsetY = inputs.OffsetFraction * inputs.SizePx.y,
@@ -206,7 +213,7 @@ namespace HenlosMinimap
                 state.Add(new MarkerState
                 {
                     Kind = MarkerKind.LocalArrow,
-                    MapPos = state.Frame.WorldToMap(state.Frame.CentreWorld),
+                    MapPos = state.Frame.WorldToMap(state.FollowedWorld),
                     RotationDeg = HeadingRotation(following ? inputs.SpectatedYawDeg : inputs.CameraYawDeg, state.Frame.YawDeg),
                     Scale = 1f,
                     Alpha = 1f,

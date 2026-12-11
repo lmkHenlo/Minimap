@@ -7,6 +7,7 @@ namespace HenlosMinimap
     {
         internal static ConfigEntry<bool> Enabled;
         internal static ConfigEntry<string> ToggleKey;
+        internal static ConfigEntry<string> FullMapKey;
         internal static ConfigEntry<string> EditLayoutKey;
 
         internal static ConfigEntry<float> AnchorX;
@@ -55,6 +56,7 @@ namespace HenlosMinimap
 
             Enabled = cfg.Bind("General", "Enabled", true, "Show the minimap.");
             ToggleKey = cfg.Bind("General", "ToggleKey", "", "Key that hides or shows the minimap, as a key name (for example M). Empty means no key.");
+            FullMapKey = cfg.Bind("General", "FullMapKey", "C", "Hold this key to show the whole hole on a large map, turned so the tee is straight below the pin. Empty means no key.");
             EditLayoutKey = cfg.Bind("General", "EditLayoutKey", "F2", "Key that turns layout editing on and off, which frees the cursor to move and resize the minimap.");
 
             AnchorX = cfg.Bind("Layout", "AnchorX", 0.02f, new ConfigDescription("Left edge of the minimap, as a fraction of the screen width.", new AcceptableValueRange<float>(0f, 1f)));

@@ -42,6 +42,13 @@ namespace HenlosMinimap
         /// <summary>The wind cell's text: CALM, or the speed in the chosen units.</summary>
         internal static string WindText(int speed, DistanceUnit unit) => speed <= 0 ? "CALM" : Units.FormatWind(speed, unit);
 
+        /// <summary>Hides the whole strip (while the full map is up).</summary>
+        internal void SetShown(bool shown)
+        {
+            if (_root.gameObject.activeSelf != shown)
+                _root.gameObject.SetActive(shown);
+        }
+
         /// <summary>The strip hangs under the frame, or sits on top of it when the frame is at the bottom of the screen.</summary>
         internal void Place(Rect frame)
         {

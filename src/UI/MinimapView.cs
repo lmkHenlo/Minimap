@@ -40,6 +40,8 @@ namespace HenlosMinimap
         internal Canvas Canvas => _canvas;
         /// <summary>Metres top to bottom this frame (auto-zoom may raise it above the setting).</summary>
         internal float MetresAcross { get; set; }
+        /// <summary>Set while the full map is held: a fixed frame over the whole hole (see <see cref="FullMap"/>).</summary>
+        internal FullMapView? FullMap { get; set; }
 
         internal MinimapView()
         {
@@ -120,10 +122,14 @@ namespace HenlosMinimap
         internal void Tick(float dt, System.Action<ViewState> addOthers)
         {
             Sprites.Tick();
-            UpdateZoom(dt);
+            if (FullMap.HasValue)
+                MetresAcross = FullMap.Value.MetresAcross;
+            else
+                UpdateZoom(dt);
             ViewInputs inputs = ReadGame(dt);
             ViewModel.Build(inputs, _state, addOthers);
-            bool show = ViewModel.Shows(Settings.Enabled.Value, Hidden, _state.Visible, GameAccess.GamePaused());
+            // Holding the full map key shows it even when the minimap is hidden with the toggle key.
+            bool show = ViewModel.Shows(Settings.Enabled.Value, Hidden && !FullMap.HasValue, _state.Visible, GameAccess.GamePaused());
             _group.alpha = show ? Settings.Opacity.Value * GameAccess.HudAlpha() : 0f;
             if (!show)
             {
@@ -159,6 +165,14 @@ namespace HenlosMinimap
                 EdgePointers = Settings.EdgePointers.Value,
                 ShowOwnBall = Settings.ShowOwnBall.Value,
             };
+            if (FullMap.HasValue)
+            {
+                inputs.FixedView = true;
+                inputs.FixedCentre = FullMap.Value.CentreWorld;
+                inputs.FixedYawDeg = FullMap.Value.YawDeg;
+                inputs.MetresAcross = FullMap.Value.MetresAcross;
+                inputs.OffsetFraction = 0f;
+            }
 
             PlayerInfo local = GameManager.LocalPlayerInfo;
             if (local == null)
@@ -236,7 +250,8 @@ namespace HenlosMinimap
             // Sharp tiles where the whole-hole map would be visibly stretched (big minimap, close zoom).
             float viewPx = size.y * scale;
             float level = TileGrid.Level(Settings.ZoomMeters.Value, viewPx);
-            _tilesShown = TileGrid.ShouldShow(world.width / tex.width, level, f.MetresAcross, viewPx, _tilesShown);
+            // The full map shows the whole hole: the hole map alone is sharp enough there.
+            _tilesShown = !FullMap.HasValue && TileGrid.ShouldShow(world.width / tex.width, level, f.MetresAcross, viewPx, _tilesShown);
             DetailTiles.Request(f.MapToWorld(Vector2.zero), 0.5f * f.SizePx.magnitude / f.PixelsPerMetre, level, _tilesShown);
 
             if (_compositor == null)
