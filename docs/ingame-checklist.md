@@ -54,7 +54,8 @@ On three different holes, with `RotateWithCamera` on and then off:
 - [ ] Taking a box dims its marker; it brightens back as the box refills, and is full again when the box reappears. Check this as a host and as a client.
 - [ ] Checkpoints show as diamonds; after you pass one it turns green and the others stay grey. While spectating, the green one follows the player you watch.
 - [ ] Boxes and checkpoints only show when on the map (no edge pointers), and draw under players, balls and the flag.
-- [ ] `ShowItemBoxes` and `ShowCheckpoints` off hide them.
+- [ ] Jump pads show as pink round markers with a chevron pointing the way the pad launches you (check against a few pads by using them); pads that launch straight up show a ring instead.
+- [ ] `ShowItemBoxes`, `ShowCheckpoints` and `ShowJumpPads` off hide them.
 
 ## Task 6: Other players
 

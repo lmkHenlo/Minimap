@@ -22,6 +22,7 @@ namespace HenlosMinimap
         };
         private static readonly Color32 CheckpointGrey = new Color32(196, 198, 204, 255);
         private static readonly Color32 CheckpointGreen = new Color32(96, 224, 124, 255);
+        private static readonly Color32 JumpPadPink = new Color32(255, 96, 172, 255);
 
         private readonly Image[] _images = new Image[ViewState.Capacity];
         private readonly RectTransform[] _rects = new RectTransform[ViewState.Capacity];
@@ -95,6 +96,10 @@ namespace HenlosMinimap
                 case MarkerKind.Checkpoint:
                 case MarkerKind.CheckpointActive:
                     return 5;
+                case MarkerKind.JumpPad:
+                    return 6;
+                case MarkerKind.JumpPadUp:
+                    return 7;
                 default:
                     return 2;
             }
@@ -109,6 +114,8 @@ namespace HenlosMinimap
                 case 3: return Sprites.Ring;
                 case 4: return Sprites.ItemBox;
                 case 5: return Sprites.Diamond;
+                case 6: return Sprites.JumpPad;
+                case 7: return Sprites.JumpPadUp;
                 default: return Sprites.Dot;
             }
         }
@@ -126,6 +133,9 @@ namespace HenlosMinimap
                 case MarkerKind.ItemBox: return 12f;
                 case MarkerKind.Checkpoint: return 11f;
                 case MarkerKind.CheckpointActive: return 14f;
+                case MarkerKind.JumpPad:
+                case MarkerKind.JumpPadUp:
+                    return 13f;
                 default: return 7f;
             }
         }
@@ -140,6 +150,9 @@ namespace HenlosMinimap
                 case MarkerKind.ItemBox: return BoxColours[Mathf.Min(m.Variant, (byte)(BoxColours.Length - 1))];
                 case MarkerKind.Checkpoint: return CheckpointGrey;
                 case MarkerKind.CheckpointActive: return CheckpointGreen;
+                case MarkerKind.JumpPad:
+                case MarkerKind.JumpPadUp:
+                    return JumpPadPink;
                 case MarkerKind.Teammate:
                 case MarkerKind.OtherBall:
                     return m.TeamColour == 1 ? TeamRed : m.TeamColour == 2 ? TeamBlue : m.Kind == MarkerKind.Teammate ? NoTeamGreen : Neutral;

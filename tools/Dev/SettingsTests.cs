@@ -30,6 +30,7 @@ namespace HenlosMinimap.Dev
             Check(!Settings.ShowOtherBalls.Value, "other balls off");
             Check(Settings.ShowOwnBall.Value, "own ball on");
             Check(Settings.ShowItemBoxes.Value && Settings.ShowCheckpoints.Value, "item boxes and checkpoints show by default");
+            Check(Settings.ShowJumpPads.Value, "jump pads show by default");
             Check(Settings.EdgePointers.Value, "edge pointers on");
             Check(Settings.ShowRibbon.Value, "ribbon on");
             Check(Settings.ShowReachFan.Value, "reach fan on by default");

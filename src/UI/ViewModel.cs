@@ -14,13 +14,16 @@ namespace HenlosMinimap
         OtherBall,
         CheckpointActive,
         Checkpoint,
-        ItemBox
+        ItemBox,
+        JumpPad,
+        JumpPadUp
     }
 
     internal enum PlaceKind : byte
     {
         ItemBox,
-        Checkpoint
+        Checkpoint,
+        JumpPad
     }
 
     /// <summary>A fixed place on the hole: an item box spawner or a checkpoint.</summary>
@@ -36,12 +39,17 @@ namespace HenlosMinimap
         internal float Fill;
         /// <summary>Checkpoints: the one you (or the player you watch) would respawn at.</summary>
         internal bool Active;
+        /// <summary>Jump pads: the launch direction (Unity yaw), unless <see cref="Vertical"/>.</summary>
+        internal float YawDeg;
+        /// <summary>Jump pads: launches straight up.</summary>
+        internal bool Vertical;
     }
 
     internal struct PlaceOptions
     {
         internal bool ShowItemBoxes;
         internal bool ShowCheckpoints;
+        internal bool ShowJumpPads;
     }
 
     internal struct MarkerState
@@ -239,7 +247,7 @@ namespace HenlosMinimap
         /// <summary>Adds item boxes and checkpoints that are on the map (no edge pointers), under everything else.</summary>
         internal static void AddPlaces(ViewState state, System.Collections.Generic.IReadOnlyList<PlaceSnapshot> places, in PlaceOptions options)
         {
-            if (places == null || (!options.ShowItemBoxes && !options.ShowCheckpoints))
+            if (places == null || (!options.ShowItemBoxes && !options.ShowCheckpoints && !options.ShowJumpPads))
                 return;
             Vector2 half = state.Frame.SizePx * 0.5f;
             int limit = state.MarkerCount + ViewState.PlaceBudget;
@@ -251,6 +259,9 @@ namespace HenlosMinimap
                     AddPoint(state, MarkerKind.ItemBox, p.Pos, half, false, 0f, 1f, p.Ready ? 1f : 0.3f + 0.3f * Mathf.Clamp01(p.Fill));
                 else if (p.Kind == PlaceKind.Checkpoint && options.ShowCheckpoints)
                     AddPoint(state, p.Active ? MarkerKind.CheckpointActive : MarkerKind.Checkpoint, p.Pos, half, false, 0f, 1f, p.Active ? 1f : 0.7f);
+                else if (p.Kind == PlaceKind.JumpPad && options.ShowJumpPads)
+                    AddPoint(state, p.Vertical ? MarkerKind.JumpPadUp : MarkerKind.JumpPad, p.Pos, half, false,
+                             p.Vertical ? 0f : HeadingRotation(p.YawDeg, state.Frame.YawDeg));
                 if (state.MarkerCount > before)
                     state.Markers[before].Variant = p.Variant;
             }

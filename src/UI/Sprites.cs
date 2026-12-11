@@ -14,6 +14,10 @@ namespace HenlosMinimap
         internal static Sprite ItemBox { get; private set; }
         /// <summary>A checkpoint: a diamond.</summary>
         internal static Sprite Diamond { get; private set; }
+        /// <summary>A jump pad: a round pad with a chevron pointing up (rotated to the launch direction).</summary>
+        internal static Sprite JumpPad { get; private set; }
+        /// <summary>A jump pad that launches straight up: a round pad with a ring.</summary>
+        internal static Sprite JumpPadUp { get; private set; }
         internal static Sprite Rounded { get; private set; }
         /// <summary>The outline of <see cref="Rounded"/>, 3 px wide, for 9-slicing.</summary>
         internal static Sprite RoundedOutline { get; private set; }
@@ -31,6 +35,8 @@ namespace HenlosMinimap
             Flag = Make(48, FlagPixel);
             ItemBox = Make(32, ItemBoxPixel);
             Diamond = Make(32, DiamondPixel);
+            JumpPad = Make(32, JumpPadPixel);
+            JumpPadUp = Make(32, JumpPadUpPixel);
             Rounded = MakeRounded(64, 16f);
             RoundedOutline = MakeRounded(64, 3f, 3f); // square corners, to match the map's edge
             Font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -92,6 +98,25 @@ namespace HenlosMinimap
             if (d <= 10.5f) return new Color32(255, 255, 255, 255);
             if (d <= 14f) return Outline;
             return new Color32(0, 0, 0, 0);
+        }
+
+        private static Color32 JumpPadPixel(float x, float y)
+        {
+            float d = Vector2.Distance(new Vector2(x, y), new Vector2(16f, 16f));
+            if (d > 14f) return new Color32(0, 0, 0, 0);
+            if (d > 11.5f) return Outline;
+            // A chevron pointing up: two strokes from the sides up to the tip.
+            Vector2 p = new Vector2(x, y);
+            float chevron = Mathf.Min(SegDist(p, new Vector2(9f, 12f), new Vector2(16f, 20f)), SegDist(p, new Vector2(23f, 12f), new Vector2(16f, 20f)));
+            return chevron < 2f ? Outline : new Color32(255, 255, 255, 255);
+        }
+
+        private static Color32 JumpPadUpPixel(float x, float y)
+        {
+            float d = Vector2.Distance(new Vector2(x, y), new Vector2(16f, 16f));
+            if (d > 14f) return new Color32(0, 0, 0, 0);
+            if (d > 11.5f) return Outline;
+            return d > 4.5f && d < 7.5f ? Outline : new Color32(255, 255, 255, 255);
         }
 
         private static bool InTriangle(Vector2 p, Vector2 a, Vector2 b, Vector2 c)

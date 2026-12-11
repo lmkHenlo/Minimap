@@ -150,6 +150,7 @@ namespace HenlosMinimap
             {
                 ShowItemBoxes = Settings.ShowItemBoxes.Value,
                 ShowCheckpoints = Settings.ShowCheckpoints.Value,
+                ShowJumpPads = Settings.ShowJumpPads.Value,
             });
             ViewModel.AddOthers(state, _players.Table, options, local);
         }

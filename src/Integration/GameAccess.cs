@@ -45,6 +45,7 @@ namespace HenlosMinimap
         internal const string InputBlockFeature = "pausing game input while editing the layout";
         internal const string PoolsFeature = "pools of water and lava on the map";
         internal const string PlacesFeature = "item boxes and checkpoints on the map";
+        internal const string JumpPadsFeature = "jump pads on the map";
 
         /// <summary>The members looked up by name or used across a game update boundary.</summary>
         internal static readonly Need[] Needs =
@@ -76,6 +77,7 @@ namespace HenlosMinimap
             new Need("ItemSpawner", "visuals", Kind.Field, PlacesFeature, "ItemSpawnerVisuals"),
             new Need("ItemSpawnerVisuals", "type", Kind.Field, PlacesFeature, "ItemSpawnerVisualType"),
             new Need("Checkpoint", "isVisuallyActive", Kind.Field, PlacesFeature, "System.Boolean"),
+            new Need("JumpPad", "playerJump", Kind.Field, JumpPadsFeature, "Brimstone.Level.JumpPadSpawner/JumpSettings"),
             new Need("PauseMenu", "IsPaused", Kind.Property, HudFadeFeature),
             new Need("PlayerInput", "Update", Kind.Method, InputBlockFeature),
         };
@@ -95,6 +97,7 @@ namespace HenlosMinimap
         private static AccessTools.FieldRef<ItemSpawner, ItemSpawnerVisuals> _spawnerVisuals;
         private static AccessTools.FieldRef<ItemSpawnerVisuals, ItemSpawnerVisualType> _visualType;
         private static AccessTools.FieldRef<Checkpoint, bool> _checkpointLit;
+        private static AccessTools.FieldRef<JumpPad, Brimstone.Level.JumpPadSpawner.JumpSettings> _playerJump;
 
         internal static bool FeatureWorks(string feature) => !_brokenFeatures.Contains(feature);
 
@@ -141,6 +144,12 @@ namespace HenlosMinimap
                     _checkpointLit = AccessTools.FieldRefAccess<Checkpoint, bool>("isVisuallyActive");
                 }
                 catch (Exception e) { _missing.Add($"item box or checkpoint fields could not be read ({e.GetType().Name})"); }
+            }
+
+            if (FeatureWorks(JumpPadsFeature))
+            {
+                try { _playerJump = AccessTools.FieldRefAccess<JumpPad, Brimstone.Level.JumpPadSpawner.JumpSettings>("playerJump"); }
+                catch (Exception e) { _missing.Add($"JumpPad.playerJump could not be read ({e.GetType().Name})"); }
             }
 
             ShotEstimateReady = FeatureWorks(ShotFeature) && _estimated != null && _flagSpeed != null;
@@ -207,6 +216,13 @@ namespace HenlosMinimap
             if (_checkpointLit != null)
                 return _checkpointLit(checkpoint);
             return CheckpointManager.TryGetLocalPlayerActiveCheckpoint(out Checkpoint active) && active == checkpoint;
+        }
+
+        /// <summary>Which way a jump pad launches a player (pitch 45 degrees assumed when it can't be read).</summary>
+        internal static JumpPadInfo JumpPadLaunch(JumpPad pad)
+        {
+            float pitch = _playerJump != null ? _playerJump(pad).pitch : 45f;
+            return JumpPadInfo.From(pad.transform.forward, pitch);
         }
 
         /// <summary>Whether the game's pause menu is open; false when it can't be read.</summary>

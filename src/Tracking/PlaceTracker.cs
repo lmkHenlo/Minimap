@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HenlosMinimap
 {
     /// <summary>
-    /// Finds the hole's item box spawners and checkpoints, and reads their state each frame into
+    /// Finds the hole's item box spawners, checkpoints and jump pads, and reads their state each frame into
     /// <see cref="Places"/>. The lists are found again on a new hole and every few seconds (spawners and
     /// checkpoints can appear as the hole's network objects spawn).
     /// </summary>
@@ -17,14 +17,17 @@ namespace HenlosMinimap
         private readonly List<ItemSpawner> _spawners = new List<ItemSpawner>();
         private readonly List<byte> _spawnerTypes = new List<byte>();
         private readonly List<Checkpoint> _checkpoints = new List<Checkpoint>();
+        private readonly List<JumpPad> _jumpPads = new List<JumpPad>();
         private int _generation = -1;
         private float _nextScan;
 
         internal void Tick(float now)
         {
             Places.Clear();
-            bool boxes = Settings.ShowItemBoxes.Value, checkpoints = Settings.ShowCheckpoints.Value;
-            if ((!boxes && !checkpoints) || HoleContext.Hole == null || !GameAccess.FeatureWorks(GameAccess.PlacesFeature))
+            bool boxes = Settings.ShowItemBoxes.Value && GameAccess.FeatureWorks(GameAccess.PlacesFeature);
+            bool checkpoints = Settings.ShowCheckpoints.Value && GameAccess.FeatureWorks(GameAccess.PlacesFeature);
+            bool pads = Settings.ShowJumpPads.Value && GameAccess.FeatureWorks(GameAccess.JumpPadsFeature);
+            if ((!boxes && !checkpoints && !pads) || HoleContext.Hole == null)
                 return;
             if (_generation != HoleContext.Generation || now >= _nextScan)
             {
@@ -61,6 +64,26 @@ namespace HenlosMinimap
                         Active = GameAccess.CheckpointLit(c),
                     });
                 }
+
+            if (pads)
+                AddJumpPads();
+        }
+
+        private void AddJumpPads()
+        {
+            foreach (JumpPad pad in _jumpPads)
+            {
+                if (pad == null || !pad.isActiveAndEnabled)
+                    continue;
+                JumpPadInfo launch = GameAccess.JumpPadLaunch(pad);
+                Places.Add(new PlaceSnapshot
+                {
+                    Kind = PlaceKind.JumpPad,
+                    Pos = pad.transform.position,
+                    YawDeg = launch.YawDeg,
+                    Vertical = launch.Vertical,
+                });
+            }
         }
 
         private void Scan()
@@ -72,6 +95,8 @@ namespace HenlosMinimap
                 _spawnerTypes.Add(GameAccess.SpawnerType(s));
             _checkpoints.Clear();
             _checkpoints.AddRange(Object.FindObjectsByType<Checkpoint>(FindObjectsSortMode.None));
+            _jumpPads.Clear();
+            _jumpPads.AddRange(Object.FindObjectsByType<JumpPad>(FindObjectsSortMode.None));
         }
     }
 }
