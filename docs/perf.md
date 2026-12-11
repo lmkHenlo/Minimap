@@ -67,5 +67,10 @@ little points at the game; a slow step names the part of the mod to look at.
   recolour draws (checked in tools/Dev for rising, falling and pool levels, mipmaps included). In tools/Dev, a
   5 cm step on a 1600 x 1600 map took 61 ms instead of 1159 ms. The first recolour on a hole after building or
   loading its map is still a full one. Still to measure in game: the `(N shoreline-only)` colouring average.
+- First spawn (log Dec 11): a 74 ms frame, 26.3 ms of it the minimap; "creating the minimap" alone 12.6 ms. The
+  minimap is now made in the game's first frames (start-up, already about 1 s long), not on the first spawn, and
+  timed in four parts (icons, canvas and markers, layout editor, info strip). Any long frame where the minimap
+  used over 8 ms now lists its parts over 1 ms, so the rest of the 26 ms can be pinned down from the next log.
+  The info strip no longer searches the scene for the game's wind HUD every 2 s while there is no hole.
 - Icons: drawing the icon set took about 174 ms in one go on the main thread (measured in tools/Dev, .NET 8). They
   are now drawn on a worker thread and uploaded a few frames later; the minimap's markers appear a moment after it.
