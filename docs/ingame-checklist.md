@@ -48,6 +48,14 @@ On three different holes, with `RotateWithCamera` on and then off:
 - [ ] The toggle key (if set) hides and shows it.
 - [ ] No exceptions in the log across a full match including hole changes.
 
+## Item boxes and checkpoints
+
+- [ ] Item boxes show as small boxes where they are on the hole: purple for regular, orange for mobility boxes, cyan for jump boxes (check each colour matches the game's box).
+- [ ] Taking a box dims its marker; it brightens back as the box refills, and is full again when the box reappears. Check this as a host and as a client.
+- [ ] Checkpoints show as diamonds; after you pass one it turns green and the others stay grey. While spectating, the green one follows the player you watch.
+- [ ] Boxes and checkpoints only show when on the map (no edge pointers), and draw under players, balls and the flag.
+- [ ] `ShowItemBoxes` and `ShowCheckpoints` off hide them.
+
 ## Task 6: Other players
 
 In a session with at least one other player:

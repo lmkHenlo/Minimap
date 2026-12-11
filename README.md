@@ -72,6 +72,8 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | Markers | TeammatesOnly | false | In team matches, show only teammates. |
 | Markers | ShowOtherBalls | false | Show other players' balls. |
 | Markers | ShowOwnBall | true | Show your ball. |
+| Markers | ShowItemBoxes | true | Show item boxes: purple regular, orange mobility, cyan jump; dimmed while refilling. |
+| Markers | ShowCheckpoints | true | Show checkpoints; yours is green. |
 | Markers | EdgePointers | true | Keep the flag, your ball and teammates on the edge when they are off the map. |
 | ShotRange | ShowRibbon | true | Show the shot line while lined up. |
 | ShotRange | ShowReachFan | true | Show the reach area when away from your ball. |

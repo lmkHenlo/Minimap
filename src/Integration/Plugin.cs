@@ -20,6 +20,7 @@ namespace HenlosMinimap
         private LayoutEditor _editor;
         private InfoStrip _strip;
         private readonly PlayerTracker _players = new PlayerTracker();
+        private readonly PlaceTracker _places = new PlaceTracker();
         private readonly ReachFan _fan = new ReachFan();
         private System.Action<ViewState> _addOthers;
         private Vector2 _lastAnchor = new Vector2(-1f, -1f);
@@ -125,6 +126,7 @@ namespace HenlosMinimap
             ApplyLayout();
             float dt = Time.unscaledDeltaTime;
             _players.Tick(dt);
+            _places.Tick(Time.unscaledTime);
             if (_addOthers == null)
                 _addOthers = AddOthers;
             _view.Tick(dt, _addOthers);
@@ -143,6 +145,12 @@ namespace HenlosMinimap
                 EdgePointers = Settings.EdgePointers.Value,
             };
             Vector3 local = GameManager.LocalPlayerInfo != null ? GameManager.LocalPlayerInfo.transform.position : Vector3.zero;
+            // Item boxes and checkpoints first, so players and balls draw over them.
+            ViewModel.AddPlaces(state, _places.Places, new PlaceOptions
+            {
+                ShowItemBoxes = Settings.ShowItemBoxes.Value,
+                ShowCheckpoints = Settings.ShowCheckpoints.Value,
+            });
             ViewModel.AddOthers(state, _players.Table, options, local);
         }
 

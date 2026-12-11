@@ -21,6 +21,7 @@ namespace HenlosMinimap.Dev
             WaterPoolTests();
             SpriteShapeTests();
             DefaultLayoutTests();
+            PlacesTests();
             MapBuilderTests();
             ViewModelTests();
             PlayerTableTests();

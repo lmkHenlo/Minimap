@@ -10,6 +10,10 @@ namespace HenlosMinimap
         internal static Sprite Dot { get; private set; }
         internal static Sprite Ring { get; private set; }
         internal static Sprite Flag { get; private set; }
+        /// <summary>An item box: a rounded square with a band across it, like a wrapped box.</summary>
+        internal static Sprite ItemBox { get; private set; }
+        /// <summary>A checkpoint: a diamond.</summary>
+        internal static Sprite Diamond { get; private set; }
         internal static Sprite Rounded { get; private set; }
         /// <summary>The outline of <see cref="Rounded"/>, 3 px wide, for 9-slicing.</summary>
         internal static Sprite RoundedOutline { get; private set; }
@@ -25,6 +29,8 @@ namespace HenlosMinimap
             Dot = Make(32, (x, y) => Disc(x, y, 16f, 13f, 2.5f));
             Ring = Make(32, RingPixel);
             Flag = Make(48, FlagPixel);
+            ItemBox = Make(32, ItemBoxPixel);
+            Diamond = Make(32, DiamondPixel);
             Rounded = MakeRounded(64, 16f);
             RoundedOutline = MakeRounded(64, 3f, 3f); // square corners, to match the map's edge
             Font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -66,6 +72,26 @@ namespace HenlosMinimap
             bool pole = x >= 17f && x <= 20f && y >= 10f && y <= 38f;
             bool pennant = InTriangle(p, new Vector2(20f, 38f), new Vector2(20f, 26f), new Vector2(34f, 32f));
             return pole || pennant ? Outline : new Color32(255, 255, 255, 255);
+        }
+
+        private static Color32 ItemBoxPixel(float x, float y)
+        {
+            float dx = Mathf.Abs(x - 16f), dy = Mathf.Abs(y - 16f);
+            // Rounded square: distance outside a 7.5 px core, corners of radius 3.
+            float qx = Mathf.Max(dx - 8f, 0f), qy = Mathf.Max(dy - 8f, 0f);
+            float d = Mathf.Sqrt(qx * qx + qy * qy) + Mathf.Min(Mathf.Max(dx - 8f, dy - 8f), 0f) - 3f;
+            if (d > 2.5f) return new Color32(0, 0, 0, 0);
+            if (d > 0f) return Outline;
+            bool band = dx < 1.3f || dy < 1.3f; // the ribbon across the box
+            return band ? Outline : new Color32(255, 255, 255, 255);
+        }
+
+        private static Color32 DiamondPixel(float x, float y)
+        {
+            float d = Mathf.Abs(x - 16f) + Mathf.Abs(y - 16f);
+            if (d <= 10.5f) return new Color32(255, 255, 255, 255);
+            if (d <= 14f) return Outline;
+            return new Color32(0, 0, 0, 0);
         }
 
         private static bool InTriangle(Vector2 p, Vector2 a, Vector2 b, Vector2 c)

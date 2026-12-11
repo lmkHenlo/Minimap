@@ -26,6 +26,8 @@ namespace HenlosMinimap
         internal static ConfigEntry<bool> TeammatesOnly;
         internal static ConfigEntry<bool> ShowOtherBalls;
         internal static ConfigEntry<bool> ShowOwnBall;
+        internal static ConfigEntry<bool> ShowItemBoxes;
+        internal static ConfigEntry<bool> ShowCheckpoints;
         internal static ConfigEntry<bool> EdgePointers;
 
         internal static ConfigEntry<bool> ShowRibbon;
@@ -70,6 +72,8 @@ namespace HenlosMinimap
             TeammatesOnly = cfg.Bind("Markers", "TeammatesOnly", false, "In team matches, show only your teammates.");
             ShowOtherBalls = cfg.Bind("Markers", "ShowOtherBalls", false, "Show other players' balls.");
             ShowOwnBall = cfg.Bind("Markers", "ShowOwnBall", true, "Show your own ball.");
+            ShowItemBoxes = cfg.Bind("Markers", "ShowItemBoxes", true, "Show item boxes, coloured by type (purple regular, orange mobility, cyan jump); dimmed while refilling.");
+            ShowCheckpoints = cfg.Bind("Markers", "ShowCheckpoints", true, "Show checkpoints; yours is green.");
             EdgePointers = cfg.Bind("Markers", "EdgePointers", true, "Keep the flag, your ball and teammates on the map's edge when they are off the map.");
 
             ShowRibbon = cfg.Bind("ShotRange", "ShowRibbon", true, "Show where your shot lands at each power while you are lined up at your ball.");

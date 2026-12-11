@@ -67,10 +67,10 @@ namespace HenlosMinimap.Dev
                 foreach (FieldDefinition f in t.Fields)
                     Console.WriteLine($"  field {(f.IsStatic ? "static " : "")}{(f.IsPublic ? "public " : "")}{f.FieldType.Name} {f.Name}");
                 foreach (PropertyDefinition p in t.Properties)
-                    Console.WriteLine($"  prop {((p.GetMethod?.IsStatic ?? false) ? "static " : "")}{p.PropertyType.Name} {p.Name}");
+                    Console.WriteLine($"  prop {((p.GetMethod?.IsPublic ?? false) ? "public " : "")}{((p.GetMethod?.IsStatic ?? false) ? "static " : "")}{p.PropertyType.Name} {p.Name}");
                 foreach (MethodDefinition m in t.Methods)
                     if (!m.IsGetter && !m.IsSetter)
-                        Console.WriteLine($"  method {(m.IsStatic ? "static " : "")}{m.Name}({m.Parameters.Count})");
+                        Console.WriteLine($"  method {(m.IsPublic ? "public " : "")}{(m.IsStatic ? "static " : "")}{m.Name}({m.Parameters.Count})");
             }
             return 0;
         }

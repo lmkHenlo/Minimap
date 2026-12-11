@@ -13,6 +13,15 @@ namespace HenlosMinimap
         private static readonly Color32 TeamRed = new Color32(232, 72, 62, 255);
         private static readonly Color32 TeamBlue = new Color32(62, 142, 236, 255);
         private static readonly Color32 NoTeamGreen = new Color32(96, 204, 124, 255);
+        // Item boxes by type: regular, mobility, jump.
+        private static readonly Color32[] BoxColours =
+        {
+            new Color32(178, 116, 255, 255),
+            new Color32(255, 152, 48, 255),
+            new Color32(64, 200, 255, 255),
+        };
+        private static readonly Color32 CheckpointGrey = new Color32(196, 198, 204, 255);
+        private static readonly Color32 CheckpointGreen = new Color32(96, 224, 124, 255);
 
         private readonly Image[] _images = new Image[ViewState.Capacity];
         private readonly RectTransform[] _rects = new RectTransform[ViewState.Capacity];
@@ -81,6 +90,11 @@ namespace HenlosMinimap
                     return 1;
                 case MarkerKind.OwnBall:
                     return 3;
+                case MarkerKind.ItemBox:
+                    return 4;
+                case MarkerKind.Checkpoint:
+                case MarkerKind.CheckpointActive:
+                    return 5;
                 default:
                     return 2;
             }
@@ -93,6 +107,8 @@ namespace HenlosMinimap
                 case 0: return Sprites.Arrow;
                 case 1: return Sprites.Flag;
                 case 3: return Sprites.Ring;
+                case 4: return Sprites.ItemBox;
+                case 5: return Sprites.Diamond;
                 default: return Sprites.Dot;
             }
         }
@@ -107,6 +123,9 @@ namespace HenlosMinimap
                 case MarkerKind.Opponent: return 13f;
                 case MarkerKind.OwnBall: return 13f;
                 case MarkerKind.Tee: return 9f;
+                case MarkerKind.ItemBox: return 12f;
+                case MarkerKind.Checkpoint: return 11f;
+                case MarkerKind.CheckpointActive: return 14f;
                 default: return 7f;
             }
         }
@@ -118,6 +137,9 @@ namespace HenlosMinimap
                 case MarkerKind.Flag: return FlagYellow;
                 case MarkerKind.Tee: return TeeGrey;
                 case MarkerKind.Opponent: return Neutral;
+                case MarkerKind.ItemBox: return BoxColours[Mathf.Min(m.Variant, (byte)(BoxColours.Length - 1))];
+                case MarkerKind.Checkpoint: return CheckpointGrey;
+                case MarkerKind.CheckpointActive: return CheckpointGreen;
                 case MarkerKind.Teammate:
                 case MarkerKind.OtherBall:
                     return m.TeamColour == 1 ? TeamRed : m.TeamColour == 2 ? TeamBlue : m.Kind == MarkerKind.Teammate ? NoTeamGreen : Neutral;
