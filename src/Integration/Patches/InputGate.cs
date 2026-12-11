@@ -10,7 +10,7 @@ namespace HenlosMinimap.Patches
 
         internal static bool UpdatePrefix()
         {
-            if (!LayoutEditor.Active || EditInput.MenuModeOn)
+            if (!LayoutEditor.Live || EditInput.MenuModeOn)
                 return true;
             if (!_stopFailed)
             {

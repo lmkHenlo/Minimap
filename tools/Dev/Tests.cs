@@ -49,6 +49,7 @@ namespace HenlosMinimap.Dev
             LayoutTests();
             ReviewFixTests();
             EditInputTests();
+            FrameGateTests();
 
             Console.WriteLine($"{_passed} passed, {_failed} failed");
             return _failed == 0 ? 0 : 1;

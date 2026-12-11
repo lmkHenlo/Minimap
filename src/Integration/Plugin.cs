@@ -176,6 +176,12 @@ namespace HenlosMinimap
                 _view.Hidden = !_view.Hidden;
             if (_editor != null && Keys.Pressed(Settings.EditLayoutKey.Value))
                 _editor.Toggle();
+            // Editing whose per-frame update stopped running (an earlier step failed) gives the game its input back.
+            if (_editor != null && LayoutEditor.Active && !LayoutEditor.Live)
+            {
+                Log.LogWarning("Layout editing stopped updating; leaving it so the game gets its input back.");
+                _editor.Exit();
+            }
         }
 
         private void LateUpdate()
@@ -252,8 +258,8 @@ namespace HenlosMinimap
             bool held = Keys.Held(keyName) || Keys.ButtonHeld(button);
             bool pressed = Keys.Pressed(keyName) || Keys.ButtonPressed(button);
             bool open = _fullMapInput.Update(allowed, held, pressed, Settings.FullMapMode.Value);
-            Patches.FullMapGate.Open = open;
-            Patches.FullMapGate.BlockLook = open && _gamepadLookGate && UsingGamepad();
+            Patches.FullMapGate.Open.Set(open, Time.frameCount);
+            Patches.FullMapGate.BlockLook.Set(open && _gamepadLookGate && UsingGamepad(), Time.frameCount);
             if (!open)
             {
                 _fullMapZoom.Update(false, 0f, 0f, 0f, 0f);
