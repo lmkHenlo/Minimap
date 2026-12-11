@@ -109,14 +109,12 @@ namespace HenlosMinimap
                 return;
             if (_view == null)
             {
-                if (GameManager.LocalPlayerInfo == null)
-                    return;
-                using (Hitches.Measure("creating the minimap"))
-                {
-                    _view = new MinimapView { Fan = _fan };
-                    _editor = new LayoutEditor(_view);
-                    _strip = new InfoStrip(_view.Frame);
-                }
+                // Made as soon as the game runs (start-up frames are long anyway), not when you first spawn
+                // into a hole: there it cost a visible hitch. It stays hidden until there is a hole to show.
+                using (Hitches.Measure("creating the minimap: icons")) Sprites.Create();
+                using (Hitches.Measure("creating the minimap: canvas and markers")) _view = new MinimapView { Fan = _fan };
+                using (Hitches.Measure("creating the minimap: layout editor")) _editor = new LayoutEditor(_view);
+                using (Hitches.Measure("creating the minimap: info strip")) _strip = new InfoStrip(_view.Frame);
             }
             if (Settings.ResetLayout.Value)
             {

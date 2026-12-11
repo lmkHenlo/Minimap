@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics;
 
 namespace HenlosMinimap
@@ -16,6 +18,7 @@ namespace HenlosMinimap
         private static int _reports;
         private static double _modMsThisFrame;
         private static int _frame = -1;
+        private static readonly List<(string, double)> _parts = new List<(string, double)>();
 
         internal static bool ShouldReport(float ms, int reportsSoFar) => ms > StepMs && reportsSoFar < MaxReports;
 
@@ -30,9 +33,34 @@ namespace HenlosMinimap
             if (frame == _frame)
                 return;
             if (_frame >= 0 && IsLongFrame(lastFrameMs) && _reports < MaxReports)
-                Report($"Long frame: {lastFrameMs:0} ms, of which the minimap used {_modMsThisFrame:0.0} ms.");
+                Report(LongFrameLine(lastFrameMs, _modMsThisFrame, _parts));
             _frame = frame;
             _modMsThisFrame = 0;
+            _parts.Clear();
+        }
+
+        /// <summary>
+        /// The long-frame line; when the minimap used over <see cref="StepMs"/> of it, its parts over 1 ms follow,
+        /// biggest first (several small steps can add up to a hitch none of them reports on its own).
+        /// </summary>
+        internal static string LongFrameLine(float frameMs, double modMs, IReadOnlyList<(string What, double Ms)> parts)
+        {
+            string line = $"Long frame: {frameMs:0} ms, of which the minimap used {modMs:0.0} ms";
+            if (modMs <= StepMs || parts == null)
+                return line + ".";
+            var big = parts.Where(p => p.Ms > 1.0).OrderByDescending(p => p.Ms).Select(p => $"{p.What} {p.Ms:0.0}").ToList();
+            return big.Count == 0 ? line + "." : line + ": " + string.Join(", ", big) + ".";
+        }
+
+        private static void AddPart(string what, double ms)
+        {
+            for (int i = 0; i < _parts.Count; i++)
+                if (_parts[i].Item1 == what)
+                {
+                    _parts[i] = (what, _parts[i].Item2 + ms);
+                    return;
+                }
+            _parts.Add((what, ms));
         }
 
         private static void Report(string line)
@@ -56,6 +84,7 @@ namespace HenlosMinimap
             {
                 double ms = (Stopwatch.GetTimestamp() - _start) * 1000.0 / Stopwatch.Frequency;
                 _modMsThisFrame += ms;
+                AddPart(_what, ms);
                 if (ShouldReport((float)ms, _reports))
                     Report($"Slow step: {_what} took {ms:0.0} ms.");
             }

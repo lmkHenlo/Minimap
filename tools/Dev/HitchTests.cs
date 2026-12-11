@@ -22,6 +22,16 @@ namespace HenlosMinimap.Dev
             Check(Hitches.ShouldReport(12f, 0), "a step over 8 ms is reported");
             Check(!Hitches.ShouldReport(12f, Hitches.MaxReports), "reports stop after the limit, so the log stays short");
             Check(!Hitches.IsLongFrame(30f) && Hitches.IsLongFrame(60f), "frames over 50 ms count as long");
+
+            // A long frame where the minimap used a lot names its biggest parts, so the log shows what to fix.
+            var parts = new System.Collections.Generic.List<(string, double)>
+                { ("detail tiles", 0.4), ("creating the minimap", 12.6), ("drawing the minimap", 6.1), ("building or loading the hole map", 7.2) };
+            string line = Hitches.LongFrameLine(74f, 26.3, parts);
+            Check(line.StartsWith("Long frame: 74 ms, of which the minimap used 26.3 ms") &&
+                  line.Contains("creating the minimap 12.6, building or loading the hole map 7.2, drawing the minimap 6.1") &&
+                  !line.Contains("detail tiles"), $"the breakdown lists the parts over 1 ms, biggest first ('{line}')");
+            Check(Hitches.LongFrameLine(74f, 3.2, parts) == "Long frame: 74 ms, of which the minimap used 3.2 ms.",
+                  "no breakdown when the minimap used little of the frame");
         }
     }
 }

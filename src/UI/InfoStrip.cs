@@ -54,7 +54,8 @@ namespace HenlosMinimap
 
         internal void Tick(ViewState state, bool hasCup, Vector3 cup, RibbonModel ribbon, float now)
         {
-            _style.Tick(now);
+            if (hasCup)
+                _style.Tick(now); // no hole, no game HUD to borrow from: don't search the scene for it
             if (_style.Version != _styleVersion)
             {
                 _styleVersion = _style.Version;
