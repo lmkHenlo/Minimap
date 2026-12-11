@@ -80,6 +80,10 @@ namespace HenlosMinimap
             }
         }
 
+        /// <summary>Kept apart so a game without this member turns off only the gamepad look pause.</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static bool UsingGamepad() => global::PlayerInput.UsingGamepad;
+
         private static void PatchHudStyle()
         {
             try
@@ -224,7 +228,7 @@ namespace HenlosMinimap
             bool pressed = Keys.Pressed(keyName) || Keys.ButtonPressed(button);
             bool open = _fullMapInput.Update(allowed, held, pressed, Settings.FullMapMode.Value);
             Patches.FullMapGate.Open = open;
-            Patches.FullMapGate.BlockLook = open && _gamepadLookGate && global::PlayerInput.UsingGamepad;
+            Patches.FullMapGate.BlockLook = open && _gamepadLookGate && UsingGamepad();
             if (!open)
             {
                 _fullMapZoom.Update(false, 0f, 0f, 0f, 0f);
