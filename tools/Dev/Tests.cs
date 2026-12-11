@@ -22,6 +22,7 @@ namespace HenlosMinimap.Dev
             SpriteShapeTests();
             IconTests();
             HudStyleTests();
+            StagedApplyTests();
             HitchTests();
             ShotDisplayTests();
             BakeThreadTests();

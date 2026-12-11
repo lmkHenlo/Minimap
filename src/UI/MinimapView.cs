@@ -102,6 +102,16 @@ namespace HenlosMinimap
             return go.GetComponent<RectTransform>();
         }
 
+        /// <summary>
+        /// Sets up the map picture's drawing (including its one-off GPU check) now, at start-up, rather than on the
+        /// first frame the minimap shows, which is when you first spawn.
+        /// </summary>
+        internal void PrepareMapPicture()
+        {
+            if (_compositor == null)
+                _compositor = new MapCompositor();
+        }
+
         internal void Destroy()
         {
             _compositor?.Destroy();

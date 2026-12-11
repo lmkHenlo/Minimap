@@ -90,3 +90,13 @@ little points at the game; a slow step names the part of the mod to look at.
   The info strip no longer searches the scene for the game's wind HUD every 2 s while there is no hole.
 - Icons: drawing the icon set took about 174 ms in one go on the main thread (measured in tools/Dev, .NET 8). They
   are now drawn on a worker thread and uploaded a few frames later; the minimap's markers appear a moment after it.
+
+## First spawn (Dec 11)
+
+Logs showed about 9 ms of one-off minimap work in the frame you first spawn in: `drawing the minimap` about 4 ms and
+`info strip` about 4-5 ms. The first was the map compositor being created on first draw, including its GPU check
+(draw a small quad and read it back, which waits for the GPU); it is now created with the rest of the minimap at
+start-up. The second was finding the game's wind readout (a scene-wide search, also repeated every 2 s while there
+was a hole and no readout) and switching all four strip parts to the game's font at once; the readout now hands
+itself over from its `Start` (a read-only Harmony postfix, with the search kept as a fallback), and the parts switch
+one per frame.

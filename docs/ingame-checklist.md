@@ -141,6 +141,7 @@ With `DebugDumpKey` set:
 - [ ] The log has no `may also change swing pitch` or `will not be paused while the full map is up` warning.
 - [ ] Spectate a player with `ShowRibbon = true`: while they line up, a white dashed line runs from their ball to the map's edge the way they aim, turning as they turn. It goes when they swing or stop aiming. `ShowRibbon = false`: no line. Not spectating: no line for anyone else.
 - [ ] The aim line points where their ball actually goes (watch a full swing). Send a log line or screenshot if it is off by a fixed angle.
+- [ ] Load into a match and spawn: the log's `Long frame` line at your first spawn no longer lists `drawing the minimap` (it was about 4 ms) and `info strip` is well under 4 ms, or there is no such line. At start-up there may be a `creating the minimap: map picture` part instead. The strip still switches to the game's font (`Info strip: using the game's HUD font and wind badge.`), on every hole.
 
 ## After the final review
 

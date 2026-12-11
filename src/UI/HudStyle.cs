@@ -38,6 +38,11 @@ namespace HenlosMinimap
         internal Color ArrowColour { get; private set; } = FallbackArrow;
         internal Color OutlineColour { get; private set; } = FallbackOutline;
 
+        /// <summary>The game's wind readout, set as it starts (see <see cref="Patches.HudStylePatches"/>).</summary>
+        internal static WindInfoUi Announced;
+        /// <summary>Whether that hook is in; without it the scene is searched every 2 s while there is a hole.</summary>
+        internal static bool Hooked;
+
         private WindInfoUi _ui;
         private Image _background, _arrow, _outline;
         private float _nextLook;
@@ -48,10 +53,15 @@ namespace HenlosMinimap
                 return;
             if (_ui == null)
             {
-                if (now < _nextLook)
-                    return;
-                _nextLook = now + 2f;
-                _ui = Object.FindAnyObjectByType<WindInfoUi>(FindObjectsInactive.Include);
+                if (Announced != null)
+                    _ui = Announced; // handed over by the game's own Start: no scene search
+                else
+                {
+                    if (Hooked || now < _nextLook)
+                        return;
+                    _nextLook = now + 2f;
+                    _ui = Object.FindAnyObjectByType<WindInfoUi>(FindObjectsInactive.Include);
+                }
                 if (_ui == null || !Borrow())
                 {
                     _ui = null;

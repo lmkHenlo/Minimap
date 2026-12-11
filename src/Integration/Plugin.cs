@@ -50,6 +50,8 @@ namespace HenlosMinimap
                 PatchInputGate();
             else
                 Log.LogWarning("Game input is not paused while editing the layout in this version of the game; clicks there may also reach the game.");
+            if (GameAccess.FeatureWorks(GameAccess.HudStyleFeature) && GameAccess.FeatureWorks(GameAccess.HudHookFeature))
+                PatchHudStyle();
             if (GameAccess.FeatureWorks(GameAccess.FullMapZoomFeature))
                 PatchFullMapGate();
             else
@@ -75,6 +77,20 @@ namespace HenlosMinimap
             {
                 Log.LogError($"The shot line is off: the power bar hooks could not be added ({e.Message}).");
                 Harmony.UnpatchSelf();
+            }
+        }
+
+        private static void PatchHudStyle()
+        {
+            try
+            {
+                Harmony.Patch(AccessTools.Method(typeof(WindInfoUi), "Start"),
+                              postfix: new HarmonyMethod(typeof(Patches.HudStylePatches), nameof(Patches.HudStylePatches.StartPostfix)));
+                HudStyle.Hooked = true;
+            }
+            catch (System.Exception e)
+            {
+                Log.LogWarning($"The info strip will search the scene for the game's wind readout ({e.Message}).");
             }
         }
 
@@ -145,6 +161,7 @@ namespace HenlosMinimap
                 // into a hole: there it cost a visible hitch. It stays hidden until there is a hole to show.
                 using (Hitches.Measure("creating the minimap: icons")) Sprites.Create();
                 using (Hitches.Measure("creating the minimap: canvas and markers")) _view = new MinimapView { Fan = _fan };
+                using (Hitches.Measure("creating the minimap: map picture")) _view.PrepareMapPicture();
                 using (Hitches.Measure("creating the minimap: layout editor")) _editor = new LayoutEditor(_view);
                 using (Hitches.Measure("creating the minimap: info strip")) _strip = new InfoStrip(_view.Frame);
             }
