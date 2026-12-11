@@ -72,5 +72,25 @@ namespace HenlosMinimap
                 PanelSize = panel,
             };
         }
+
+        /// <summary>
+        /// <paramref name="fit"/> zoomed in <paramref name="zoom"/> times toward <paramref name="focusWorld"/> (you, or the
+        /// player you watch), moved only as far as keeps the view inside the fitted one. The panel and turn stay.
+        /// </summary>
+        internal static FullMapView Zoomed(FullMapView fit, float zoom, Vector2 focusWorld)
+        {
+            if (zoom <= 1f || fit.PanelSize.y <= 0f)
+                return fit;
+            float rad = fit.YawDeg * Mathf.Deg2Rad, s = Mathf.Sin(rad), c = Mathf.Cos(rad);
+            float fitH = fit.MetresAcross, fitW = fitH * fit.PanelSize.x / fit.PanelSize.y;
+            float h = fitH / zoom, w = fitW / zoom;
+            // The focus relative to the fitted centre, in the turned frame (right, ahead).
+            Vector2 d = focusWorld - fit.CentreWorld;
+            float r = Mathf.Clamp(d.x * c - d.y * s, -0.5f * (fitW - w), 0.5f * (fitW - w));
+            float a = Mathf.Clamp(d.x * s + d.y * c, -0.5f * (fitH - h), 0.5f * (fitH - h));
+            fit.CentreWorld += new Vector2(r * c + a * s, -r * s + a * c);
+            fit.MetresAcross = h;
+            return fit;
+        }
     }
 }

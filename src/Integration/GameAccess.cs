@@ -13,7 +13,7 @@ namespace HenlosMinimap
     /// </summary>
     internal static class GameAccess
     {
-        internal enum Kind { Type, Method, Property, StaticField, Field }
+        internal enum Kind { Type, Method, Property, StaticField, Field, MethodPrefix }
 
         internal readonly struct Need
         {
@@ -47,6 +47,10 @@ namespace HenlosMinimap
         internal const string PlacesFeature = "item boxes and checkpoints on the map";
         internal const string JumpPadsFeature = "jump pads on the map";
         internal const string HudStyleFeature = "matching the game's HUD font and wind badge";
+        internal const string FullMapZoomFeature = "pausing swing pitch and gamepad look while the full map is up";
+
+        /// <summary>The game's pitch check, a compiler-named local function of PlayerInput.Update (its number changes between builds).</summary>
+        internal const string CanChangePitchPrefix = "<Update>g__CanChangePitch|";
 
         /// <summary>The members looked up by name or used across a game update boundary.</summary>
         internal static readonly Need[] Needs =
@@ -85,6 +89,10 @@ namespace HenlosMinimap
             new Need("WindInfoUi", "arrow", Kind.Field, HudStyleFeature, "UnityEngine.UI.Image"),
             new Need("WindInfoUi", "arrowOutline", Kind.Field, HudStyleFeature, "UnityEngine.UI.Image"),
             new Need("PlayerInput", "Update", Kind.Method, InputBlockFeature),
+            new Need("PlayerInput", CanChangePitchPrefix, Kind.MethodPrefix, FullMapZoomFeature),
+            new Need("PlayerInput", "UsingGamepad", Kind.Property, FullMapZoomFeature),
+            new Need("OrbitCameraModule", "Rotate", Kind.Method, FullMapZoomFeature),
+            new Need("FirstPersonCameraModule", "Rotate", Kind.Method, FullMapZoomFeature),
         };
 
         private static readonly List<string> _missing = new List<string>();
@@ -192,10 +200,21 @@ namespace HenlosMinimap
                     return AccessTools.Method(type, need.Member) != null;
                 case Kind.Property:
                     return AccessTools.Property(type, need.Member) != null;
+                case Kind.MethodPrefix:
+                    return MethodByPrefix(type, need.Member) != null;
                 default:
                     FieldInfo field = AccessTools.Field(type, need.Member);
                     return field != null && field.IsStatic == (need.Kind == Kind.StaticField);
             }
+        }
+
+        /// <summary>The first method of <paramref name="type"/> whose name starts with <paramref name="prefix"/>, or null.</summary>
+        internal static MethodInfo MethodByPrefix(Type type, string prefix)
+        {
+            foreach (MethodInfo m in AccessTools.GetDeclaredMethods(type))
+                if (m.Name.StartsWith(prefix, StringComparison.Ordinal))
+                    return m;
+            return null;
         }
 
         private static AccessTools.FieldRef<T> StaticRef<T>(string field)

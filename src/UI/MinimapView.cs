@@ -249,9 +249,11 @@ namespace HenlosMinimap
 
             // Sharp tiles where the whole-hole map would be visibly stretched (big minimap, close zoom).
             float viewPx = size.y * scale;
-            float level = TileGrid.Level(Settings.ZoomMeters.Value, viewPx);
-            // The full map shows the whole hole: the hole map alone is sharp enough there.
-            _tilesShown = !FullMap.HasValue && TileGrid.ShouldShow(world.width / tex.width, level, f.MetresAcross, viewPx, _tilesShown);
+            // The tiles' detail suits the closest zoom: the minimap's setting, or the full map's closest zoom. At the
+            // whole-hole view the hole map alone is sharp enough, so tiles only come in as the full map zooms in.
+            float closest = FullMap.HasValue ? FullMapZoom.MinMetres : Settings.ZoomMeters.Value;
+            float level = TileGrid.Level(closest, viewPx);
+            _tilesShown = TileGrid.ShouldShow(world.width / tex.width, level, f.MetresAcross, viewPx, _tilesShown);
             DetailTiles.Request(f.MapToWorld(Vector2.zero), 0.5f * f.SizePx.magnitude / f.PixelsPerMetre, level, _tilesShown);
 
             if (_compositor == null)

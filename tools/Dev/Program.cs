@@ -102,6 +102,9 @@ namespace HenlosMinimap.Dev
                     case GameAccess.Kind.Property:
                         if (!type.Properties.Any(p => p.Name == need.Member)) problems.Add($"{need} (property)");
                         break;
+                    case GameAccess.Kind.MethodPrefix:
+                        if (!type.Methods.Any(m => m.Name.StartsWith(need.Member, StringComparison.Ordinal))) problems.Add($"{need}* (method)");
+                        break;
                     default:
                         FieldDefinition field = type.Fields.FirstOrDefault(f => f.Name == need.Member);
                         if (field == null) problems.Add($"{need} (field)");

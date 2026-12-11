@@ -27,6 +27,8 @@ namespace HenlosMinimap
         private Vector2 _lastSize;
         private FullMapView _fullMap;
         private readonly FullMapInput _fullMapInput = new FullMapInput();
+        private readonly FullMapZoom _fullMapZoom = new FullMapZoom();
+        private static bool _gamepadLookGate;
         private (int, bool, Vector2, Vector2?, Vector2, Rect) _fullMapKey;
 
         private void Awake()
@@ -48,6 +50,10 @@ namespace HenlosMinimap
                 PatchInputGate();
             else
                 Log.LogWarning("Game input is not paused while editing the layout in this version of the game; clicks there may also reach the game.");
+            if (GameAccess.FeatureWorks(GameAccess.FullMapZoomFeature))
+                PatchFullMapGate();
+            else
+                Log.LogWarning("While the full map is up, the mouse wheel may also change swing pitch and the right stick may also turn the camera in this version of the game.");
             if (GameAccess.FeatureWorks(GameAccess.MapFeature))
                 MapBuilder.Init();
             Log.LogInfo($"{Name} {Version} loaded.");
@@ -69,6 +75,24 @@ namespace HenlosMinimap
             {
                 Log.LogError($"The shot line is off: the power bar hooks could not be added ({e.Message}).");
                 Harmony.UnpatchSelf();
+            }
+        }
+
+        private static void PatchFullMapGate()
+        {
+            try
+            {
+                System.Type gate = typeof(Patches.FullMapGate);
+                Harmony.Patch(GameAccess.MethodByPrefix(typeof(global::PlayerInput), GameAccess.CanChangePitchPrefix),
+                              postfix: new HarmonyMethod(gate, nameof(Patches.FullMapGate.CanChangePitchPostfix)));
+                var rotate = new HarmonyMethod(gate, nameof(Patches.FullMapGate.RotatePrefix));
+                Harmony.Patch(AccessTools.Method(typeof(OrbitCameraModule), "Rotate"), prefix: rotate);
+                Harmony.Patch(AccessTools.Method(typeof(FirstPersonCameraModule), "Rotate"), prefix: rotate);
+                _gamepadLookGate = true;
+            }
+            catch (System.Exception e)
+            {
+                Log.LogWarning($"Swing pitch and gamepad look will not be paused while the full map is up ({e.Message}).");
             }
         }
 
@@ -182,8 +206,11 @@ namespace HenlosMinimap
             bool held = Keys.Held(keyName) || Keys.ButtonHeld(button);
             bool pressed = Keys.Pressed(keyName) || Keys.ButtonPressed(button);
             bool open = _fullMapInput.Update(allowed, held, pressed, Settings.FullMapMode.Value);
+            Patches.FullMapGate.Open = open;
+            Patches.FullMapGate.BlockLook = open && _gamepadLookGate && global::PlayerInput.UsingGamepad;
             if (!open)
             {
+                _fullMapZoom.Update(false, 0f, 0f, 0f, 0f);
                 if (_view.FullMap.HasValue)
                 {
                     _view.FullMap = null;
@@ -201,7 +228,12 @@ namespace HenlosMinimap
                 _fullMapKey = key;
                 _fullMap = FullMap.Fit(tee, cup, HoleContext.Polygons, MapBuilder.CurrentWorldRect, canvas);
             }
-            _view.FullMap = _fullMap;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            var pad = UnityEngine.InputSystem.Gamepad.current;
+            float notches = mouse != null ? FullMapZoom.Notches(mouse.scroll.ReadValue().y) : 0f;
+            float stick = pad != null ? pad.rightStick.ReadValue().y : 0f;
+            _fullMapZoom.Update(true, notches, stick, Time.unscaledDeltaTime, _fullMap.MetresAcross);
+            _view.FullMap = FullMap.Zoomed(_fullMap, _fullMapZoom.Zoom, _view.State.FollowedWorld);
             _view.SetLayout(new Rect((canvas - _fullMap.PanelSize) * 0.5f, _fullMap.PanelSize));
             _lastSize = Vector2.zero;
         }

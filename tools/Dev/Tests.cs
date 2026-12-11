@@ -33,6 +33,7 @@ namespace HenlosMinimap.Dev
             TeamColourTests();
             FullMapTests();
             FullMapInputTests();
+            FullMapZoomTests();
             UploadPlanTests();
             DefaultLayoutTests();
             PlacesTests();

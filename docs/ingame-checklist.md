@@ -135,6 +135,10 @@ With `DebugDumpKey` set:
 - [ ] Team match, `RedTeamColour = #FFD700` and `BlueTeamColour = #00E5FF`: red-team markers and balls are gold, blue-team ones cyan, straight away. Empty both: back to the usual red and blue. A bad code (`#12`) keeps the default and the log says why.
 - [ ] Gamepad: hold L3 on foot, the full map shows; let go, it goes. In a golf cart L3 still honks (and shows the map while held). `FullMapButton = Select`: Select shows the map and the game's scoreboard too; `FullMapButton =` empty: no gamepad button.
 - [ ] `FullMapMode = Toggle`: tap C (or L3), the map stays open; tap again, it closes. Opened, then F2 or the hole ending: it closes and stays closed until tapped again.
+- [ ] Full map up, mouse wheel up: it zooms toward you in steps, and the map stays sharp when close (detail tiles). It stops at about 40 m across, and when you are near the hole's edge the view stops at the edge instead of showing beyond it. Wheel down: back to the whole hole and no further. Close and reopen: the whole hole again.
+- [ ] Lined up to swing with the full map up: the wheel zooms the map but does not change your swing pitch; after closing, the wheel changes pitch again. Mouse look still turns the camera while it is up.
+- [ ] Gamepad: full map up, right stick up and down zooms smoothly, and the camera does not turn; after closing, the right stick looks around again.
+- [ ] The log has no `may also change swing pitch` or `will not be paused while the full map is up` warning.
 
 ## After the final review
 
