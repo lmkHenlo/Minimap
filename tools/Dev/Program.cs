@@ -29,6 +29,8 @@ namespace HenlosMinimap.Dev
                     return Check(args[1]);
                 case "il":
                     return Il(args[1], args[2], args[3]);
+                case "refs":
+                    return Refs(args[1], args.Length > 2 ? args[2] : null);
                 case "members":
                     return Members(args[1], args[2], args.Length > 3 ? args[3] : "GameAssembly.dll");
                 case "render":
@@ -74,6 +76,45 @@ namespace HenlosMinimap.Dev
                     if (!m.IsGetter && !m.IsSetter)
                         Console.WriteLine($"  method {(m.IsPublic ? "public " : "")}{(m.IsStatic ? "static " : "")}{m.Name}({m.Parameters.Count})");
             }
+            return 0;
+        }
+
+        /// <summary>
+        /// Audit aid: every member of the game's assemblies (GameAssembly and other non-Unity, non-BCL ones) that the
+        /// built plugin calls or reads directly, with the plugin methods that use it and whether GameAccess.Needs
+        /// declares it. A directly used member that a game update removes breaks its calling method when it is
+        /// compiled, so each one should be declared or kept in a small method of its own.
+        /// </summary>
+        private static int Refs(string pluginDll, string onlyAssembly)
+        {
+            using AssemblyDefinition plugin = AssemblyDefinition.ReadAssembly(pluginDll);
+            var uses = new SortedDictionary<string, SortedSet<string>>();
+            var declared = new HashSet<string>(GameAccess.Needs.Select(n => n.Member == null ? n.Type : n.Type + "." + n.Member));
+            foreach (TypeDefinition t in plugin.MainModule.GetTypes())
+            foreach (MethodDefinition m in t.Methods)
+            {
+                if (!m.HasBody)
+                    continue;
+                foreach (Mono.Cecil.Cil.Instruction ins in m.Body.Instructions)
+                {
+                    if (!(ins.Operand is MemberReference r) || r.DeclaringType == null)
+                        continue;
+                    string scope = r.DeclaringType.Scope?.Name ?? "";
+                    if (onlyAssembly != null ? !scope.StartsWith(onlyAssembly, StringComparison.OrdinalIgnoreCase)
+                                             : !(scope.StartsWith("GameAssembly") || scope.StartsWith("Mirror") || scope.StartsWith("SharedAssembly")))
+                        continue;
+                    string key = r.DeclaringType.FullName.Replace('/', '.') + "." + (r is MethodReference mr && (mr.Name.StartsWith("get_") || mr.Name.StartsWith("set_")) ? mr.Name.Substring(4) : r.Name);
+                    bool write = (r is MethodReference w && w.Name.StartsWith("set_")) || ins.OpCode.Code == Mono.Cecil.Cil.Code.Stfld || ins.OpCode.Code == Mono.Cecil.Cil.Code.Stsfld;
+                    if (write)
+                        key += " (WRITE)";
+                    if (!uses.TryGetValue(key, out SortedSet<string> set))
+                        uses[key] = set = new SortedSet<string>();
+                    set.Add(t.Name + "." + m.Name);
+                }
+            }
+            foreach (KeyValuePair<string, SortedSet<string>> u in uses)
+                Console.WriteLine($"{(declared.Contains(u.Key) ? "declared  " : "DIRECT    ")}{u.Key}  <- {string.Join(", ", u.Value)}");
+            Console.WriteLine($"{uses.Count} members, {uses.Keys.Count(k => !declared.Contains(k))} not declared in GameAccess.Needs.");
             return 0;
         }
 
