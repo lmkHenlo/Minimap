@@ -23,9 +23,9 @@ namespace HenlosMinimap
         internal static Sprite ItemBox { get; private set; }
         /// <summary>A checkpoint: a diamond.</summary>
         internal static Sprite Diamond { get; private set; }
-        /// <summary>A jump pad: a round pad with a chevron pointing up (rotated to the launch direction).</summary>
+        /// <summary>A jump pad: the game's five-sided plate, pointed and chevroned up (rotated to the launch direction).</summary>
         internal static Sprite JumpPad { get; private set; }
-        /// <summary>A jump pad that launches straight up: a round pad with a ring.</summary>
+        /// <summary>A jump pad that launches straight up: a rounded square plate with a ring.</summary>
         internal static Sprite JumpPadUp { get; private set; }
         internal static Sprite Rounded { get; private set; }
         /// <summary>The outline of <see cref="Rounded"/>, 3 px wide, for 9-slicing.</summary>
@@ -70,6 +70,8 @@ namespace HenlosMinimap
         {
             new Vector2(0f, -0.92f), new Vector2(0.8f, -0.5f), new Vector2(0.8f, 0.5f), new Vector2(0f, 0.92f), new Vector2(-0.8f, 0.5f), new Vector2(-0.8f, -0.5f),
         };
+        private static readonly Vector2[] PadShape = PadOutline(1f);
+        private static readonly Vector2[] PadInner = PadOutline(0.83f);
         private static readonly Vector2[] CrateRight = { new Vector2(0.8f, -0.5f), new Vector2(0f, -0.08f), new Vector2(0f, 0.92f), new Vector2(0.8f, 0.5f) };
 
         /// <summary>The colour of <paramref name="icon"/> at (<paramref name="x"/>, <paramref name="y"/>) in the sheet's units.</summary>
@@ -103,19 +105,33 @@ namespace HenlosMinimap
                     return edges <= 0.06f ? Outline : c;
                 }
                 case Icon.JumpPad:
+                {
+                    // The game's five-sided pad: a plate pointed at the launch end, with a thin chevron.
+                    if (!InPolygon(p, PadShape)) return Clear;
+                    if (!InPolygon(p, PadInner)) return Outline;
+                    bool chevron = Mathf.Min(SegDist(p, new Vector2(-0.34f, 0.25f), new Vector2(0f, -0.15f)),
+                                             SegDist(p, new Vector2(0f, -0.15f), new Vector2(0.34f, 0.25f))) <= 0.07f;
+                    return chevron ? Outline : White;
+                }
                 case Icon.JumpPadUp:
                 {
-                    if (d > 0.875f) return Clear;
-                    if (d > 0.72f) return Outline;
-                    // The chevron and the ring are drawn as thin as the pad's rim (0.155) and the sheet's ring (0.19).
-                    bool mark = icon == Icon.JumpPad
-                        ? Mathf.Min(SegDist(p, new Vector2(-0.4375f, 0.25f), new Vector2(0f, -0.25f)), SegDist(p, new Vector2(0f, -0.25f), new Vector2(0.4375f, 0.25f))) <= 0.0775f
-                        : Mathf.Abs(d - 0.375f) <= 0.095f;
-                    return mark ? Outline : White;
+                    // Straight-up pads launch no way in particular, so they lose the point: a rounded square with a ring.
+                    if (RoundedBoxDistance(p, 0.78f, 0.2f) > 0f) return Clear;
+                    if (RoundedBoxDistance(p, 0.64f, 0.14f) > 0f) return Outline;
+                    return Mathf.Abs(d - 0.24f) <= 0.065f ? Outline : White;
                 }
                 default:
                     return Clear;
             }
+        }
+
+        /// <summary>The jump pad's five sides, scaled by <paramref name="k"/> about the plate's middle (y = -0.05).</summary>
+        private static Vector2[] PadOutline(float k)
+        {
+            Vector2[] pts = { new Vector2(0f, -0.92f), new Vector2(0.76f, -0.36f), new Vector2(0.76f, 0.78f), new Vector2(-0.76f, 0.78f), new Vector2(-0.76f, -0.36f) };
+            for (int i = 0; i < pts.Length; i++)
+                pts[i] = new Vector2(pts[i].x * k, (pts[i].y + 0.05f) * k - 0.05f);
+            return pts;
         }
 
         /// <summary>A shape drawn over <paramref name="under"/>: outlined along its edge, filled inside.</summary>

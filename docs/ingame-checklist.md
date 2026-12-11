@@ -40,7 +40,7 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 On three different holes, with `RotateWithCamera` on and then off:
 
 - [ ] Walk to the cup and to the tee: the flag (white disc) and tee (tee peg) markers meet the local arrow at the real spots, within 2 m.
-- [ ] Every icon is crisp with a clean black outline at 1080p and 1440p, at the default size and the largest minimap; the white flag and white jump pads are easy to tell apart.
+- [ ] Every icon is crisp with a clean black outline at 1080p and 1440p, at the default size and the largest minimap; straight-up pads and jump item boxes (both amber) are easy to tell apart.
 - [ ] There is no dark frame round the minimap: the map runs to its square edges.
 - [ ] In edit mode (F2) a thin square yellow outline shows round the map's edge, with no yellow tint over the map itself, on every hole and at every zoom.
 - [ ] Spin the camera: with rotation on, the map turns and the arrow stays pointing up, and there is no N badge; with rotation off, the map stays north-up and the arrow turns.
@@ -55,7 +55,7 @@ On three different holes, with `RotateWithCamera` on and then off:
 - [ ] Taking a box dims its marker; it brightens back as the box refills, and is full again when the box reappears. Check this as a host and as a client.
 - [ ] Checkpoints show as diamonds; after you pass one it turns green and the others stay grey. While spectating, the green one follows the player you watch.
 - [ ] Boxes and checkpoints only show when on the map (no edge pointers), and draw under players, balls and the flag.
-- [ ] Jump pads show as white round markers with a thin black chevron pointing the way the pad launches you (check against a few pads by using them); pads that launch straight up show a ring instead.
+- [ ] Jump pads show as amber five-sided plates, the point and a thin chevron aimed the way the pad launches you (check against a few pads by using them); pads that launch straight up show a rounded square with a ring. The amber matches the pads in game.
 - [ ] `ShowItemBoxes`, `ShowCheckpoints` and `ShowJumpPads` off hide them.
 
 ## Task 6: Other players

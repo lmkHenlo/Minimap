@@ -74,7 +74,7 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | Markers | ShowOwnBall | true | Show your ball. |
 | Markers | ShowItemBoxes | true | Show item boxes as small crates in the game's colours: blue-violet regular, salmon-orange mobility, yellow-orange jump; dimmed while refilling. |
 | Markers | ShowCheckpoints | true | Show checkpoints; yours is green. |
-| Markers | ShowJumpPads | true | Show jump pads (white with a black chevron), pointing the way they launch you; a ring for pads that launch straight up. |
+| Markers | ShowJumpPads | true | Show jump pads as the game's amber five-sided pad with a chevron, pointing the way they launch you; a rounded square with a ring for pads that launch straight up. |
 | Markers | EdgePointers | true | Keep the flag, your ball and teammates on the edge when they are off the map. |
 | ShotRange | ShowRibbon | true | Show the shot line while lined up. |
 | ShotRange | ShowReachFan | true | Show the reach area when away from your ball. |
