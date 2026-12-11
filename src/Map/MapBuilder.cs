@@ -33,6 +33,10 @@ namespace HenlosMinimap
         /// <summary>The last shown picture's arrays, free to fill again when the water next changes.</summary>
         private static BakeBuffers _spare;
         private static PendingMap _pending;
+        /// <summary>The water or lava level moved on this hole, so its samples are worth saving.</summary>
+        private static bool _waterMoved;
+        /// <summary>This hole's samples are on disk (saved, or loaded from there).</summary>
+        private static bool _samplesSaved;
         /// <summary>A saved map being read on a worker.</summary>
         private static MapLoad _load;
         /// <summary>Set if this runtime can't decode saved maps on a worker; they are then read the old way.</summary>
@@ -61,17 +65,31 @@ namespace HenlosMinimap
             _recolourWanted = false;
             _spare = null;
             _load = null;
+            _waterMoved = false;
+            _samplesSaved = false;
             _wanted = HoleContext.Hole != null;
         }
 
-        private static void OnWaterChanged() => _recolourWanted = true;
+        private static void OnWaterChanged()
+        {
+            _recolourWanted = true;
+            _waterMoved = true; // this hole's level moves: keep its samples with its saved map
+        }
 
         /// <summary>
-        /// Whether to recolour the current samples now: the water changed, they are this hole's, and neither a job
-        /// nor a cancelled job's worker is still using them (otherwise it waits and is not lost).
+        /// What a change of water or lava level leads to: recolour the samples at hand; rebuild a saved map that has
+        /// none (keeping it on screen meanwhile); or wait while a job or a worker is busy, without losing the change.
         /// </summary>
-        internal static bool RecolourNow(bool wanted, bool jobRunning, bool rasterBusy, bool haveRaster) =>
-            wanted && haveRaster && !jobRunning && !rasterBusy;
+        internal static WaterResponse WaterAction(bool wanted, bool jobRunning, bool rasterBusy, bool haveRaster, bool haveMap)
+        {
+            if (!wanted)
+                return WaterResponse.None;
+            if (jobRunning)
+                return WaterResponse.Wait;
+            if (haveRaster)
+                return rasterBusy ? WaterResponse.Wait : WaterResponse.Recolour;
+            return haveMap ? WaterResponse.Rebuild : WaterResponse.Wait;
+        }
 
         /// <summary>Recolours the samples we already have; no resampling, and no caching (the key has no water level).</summary>
         private static void Recolour()
@@ -105,8 +123,18 @@ namespace HenlosMinimap
             if (_job == null)
             {
                 bool haveRaster = _lastRaster != null && _lastRasterGeneration == HoleContext.Generation;
-                if (RecolourNow(_recolourWanted, false, haveRaster && _lastRaster.Busy, haveRaster))
-                    Recolour();
+                bool haveMap = Current != null && _pending.Generation == HoleContext.Generation && _pending.Key != null;
+                switch (WaterAction(_recolourWanted, false, haveRaster && _lastRaster.Busy, haveRaster, haveMap))
+                {
+                    case WaterResponse.Recolour:
+                        Recolour();
+                        break;
+                    case WaterResponse.Rebuild:
+                        _recolourWanted = false;
+                        Plugin.Log.LogInfo($"The water level moved on {HoleContext.SceneName}: rebuilding its saved map to follow it.");
+                        Bake(CurrentStyle());
+                        break;
+                }
                 return;
             }
             if (_job.Generation != HoleContext.Generation || HoleContext.Hole == null || TerrainManager.TerrainSize == Vector2.zero)
@@ -160,18 +188,20 @@ namespace HenlosMinimap
                 Origin = bounds.min,
                 Rect = new Rect(bounds.xMin, bounds.yMin, w * mpp, h * mpp),
                 Style = style,
+                BakedWater = style.WaterHeight,
+                BakedPoolsKey = HoleContext.PoolsKey,
                 Key = MapCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, mpp, StyleKey(style)),
                 Generation = HoleContext.Generation,
             };
             string path = MapCache.MapPath(_pending.Key);
             if (!File.Exists(path))
             {
-                Bake();
+                Bake(style);
                 return;
             }
             if (!_loadOnMainThread)
             {
-                _load = MapLoad.Start(path, w, h); // finished in Tick
+                _load = MapLoad.Start(path, w, h, mpp, bounds.min); // finished in Tick
                 return;
             }
             LoadOnMainThread();
@@ -189,12 +219,23 @@ namespace HenlosMinimap
             if (load.Pixels != null)
             {
                 ReplaceCurrent(Upload(load.Pixels, load.Mips, load.Width, load.Height), _pending.Rect);
-                Plugin.Log.LogInfo($"map from cache ({HoleContext.SceneName}, {load.Width}x{load.Height})");
+                if (load.Raster != null)
+                {
+                    // Saved with its samples: recolour at once if the level differs from the picture's.
+                    _lastRaster = load.Raster;
+                    _lastRasterGeneration = _pending.Generation;
+                    _samplesSaved = true;
+                    _pending.BakedWater = load.SavedWater.Value;
+                    _pending.BakedPoolsKey = load.SavedPoolsKey;
+                    if (Mathf.Abs(load.SavedWater.Value - HoleContext.WaterHeight) > 0.01f || load.SavedPoolsKey != HoleContext.PoolsKey)
+                        _recolourWanted = true;
+                }
+                Plugin.Log.LogInfo($"map from cache ({HoleContext.SceneName}, {load.Width}x{load.Height}{(load.Raster != null ? ", with samples" : "")})");
                 return;
             }
             if (load.Missing)
             {
-                Bake();
+                Bake(_pending.Style);
                 return;
             }
             if (load.Error != null && !load.Error.StartsWith("saved at"))
@@ -217,11 +258,15 @@ namespace HenlosMinimap
             }
             if (cached != null)
                 Object.Destroy(cached);
-            Bake();
+            Bake(_pending.Style);
         }
 
-        private static void Bake()
+        /// <summary>Samples the hole afresh and builds its map with <paramref name="style"/> (which the saved picture will show).</summary>
+        private static void Bake(MapStyle style)
         {
+            _pending.Style = style;
+            _pending.BakedWater = style.WaterHeight;
+            _pending.BakedPoolsKey = HoleContext.PoolsKey;
             PendingMap p = _pending;
             var raster = new MapRaster(p.Width, p.Height, p.MetresPerPixel, p.Origin);
             int generation = p.Generation;
@@ -245,6 +290,9 @@ namespace HenlosMinimap
             internal Rect Rect;
             internal MapStyle Style;
             internal string Key;
+            /// <summary>The water level and pools the saved picture shows.</summary>
+            internal float BakedWater;
+            internal int BakedPoolsKey;
         }
 
         /// <summary>The hole the bake is for is still the live hole and its terrain is still loaded.</summary>
@@ -278,6 +326,7 @@ namespace HenlosMinimap
             {
                 // The saving worker reads the picture, so it is not handed on for reuse.
                 MapCache.SaveInBackground(MapCache.MapPath(_key), job.Output, r.Width, r.Rows);
+                _samplesSaved = false; // a new picture: its samples (if wanted) go with it
                 _spare = null;
                 Plugin.Log.LogInfo($"Map built in {Total.Elapsed.TotalSeconds:0.0} s ({HoleContext.SceneName}).");
             }
@@ -285,6 +334,21 @@ namespace HenlosMinimap
             {
                 _spare = new BakeBuffers(job.Output, job.Mips);
             }
+            SaveSamplesIfWanted(r);
+        }
+
+        /// <summary>
+        /// Once the water or lava has moved on this hole, saves its samples next to its saved map (once), so later
+        /// visits can recolour the saved map. Samples never change after sampling, so the worker can read them safely.
+        /// </summary>
+        private static void SaveSamplesIfWanted(MapRaster raster)
+        {
+            if (!_waterMoved || _samplesSaved || _pending.Key == null || raster != _lastRaster || !raster.SamplesReady)
+                return;
+            _samplesSaved = true;
+            SampleFile.SaveInBackground(SampleFile.PathFor(MapCache.MapPath(_pending.Key)), raster.Layer, raster.Height,
+                                        raster.Width, raster.Rows, _pending.BakedWater, _pending.BakedPoolsKey);
+            Plugin.Log.LogInfo($"Saved the terrain samples for {HoleContext.SceneName}, so its saved map can follow the water.");
         }
 
         /// <summary>
@@ -343,4 +407,7 @@ namespace HenlosMinimap
             Plugin.Log.LogInfo($"Map saved to {path}");
         }
     }
+
+    /// <summary>What a change of water or lava level leads to (see <see cref="MapBuilder.WaterAction"/>).</summary>
+    internal enum WaterResponse { None, Wait, Recolour, Rebuild }
 }

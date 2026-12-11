@@ -26,6 +26,7 @@ namespace HenlosMinimap.Dev
             ShotDisplayTests();
             BakeThreadTests();
             PngLoadTests();
+            SampleFileTests();
             DefaultLayoutTests();
             PlacesTests();
             JumpPadTests();

@@ -79,12 +79,6 @@ namespace HenlosMinimap.Dev
             while (first.Raster.Busy && wait.ElapsedMilliseconds < 5000) System.Threading.Thread.Sleep(1);
             Check(!first.Raster.Busy, "and its worker lets go of the raster");
 
-            // Water that rises while a map is building or recolouring is applied once that finishes, not dropped.
-            Check(!MapBuilder.RecolourNow(wanted: true, jobRunning: true, rasterBusy: false, haveRaster: true), "not while a job runs");
-            Check(!MapBuilder.RecolourNow(wanted: true, jobRunning: false, rasterBusy: true, haveRaster: true), "not while a worker still holds the raster");
-            Check(MapBuilder.RecolourNow(wanted: true, jobRunning: false, rasterBusy: false, haveRaster: true), "as soon as both are free");
-            Check(!MapBuilder.RecolourNow(wanted: false, jobRunning: false, rasterBusy: false, haveRaster: true), "and only when the water changed");
-            Check(!MapBuilder.RecolourNow(wanted: true, jobRunning: false, rasterBusy: false, haveRaster: false), "and only with this hole's samples");
         }
 
         /// <summary>Runs a job like the game does (budget restarted each frame); returns the slowest step in ms.</summary>

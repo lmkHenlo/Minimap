@@ -145,19 +145,28 @@ namespace HenlosMinimap
         internal Color32[] Pixels { get; private set; }
         internal Color32[][] Mips { get; private set; }
         internal string Error { get; private set; }
+        /// <summary>The saved terrain samples as a raster ready to recolour, when they were saved; else null.</summary>
+        internal MapRaster Raster { get; private set; }
+        /// <summary>With samples: the water level and pools the saved picture shows.</summary>
+        internal float? SavedWater { get; private set; }
+        internal int SavedPoolsKey { get; private set; }
         internal readonly string Path;
         internal readonly int Width, Height;
+        private readonly float _mpp;
+        private readonly Vector2 _origin;
 
-        private MapLoad(string path, int width, int height)
+        private MapLoad(string path, int width, int height, float mpp, Vector2 origin)
         {
             Path = path;
             Width = width;
             Height = height;
+            _mpp = mpp;
+            _origin = origin;
         }
 
-        internal static MapLoad Start(string path, int width, int height)
+        internal static MapLoad Start(string path, int width, int height, float metresPerPixel = 1f, Vector2 originWorld = default)
         {
-            var load = new MapLoad(path, width, height);
+            var load = new MapLoad(path, width, height, metresPerPixel, originWorld);
             System.Threading.ThreadPool.QueueUserWorkItem(_ => load.Run());
             return load;
         }
@@ -182,6 +191,16 @@ namespace HenlosMinimap
                     return;
                 }
                 Mips = MipChain.Build(pixels, w, h);
+                string samples = SampleFile.PathFor(Path);
+                if (File.Exists(samples) &&
+                    SampleFile.TryDecode(File.ReadAllBytes(samples), w, h, out byte[] layer, out float[] height, out float water, out int pools))
+                {
+                    var raster = new MapRaster(w, h, _mpp, _origin, layer, height);
+                    raster.EnsureSamples();
+                    Raster = raster;
+                    SavedWater = water;
+                    SavedPoolsKey = pools;
+                }
                 Pixels = pixels;
             }
             catch (Exception e)

@@ -104,6 +104,8 @@ With `DebugDumpKey` set:
 - [ ] While spectating after finishing a hole, PIN shows the distance from the player being watched (not a huge number).
 - [ ] The strip under the map shows PIN, the wind badge and speed, and CARRY (or ROLL for putts) while lined up; at the bottom edge of the screen it moves above the map.
 - [ ] On a lava or rising-water hole (Gatehouse): the map recolours as the level rises with no `Slow step` over 8 ms and no visible hitch; the map's water stays in step with the game's.
+- [ ] Lava hole (Gatehouse), first visit: once the lava rises, the log says `Saved the terrain samples for Gatehouse...` once. Second visit: `map from cache (Gatehouse, ..., with samples)`, and the map follows the lava as it rises, with no `Slow step`.
+- [ ] A hole saved before this build (no samples): when its level first moves, the log says `The water level moved on ...: rebuilding its saved map to follow it.`; the old map stays on screen until the new one replaces it.
 - [ ] Second visit to a hole: the log says `map from cache (...)` without "read on the main thread", the map is the right way up and matches the first visit, and no `Slow step` over about 15 ms comes from loading it. If the log says `Saved maps will be read on the main thread`, send the reason it gives.
 - [ ] Loading into a match: no freeze when the minimap first appears (its icons may pop in a moment later). Send the log lines starting `Slow step:` or `Long frame:` from the first minute.
 - [ ] The log says `Info strip: using the game's HUD font and wind badge.` once in a match, and the strip's text is in the game's rounded HUD font, readable over sand, snow and bright grass.
