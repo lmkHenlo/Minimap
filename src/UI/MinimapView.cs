@@ -48,51 +48,60 @@ namespace HenlosMinimap
             Sprites.Create();
             _root = new GameObject("HenlosMinimap", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(CanvasGroup));
             Object.DontDestroyOnLoad(_root);
-            _canvas = _root.GetComponent<Canvas>();
-            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            _canvas.sortingOrder = 50;
-            var scaler = _root.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-            _root.GetComponent<GraphicRaycaster>().enabled = false;
-            _group = _root.GetComponent<CanvasGroup>();
-            _group.interactable = false;
-            _group.blocksRaycasts = false;
-            _canvasRect = _root.GetComponent<RectTransform>();
+            try
+            {
+                _canvas = _root.GetComponent<Canvas>();
+                _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                _canvas.sortingOrder = 50;
+                var scaler = _root.GetComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.matchWidthOrHeight = 0.5f;
+                _root.GetComponent<GraphicRaycaster>().enabled = false;
+                _group = _root.GetComponent<CanvasGroup>();
+                _group.interactable = false;
+                _group.blocksRaycasts = false;
+                _canvasRect = _root.GetComponent<RectTransform>();
 
-            _frame = NewRect("Frame", _canvasRect);
-            _frame.anchorMin = _frame.anchorMax = Vector2.zero;
-            _frame.pivot = Vector2.zero;
-            // No visible frame panel: the frame is only the area the map, edit outline and handle sit in
-            // (edit mode hit-tests this rect, not an image).
+                _frame = NewRect("Frame", _canvasRect);
+                _frame.anchorMin = _frame.anchorMax = Vector2.zero;
+                _frame.pivot = Vector2.zero;
+                // No visible frame panel: the frame is only the area the map, edit outline and handle sit in
+                // (edit mode hit-tests this rect, not an image).
 
-            _content = NewRect("Content", _frame);
-            _content.anchorMin = Vector2.zero;
-            _content.anchorMax = Vector2.one;
-            _content.offsetMin = new Vector2(Padding, Padding);
-            _content.offsetMax = new Vector2(-Padding, -Padding);
-            _content.gameObject.AddComponent<RectMask2D>();
+                _content = NewRect("Content", _frame);
+                _content.anchorMin = Vector2.zero;
+                _content.anchorMax = Vector2.one;
+                _content.offsetMin = new Vector2(Padding, Padding);
+                _content.offsetMax = new Vector2(-Padding, -Padding);
+                _content.gameObject.AddComponent<RectMask2D>();
 
-            // The map: one picture filling the content area, redrawn each frame for the current view.
-            RectTransform mapRect = NewRect("Map", _content);
-            mapRect.anchorMin = Vector2.zero;
-            mapRect.anchorMax = Vector2.one;
-            mapRect.offsetMin = mapRect.offsetMax = Vector2.zero;
-            _map = mapRect.gameObject.AddComponent<RawImage>();
-            _map.raycastTarget = false;
-            _map.enabled = false;
+                // The map: one picture filling the content area, redrawn each frame for the current view.
+                RectTransform mapRect = NewRect("Map", _content);
+                mapRect.anchorMin = Vector2.zero;
+                mapRect.anchorMax = Vector2.one;
+                mapRect.offsetMin = mapRect.offsetMax = Vector2.zero;
+                _map = mapRect.gameObject.AddComponent<RawImage>();
+                _map.raycastTarget = false;
+                _map.enabled = false;
 
-            RectTransform ribbonRect = NewRect("ShotLine", _content);
-            ribbonRect.anchorMin = ribbonRect.anchorMax = new Vector2(0.5f, 0.5f);
-            ribbonRect.sizeDelta = Vector2.zero;
-            _ribbon = ribbonRect.gameObject.AddComponent<RibbonGraphic>();
-            _ribbon.raycastTarget = false;
+                RectTransform ribbonRect = NewRect("ShotLine", _content);
+                ribbonRect.anchorMin = ribbonRect.anchorMax = new Vector2(0.5f, 0.5f);
+                ribbonRect.sizeDelta = Vector2.zero;
+                _ribbon = ribbonRect.gameObject.AddComponent<RibbonGraphic>();
+                _ribbon.raycastTarget = false;
 
-            RectTransform markerRoot = NewRect("Markers", _content);
-            markerRoot.anchorMin = markerRoot.anchorMax = new Vector2(0.5f, 0.5f);
-            markerRoot.sizeDelta = Vector2.zero;
-            _markers = new MarkerLayer(markerRoot);
+                RectTransform markerRoot = NewRect("Markers", _content);
+                markerRoot.anchorMin = markerRoot.anchorMax = new Vector2(0.5f, 0.5f);
+                markerRoot.sizeDelta = Vector2.zero;
+                _markers = new MarkerLayer(markerRoot);
+            }
+            catch
+            {
+                // Don't leave a half-built canvas behind (the plugin turns the minimap off on this failure).
+                Object.Destroy(_root);
+                throw;
+            }
         }
 
         internal static RectTransform NewRect(string name, Transform parent)

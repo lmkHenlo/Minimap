@@ -154,72 +154,201 @@ namespace HenlosMinimap
             }
         }
 
+        private GuardedStep[] _updateSteps, _lateSteps;
+        private GuardedStep _createStep;
+        private bool _viewOff;
+        private static readonly System.Action<string> Report = m => Log.LogError(m);
+
+        /// <summary>The per-frame steps, each turned off on its own if it fails (GuardedStep). Made once.</summary>
+        private void MakeSteps()
+        {
+            _updateSteps = new[]
+            {
+                // First, so editing can always be left (and the game get its input back) whatever fails later.
+                new GuardedStep("layout editing keys", EditKeys, ReleaseEditing),
+                new GuardedStep("following the hole", HoleContext.Tick),
+                new GuardedStep("building or loading the hole map", MapBuilder.Tick),
+                new GuardedStep("detail tiles", DetailTiles.Tick),
+                new GuardedStep("map dump key", DumpKey),
+                new GuardedStep("reading the shot estimate", EstimateReader.Sync),
+                new GuardedStep("reach area", _fan.Update),
+                new GuardedStep("minimap toggle key", ToggleKey),
+            };
+            _createStep = new GuardedStep("creating the minimap", CreateView, TurnViewOff);
+            _lateSteps = new[]
+            {
+                new GuardedStep("layout editing", TickEditor, ReleaseEditing),
+                new GuardedStep("full map", UpdateFullMap, CloseFullMap),
+                new GuardedStep("tracking players", TickPlayers),
+                new GuardedStep("finding item boxes, checkpoints and jump pads", TickPlaces),
+                new GuardedStep("drawing the minimap", DrawView, TurnViewOff),
+                new GuardedStep("info strip", TickStrip, HideStrip),
+            };
+        }
+
         private void Update()
         {
             Hitches.FrameStart(Time.frameCount, Time.unscaledDeltaTime * 1000f);
-            if (GameAccess.FeatureWorks(GameAccess.MapFeature))
+            if (_updateSteps == null)
+                MakeSteps();
+            bool map = GameAccess.FeatureWorks(GameAccess.MapFeature);
+            _updateSteps[0].Run(Report);
+            if (map)
             {
-                using (Hitches.Measure("following the hole")) HoleContext.Tick();
-                using (Hitches.Measure("building or loading the hole map")) MapBuilder.Tick();
-                using (Hitches.Measure("detail tiles")) DetailTiles.Tick();
-                if (Keys.Pressed(Settings.DebugDumpKey.Value))
-                {
-                    MapBuilder.Dump();
-                    _fan.ParityCheck();
-                }
+                _updateSteps[1].Run(Report);
+                _updateSteps[2].Run(Report);
+                _updateSteps[3].Run(Report);
+                _updateSteps[4].Run(Report);
             }
             if (GameAccess.ShotEstimateReady)
-                using (Hitches.Measure("reading the shot estimate")) EstimateReader.Sync();
+                _updateSteps[5].Run(Report);
             if (GameAccess.ReachFanReady)
-                using (Hitches.Measure("reach area")) _fan.Update();
-            if (_view != null && Keys.Pressed(Settings.ToggleKey.Value))
-                _view.Hidden = !_view.Hidden;
-            if (_editor != null && Keys.Pressed(Settings.EditLayoutKey.Value))
+                _updateSteps[6].Run(Report);
+            _updateSteps[7].Run(Report);
+        }
+
+        private void EditKeys()
+        {
+            if (_editor == null)
+                return;
+            if (!_lateSteps[0].Off && Keys.Pressed(Settings.EditLayoutKey.Value))
                 _editor.Toggle();
             // Editing whose per-frame update stopped running (an earlier step failed) gives the game its input back.
-            if (_editor != null && LayoutEditor.Active && !LayoutEditor.Live)
+            if (LayoutEditor.Active && !LayoutEditor.Live)
             {
                 Log.LogWarning("Layout editing stopped updating; leaving it so the game gets its input back.");
                 _editor.Exit();
             }
         }
 
+        private void ReleaseEditing()
+        {
+            try { _editor?.Exit(); }
+            finally { EditInput.Tick(false); }
+        }
+
+        private void DumpKey()
+        {
+            if (!Keys.Pressed(Settings.DebugDumpKey.Value))
+                return;
+            MapBuilder.Dump();
+            _fan.ParityCheck();
+        }
+
+        private void ToggleKey()
+        {
+            if (_view != null && Keys.Pressed(Settings.ToggleKey.Value))
+                _view.Hidden = !_view.Hidden;
+        }
+
         private void LateUpdate()
         {
             // Always complete anything scheduled this frame, even if the view is not up.
             using (Hitches.Measure("reach area (finishing)")) _fan.LateUpdate();
-            if (!GameAccess.FeatureWorks(GameAccess.ViewFeature))
+            if (!GameAccess.FeatureWorks(GameAccess.ViewFeature) || _viewOff || _lateSteps == null)
                 return;
-            if (_view == null)
-            {
-                // Made as soon as the game runs (start-up frames are long anyway), not when you first spawn
-                // into a hole: there it cost a visible hitch. It stays hidden until there is a hole to show.
-                using (Hitches.Measure("creating the minimap: icons")) Sprites.Create();
-                using (Hitches.Measure("creating the minimap: canvas and markers")) _view = new MinimapView { Fan = _fan };
-                using (Hitches.Measure("creating the minimap: map picture")) _view.PrepareMapPicture();
-                using (Hitches.Measure("creating the minimap: layout editor")) _editor = new LayoutEditor(_view);
-                using (Hitches.Measure("creating the minimap: info strip")) _strip = new InfoStrip(_view.Frame);
-            }
+            if (_view == null && !_createStep.Run(Report))
+                return;
             if (Settings.ResetLayout.Value)
             {
                 LayoutEditor.ResetLayout();
                 Settings.ResetLayout.Value = false;
             }
+            foreach (GuardedStep step in _lateSteps)
+            {
+                step.Run(Report);
+                if (_viewOff)
+                    return;
+            }
+        }
+
+        /// <summary>
+        /// Made as soon as the game runs (start-up frames are long anyway), not when you first spawn into a hole:
+        /// there it cost a visible hitch. It stays hidden until there is a hole to show. All or nothing: the parts
+        /// are kept only if every one is made.
+        /// </summary>
+        private void CreateView()
+        {
+            MinimapView view = null;
+            try
+            {
+                using (Hitches.Measure("creating the minimap: icons")) Sprites.Create();
+                using (Hitches.Measure("creating the minimap: canvas and markers")) view = new MinimapView { Fan = _fan };
+                using (Hitches.Measure("creating the minimap: map picture")) view.PrepareMapPicture();
+                LayoutEditor editor;
+                InfoStrip strip;
+                using (Hitches.Measure("creating the minimap: layout editor")) editor = new LayoutEditor(view);
+                using (Hitches.Measure("creating the minimap: info strip")) strip = new InfoStrip(view.Frame);
+                _view = view;
+                _editor = editor;
+                _strip = strip;
+            }
+            catch
+            {
+                view?.Destroy();
+                throw;
+            }
+        }
+
+        /// <summary>The minimap can't be made or drawn: remove it for the session and give the game its input back.</summary>
+        private void TurnViewOff()
+        {
+            _viewOff = true;
+            try { ReleaseEditing(); }
+            finally
+            {
+                CloseFullMapGates();
+                _view?.Destroy();
+                _view = null;
+                _editor = null;
+                _strip = null;
+            }
+        }
+
+        private void TickEditor()
+        {
             // Leave layout editing if the minimap can't be seen (no local player, switched off).
             if (LayoutEditor.Active && (GameManager.LocalPlayerInfo == null || !Settings.Enabled.Value || _view.Hidden))
                 _editor.Exit();
             _editor.Tick();
-            UpdateFullMap();
-            float dt = Time.unscaledDeltaTime;
-            using (Hitches.Measure("tracking players")) _players.Tick(dt);
-            using (Hitches.Measure("finding item boxes, checkpoints and jump pads")) _places.Tick(Time.unscaledTime);
+        }
+
+        private void CloseFullMap()
+        {
+            CloseFullMapGates();
+            if (_view != null && _view.FullMap.HasValue)
+            {
+                _view.FullMap = null;
+                _lastSize = Vector2.zero;
+                ApplyLayout();
+            }
+        }
+
+        private static void CloseFullMapGates()
+        {
+            Patches.FullMapGate.Open.Set(false, Time.frameCount);
+            Patches.FullMapGate.BlockLook.Set(false, Time.frameCount);
+        }
+
+        private void TickPlayers() => _players.Tick(Time.unscaledDeltaTime);
+
+        private void TickPlaces() => _places.Tick(Time.unscaledTime);
+
+        private void DrawView()
+        {
             if (_addOthers == null)
                 _addOthers = AddOthers;
-            using (Hitches.Measure("drawing the minimap")) _view.Tick(dt, _addOthers);
+            _view.Tick(Time.unscaledDeltaTime, _addOthers);
+        }
+
+        private void TickStrip()
+        {
             _strip.SetShown(!_view.FullMap.HasValue);
-            using (Hitches.Measure("info strip")) _strip.Tick(_view.State, HoleContext.Hole != null && _view.State.Visible, HoleContext.Cup,
+            _strip.Tick(_view.State, HoleContext.Hole != null && _view.State.Visible, HoleContext.Cup,
                         EstimateReader.Model, Time.unscaledTime);
         }
+
+        private void HideStrip() => _strip?.SetShown(false);
 
         private void AddOthers(ViewState state)
         {
