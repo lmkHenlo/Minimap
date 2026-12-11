@@ -18,6 +18,10 @@ Planned as 0.1.0, the first release, once the in-game checks in `docs/ingame-che
 - Saved maps follow rising water and lava: holes whose level moves keep their terrain samples (compressed, a few MB) next to their saved map, so later visits recolour it as the level changes. The map follows the level in 5 cm steps, checked 10 times a second (`Advanced > WaterStepMetres`), pools included. Each step redraws only the shoreline, so the map keeps up with fast-rising lava even on big holes.
 - A shot line taken from the game's own landing prediction, coloured by where the ball lands, with a dot for the power being charged and a tick for the power that reaches the flag. The map zooms out while you are lined up so the whole line fits. Off by default (`ShowRibbon`).
 - A reach area showing how far your ball can go at full power in every direction, worked out with the game's own distance calculation. Off by default (`ShowReachFan`).
+- Following lava and water is much cheaper on big maps and holes with pools, and new maps reach the screen over a few frames instead of one long one. Changing the zoom or minimap size no longer rebuilds saved maps.
+- A full map of the whole hole while you hold C (`FullMapKey`): a large panel in the middle of the screen, turned so the tee is straight below the pin, with the same markers as the minimap.
+- Spectating follows the player you watch: they are the arrow in the middle, PIN is measured from them, and their ball is shown. Watching the hole overview, the map follows the camera as before.
+- Opponents hidden by a smoke bomb are never shown unless you are spectating them. Teammates stay on the map while smoke-bombed.
 - An info strip with the distance to the pin, the wind (km/h, or mph with yards), and the carry or roll of the shot being lined up, in metres or yards.
 - Layout editing on F2: move, resize, zoom with the mouse wheel, and reset. The game's input is paused while editing.
 - Settings in `BepInEx/config/com.henlosminimap.cfg`, editable in-game with ReConfig.

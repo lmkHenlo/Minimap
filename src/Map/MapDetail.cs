@@ -32,6 +32,17 @@ namespace HenlosMinimap
             return Mathf.Clamp(mpp, Finest, Coarsest);
         }
 
+        /// <summary>The zoom and minimap height automatic detail is worked out for (the settings' defaults).</summary>
+        internal const float ReferenceZoomMetres = 160f, ReferenceHeightPercent = 22f;
+
+        /// <summary>
+        /// Metres per map pixel for a screen <paramref name="screenHeightPx"/> tall: the detail the default zoom and
+        /// minimap height would get. It ignores the zoom and size settings on purpose, so changing them never makes
+        /// every saved map stale; closer zooms and bigger minimaps get their sharpness from the detail tiles.
+        /// </summary>
+        internal static float ForScreen(float overrideMpp, float screenHeightPx) =>
+            MetresPerPixel(overrideMpp, ReferenceZoomMetres, screenHeightPx * ReferenceHeightPercent / 100f);
+
         /// <summary>The detail coarsened, if needed, so the hole's longest side fits in <see cref="MaxSide"/> pixels.</summary>
         internal static float FitSide(float longestMetres, float mpp) =>
             longestMetres / mpp > MaxSide ? longestMetres / MaxSide : mpp;

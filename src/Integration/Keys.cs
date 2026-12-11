@@ -9,11 +9,16 @@ namespace HenlosMinimap
     {
         private static readonly Dictionary<string, Key> Parsed = new Dictionary<string, Key>(StringComparer.OrdinalIgnoreCase);
 
-        internal static bool Pressed(string name)
+        internal static bool Pressed(string name) => TryKey(name, out Key key) && Keyboard.current[key].wasPressedThisFrame;
+
+        internal static bool Held(string name) => TryKey(name, out Key key) && Keyboard.current[key].isPressed;
+
+        private static bool TryKey(string name, out Key key)
         {
+            key = Key.None;
             if (string.IsNullOrEmpty(name))
                 return false;
-            if (!Parsed.TryGetValue(name, out Key key))
+            if (!Parsed.TryGetValue(name, out key))
             {
                 if (!Enum.TryParse(name.Trim(), true, out key) || key == Key.None)
                 {
@@ -22,8 +27,7 @@ namespace HenlosMinimap
                 }
                 Parsed[name] = key;
             }
-            Keyboard keyboard = Keyboard.current;
-            return key != Key.None && keyboard != null && keyboard[key].wasPressedThisFrame;
+            return key != Key.None && Keyboard.current != null;
         }
     }
 }

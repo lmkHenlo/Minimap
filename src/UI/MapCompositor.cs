@@ -49,7 +49,7 @@ namespace HenlosMinimap
         /// <paramref name="sizeCanvas"/> is the minimap's content size in canvas units; <paramref name="scale"/> converts
         /// those to screen pixels.
         /// </summary>
-        internal void Render(MapFrame frame, Vector2 sizeCanvas, float scale, Texture2D map, Rect mapWorld,
+        internal void Render(MapFrame frame, Vector2 sizeCanvas, float scale, Texture map, Rect mapWorld,
                              List<DetailTiles.Tile> tiles, float now)
         {
             int w = Mathf.Max(2, Mathf.RoundToInt(sizeCanvas.x * scale));

@@ -15,6 +15,8 @@ namespace HenlosMinimap
         internal Team Team;
         /// <summary>Spawned and not spectating.</summary>
         internal bool Visible;
+        /// <summary>Hidden by a smoke bomb: never shown (unless you spectate them, which draws them separately).</summary>
+        internal bool Invisible;
         internal bool HasBall;
         internal Vector3 Ball;
         internal bool BallMoving;

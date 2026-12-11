@@ -67,6 +67,9 @@ namespace HenlosMinimap
         /// <summary>The 32 px blocks the last in-place recolour changed (for patching mipmaps); cleared by the patch.</summary>
         internal bool[] DirtyBlocks { get; private set; }
 
+        /// <summary>How many pixels the last in-place recolour looked at.</summary>
+        internal int LastScanned { get; private set; }
+
         /// <summary>Distance in pixels from each pixel centre to the nearest boundary line (capped).</summary>
         private float[] _lineDist;
         /// <summary>The ground types after removing single-pixel speckle.</summary>
@@ -234,6 +237,7 @@ namespace HenlosMinimap
                 rowsPerStep = 1;
             EnsureSamples();
             EnsureComposeBuffers();
+            PreparePools(style.Pools);
             _composed = false;
             int done = 0;
             for (int y = 0; y < Rows; y++)
@@ -276,6 +280,7 @@ namespace HenlosMinimap
                 }
             }
             _composed = true;
+            RememberDrawn(style);
             _composedInto = output;
             _composedHillshade = style.Hillshade;
             _composedBoundary = style.Boundary;
@@ -310,8 +315,170 @@ namespace HenlosMinimap
         /// What covers a pixel's ground: the first pool whose area holds it decides (its type at or below its level,
         /// else dry ground), as in the game; outside every pool, the main water level.
         /// </summary>
+        // Which pool (1-based, 0 for none) each pixel lies in, for the pools' outlines in _poolShapes. A pixel's pool
+        // depends only on where it is (and its fixed height), so it is worked out once per outline set; only levels move.
+        private byte[] _poolOf;
+        private WaterPool[] _poolShapes;
+        private float[] _poolLevel;
+        private short[] _poolClass;
+
+        /// <summary>
+        /// Readies the per-pixel pool lookup for these pools: kept while their outlines stay the same, rebuilt when
+        /// they change. Levels and types are refreshed every time. Without the lookup (no pools, or too many to number
+        /// in a byte) <see cref="WaterAt"/> checks each pool directly, with the same result.
+        /// </summary>
+        private void PreparePools(IReadOnlyList<WaterPool> pools)
+        {
+            int count = pools?.Count ?? 0;
+            if (count == 0 || count > 254)
+            {
+                if (_poolOf != null || count > 254)
+                {
+                    _poolsChangedSinceDrawn = true;
+                    _blockStatsValid = false;
+                }
+                _poolOf = null;
+                _poolShapes = null;
+                return;
+            }
+            if (_poolLevel == null || _poolLevel.Length != count)
+            {
+                _poolLevel = new float[count];
+                _poolClass = new short[count];
+            }
+            for (int k = 0; k < count; k++)
+            {
+                _poolLevel[k] = pools[k].Height;
+                _poolClass[k] = (short)(WaterClass + (int)pools[k].Type);
+            }
+            if (_poolOf != null && SameShapes(pools))
+                return;
+
+            var shapes = new WaterPool[count];
+            for (int k = 0; k < count; k++)
+                shapes[k] = pools[k];
+            byte[] of = _poolOf != null && _poolOf.Length == Width * Rows ? _poolOf : new byte[Width * Rows];
+            for (int y = 0; y < Rows; y++)
+            {
+                int row = y * Width;
+                for (int x = 0; x < Width; x++)
+                {
+                    Vector2 w = PixelCentreWorld(x, y);
+                    var p = new Vector3(w.x, _height[row + x], w.y);
+                    byte found = 0;
+                    for (int k = 0; k < count; k++)
+                        if (shapes[k].Contains(p))
+                        {
+                            found = (byte)(k + 1);
+                            break;
+                        }
+                    of[row + x] = found;
+                }
+            }
+            _poolOf = of;
+            _poolShapes = shapes;
+            _poolsChangedSinceDrawn = true;
+            _blockStatsValid = false;
+        }
+
+        // What the shown picture was drawn with, so an in-place recolour knows which height bands can have turned.
+        private const int BlockShift = 5, BlockSize = 1 << BlockShift;
+        private bool _drawnValid, _poolsChangedSinceDrawn;
+        private float _drawnWater;
+        private OutOfBoundsHazard _drawnWaterType;
+        private int _drawnPoolCount;
+        private float[] _drawnPoolLevel = new float[0];
+        private short[] _drawnPoolClass = new short[0];
+        // Lowest and highest ground per 32 x 32 block, for pixels outside any pool (main level) and inside one.
+        private float[] _blockMainMin, _blockMainMax, _blockPoolMin, _blockPoolMax;
+        private bool _blockStatsValid;
+
+        private static int BlocksAcross(int size) => (size + BlockSize - 1) >> BlockShift;
+
+        private void RememberDrawn(MapStyle style)
+        {
+            _drawnValid = !(style.Pools != null && style.Pools.Count > 254);
+            _drawnWater = style.WaterHeight;
+            _drawnWaterType = style.WaterType;
+            _poolsChangedSinceDrawn = false;
+            _drawnPoolCount = _poolOf == null ? 0 : _poolLevel.Length;
+            if (_drawnPoolLevel.Length != _drawnPoolCount)
+            {
+                _drawnPoolLevel = new float[_drawnPoolCount];
+                _drawnPoolClass = new short[_drawnPoolCount];
+            }
+            for (int k = 0; k < _drawnPoolCount; k++)
+            {
+                _drawnPoolLevel[k] = _poolLevel[k];
+                _drawnPoolClass[k] = _poolClass[k];
+            }
+        }
+
+        /// <summary>Each block's ground height range (heights never change; pool membership only with the outlines).</summary>
+        private void EnsureBlockStats()
+        {
+            int w = Width, h = Rows, across = BlocksAcross(w), down = BlocksAcross(h), n = across * down;
+            if (_blockStatsValid && _blockMainMin != null && _blockMainMin.Length == n)
+                return;
+            if (_blockMainMin == null || _blockMainMin.Length != n)
+            {
+                _blockMainMin = new float[n];
+                _blockMainMax = new float[n];
+                _blockPoolMin = new float[n];
+                _blockPoolMax = new float[n];
+            }
+            for (int b = 0; b < n; b++)
+            {
+                _blockMainMin[b] = _blockPoolMin[b] = float.MaxValue;
+                _blockMainMax[b] = _blockPoolMax[b] = float.MinValue;
+            }
+            for (int y = 0; y < h; y++)
+            {
+                int row = y * w, brow = (y >> BlockShift) * across;
+                for (int x = 0; x < w; x++)
+                {
+                    int i = row + x;
+                    if (_clean[i] == NoTerrain)
+                        continue;
+                    float v = _height[i];
+                    int b = brow + (x >> BlockShift);
+                    if (_poolOf != null && _poolOf[i] != 0)
+                    {
+                        if (v < _blockPoolMin[b]) _blockPoolMin[b] = v;
+                        if (v > _blockPoolMax[b]) _blockPoolMax[b] = v;
+                    }
+                    else
+                    {
+                        if (v < _blockMainMin[b]) _blockMainMin[b] = v;
+                        if (v > _blockMainMax[b]) _blockMainMax[b] = v;
+                    }
+                }
+            }
+            _blockStatsValid = true;
+        }
+
+        private bool SameShapes(IReadOnlyList<WaterPool> pools)
+        {
+            if (_poolShapes == null || _poolShapes.Length != pools.Count)
+                return false;
+            for (int k = 0; k < pools.Count; k++)
+            {
+                WaterPool a = _poolShapes[k], b = pools[k];
+                if (!a.WorldToLocal.Equals(b.WorldToLocal) || !a.Min.Equals(b.Min) || !a.Max.Equals(b.Max))
+                    return false;
+            }
+            return true;
+        }
+
         private short WaterAt(int x, int y, float height, MapStyle style, byte layer)
         {
+            if (_poolOf != null)
+            {
+                int k = _poolOf[y * Width + x];
+                if (k > 0)
+                    return height <= _poolLevel[k - 1] ? _poolClass[k - 1] : layer;
+                return height < style.WaterHeight ? (short)(WaterClass + (int)style.WaterType) : layer;
+            }
             IReadOnlyList<WaterPool> pools = style.Pools;
             if (pools != null && pools.Count > 0)
             {
@@ -396,23 +563,62 @@ namespace HenlosMinimap
         {
             int w = Width, h = Rows, r = _blendReach;
             _composed = false; // until this finishes, the picture and the raster don't agree
+            PreparePools(style.Pools);
             _changed.Clear();
-            for (int y = 0; y < h; y++)
-            {
-                if (cancelled != null && (y & 63) == 0 && cancelled())
-                    return -1;
-                int row = y * w;
-                for (int x = 0; x < w; x++)
+            EnsureBlockStats();
+            // Which levels moved since the shown picture, and between which heights: only ground in those bands
+            // can turn. Anything else that changed (water type, pool outlines or types) means looking everywhere.
+            bool everything = !_drawnValid || style.WaterType != _drawnWaterType || _poolsChangedSinceDrawn ||
+                              (_poolOf == null ? 0 : _poolLevel.Length) != _drawnPoolCount;
+            bool mainMoved = style.WaterHeight != _drawnWater;
+            float mainLo = Mathf.Min(style.WaterHeight, _drawnWater), mainHi = Mathf.Max(style.WaterHeight, _drawnWater);
+            bool poolMoved = false;
+            float poolLo = float.MaxValue, poolHi = float.MinValue;
+            if (!everything && _poolOf != null)
+                for (int k = 0; k < _poolLevel.Length; k++)
                 {
-                    int i = row + x;
-                    byte l = _clean[i];
-                    if (l == NoTerrain)
-                        continue;
-                    short c = WaterAt(x, y, _height[i], style, l);
-                    if (c != _class[i])
+                    if (_poolClass[k] != _drawnPoolClass[k])
+                        everything = true;
+                    if (_poolLevel[k] != _drawnPoolLevel[k])
                     {
-                        _class[i] = c;
-                        _changed.Add(i);
+                        poolMoved = true;
+                        poolLo = Mathf.Min(poolLo, Mathf.Min(_poolLevel[k], _drawnPoolLevel[k]));
+                        poolHi = Mathf.Max(poolHi, Mathf.Max(_poolLevel[k], _drawnPoolLevel[k]));
+                    }
+                }
+
+            int across = BlocksAcross(w), down = BlocksAcross(h), scanned = 0;
+            for (int by = 0; by < down; by++)
+            {
+                if (cancelled != null && cancelled())
+                    return -1;
+                for (int bx = 0; bx < across; bx++)
+                {
+                    int b = by * across + bx;
+                    bool look = everything ||
+                                (mainMoved && _blockMainMin[b] <= mainHi && _blockMainMax[b] >= mainLo) ||
+                                (poolMoved && _blockPoolMin[b] <= poolHi && _blockPoolMax[b] >= poolLo);
+                    if (!look)
+                        continue;
+                    int x0 = bx << BlockShift, x1 = Math.Min(w, x0 + BlockSize);
+                    int y0 = by << BlockShift, y1 = Math.Min(h, y0 + BlockSize);
+                    scanned += (x1 - x0) * (y1 - y0);
+                    for (int y = y0; y < y1; y++)
+                    {
+                        int row = y * w;
+                        for (int x = x0; x < x1; x++)
+                        {
+                            int i = row + x;
+                            byte l = _clean[i];
+                            if (l == NoTerrain)
+                                continue;
+                            short c = WaterAt(x, y, _height[i], style, l);
+                            if (c != _class[i])
+                            {
+                                _class[i] = c;
+                                _changed.Add(i);
+                            }
+                        }
                     }
                 }
             }
@@ -463,6 +669,8 @@ namespace HenlosMinimap
                 }
             }
             _composed = true;
+            RememberDrawn(style);
+            LastScanned = scanned;
             return _changed.Count;
         }
 

@@ -29,6 +29,9 @@ namespace HenlosMinimap.Dev
             SampleFileTests();
             WaterStepTests();
             ShorelineTests();
+            SpectateTests();
+            FullMapTests();
+            UploadPlanTests();
             DefaultLayoutTests();
             PlacesTests();
             JumpPadTests();

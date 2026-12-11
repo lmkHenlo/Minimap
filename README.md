@@ -47,6 +47,9 @@ To install by hand, put `HenlosMinimap.dll` in `BepInEx/plugins/HenlosMinimap/`.
 
   When you let go, the map snaps to the screen edges and to a 1% grid. Press F2 again to play on.
 - **ToggleKey** (no key by default) hides and shows the minimap.
+- **Hold C** (`FullMapKey`) for a full map of the whole hole in the middle of the screen, turned so the tee is straight below the pin. Let go to return to the minimap.
+- **Spectating**: the map follows the player you watch (the arrow), with their ball. Watching the hole instead, it follows the camera.
+- Opponents hidden by a smoke bomb are never shown unless you are spectating them. Teammates stay on the map while smoke-bombed.
 - The minimap fades out with the game's HUD.
 
 ## Configuration
@@ -57,6 +60,7 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 |---|---|---|---|
 | General | Enabled | true | Show the minimap. |
 | General | ToggleKey | (none) | Key that hides or shows the minimap, for example `M`. |
+| General | FullMapKey | C | Hold to show the full map of the hole (tee below the pin). Empty means no key. |
 | General | EditLayoutKey | F2 | Key for layout editing. |
 | Layout | AnchorX, AnchorY | 0.02, 0.32 | Bottom-left corner, as fractions of the screen (default: middle of the left edge, clear of the game's HUD). |
 | Layout | HeightPercent | 22 | Height as a percentage of the screen (10–60). |
@@ -82,7 +86,7 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | ShotRange | FanDirections | 32 | Directions the reach area is worked out in (8–64). |
 | InfoStrip | ShowDistanceToPin, ShowWind, ShowCarry | true | What the strip shows. |
 | InfoStrip | Units | Metres | `Metres` or `Yards`. |
-| Advanced | MapDetailOverride | 0 | Map detail in metres per map pixel. 0 = automatic (matched to the minimap's size and zoom). |
+| Advanced | MapDetailOverride | 0 | Map detail in metres per map pixel. 0 = automatic (matched to the screen height; changing the zoom or minimap size never rebuilds saved maps). |
 | Advanced | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map. |
 | Advanced | WaterStepMetres | 0.05 | How far water and lava move before the map is recoloured (0.01–1 m). Smaller follows the shoreline more closely. |
 | Advanced | ClearMapCache | false | Set to true to delete the saved maps; it turns itself off. |

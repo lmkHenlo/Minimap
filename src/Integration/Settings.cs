@@ -7,6 +7,7 @@ namespace HenlosMinimap
     {
         internal static ConfigEntry<bool> Enabled;
         internal static ConfigEntry<string> ToggleKey;
+        internal static ConfigEntry<string> FullMapKey;
         internal static ConfigEntry<string> EditLayoutKey;
 
         internal static ConfigEntry<float> AnchorX;
@@ -55,6 +56,7 @@ namespace HenlosMinimap
 
             Enabled = cfg.Bind("General", "Enabled", true, "Show the minimap.");
             ToggleKey = cfg.Bind("General", "ToggleKey", "", "Key that hides or shows the minimap, as a key name (for example M). Empty means no key.");
+            FullMapKey = cfg.Bind("General", "FullMapKey", "C", "Hold this key to show the whole hole on a large map, turned so the tee is straight below the pin. Empty means no key.");
             EditLayoutKey = cfg.Bind("General", "EditLayoutKey", "F2", "Key that turns layout editing on and off, which frees the cursor to move and resize the minimap.");
 
             AnchorX = cfg.Bind("Layout", "AnchorX", 0.02f, new ConfigDescription("Left edge of the minimap, as a fraction of the screen width.", new AcceptableValueRange<float>(0f, 1f)));
@@ -89,7 +91,7 @@ namespace HenlosMinimap
             ShowCarry = cfg.Bind("InfoStrip", "ShowCarry", true, "Show the predicted carry of the shot you are charging under the map.");
             Units = cfg.Bind("InfoStrip", "Units", DistanceUnit.Metres, "Units for distances.");
 
-            MapDetailOverride = cfg.Bind("Advanced", "MapDetailOverride", 0f, new ConfigDescription("Map detail in metres of ground per map pixel. 0 = automatic: as sharp as the minimap's size and zoom need (maps are at most 4096 px a side). Set 0.1-2 to fix it; smaller is sharper but slower to build.", new AcceptableValueRange<float>(0f, 2f)));
+            MapDetailOverride = cfg.Bind("Advanced", "MapDetailOverride", 0f, new ConfigDescription("Map detail in metres of ground per map pixel. 0 = automatic: matched to the screen height (the default zoom and minimap size), so changing the zoom or the minimap's size never rebuilds saved maps; detail tiles sharpen close zooms (maps are at most 4096 px a side). Set 0.1-2 to fix it; smaller is sharper but slower to build.", new AcceptableValueRange<float>(0f, 2f)));
             MapBudgetMs = cfg.Bind("Advanced", "MapBudgetMs", 2f, new ConfigDescription("Milliseconds per frame spent building a new hole's map.", new AcceptableValueRange<float>(0.5f, 8f)));
             WaterStepMetres = cfg.Bind("Advanced", "WaterStepMetres", 0.05f, new ConfigDescription("How far rising or falling water and lava move, in metres, before the map is recoloured. Smaller follows the shoreline more closely but recolours more often (each recolour is a short upload on the main thread).", new AcceptableValueRange<float>(0.01f, 1f)));
             ClearMapCache = cfg.Bind("Advanced", "ClearMapCache", false, "Set to true to delete the saved hole maps. It turns itself off again.");
