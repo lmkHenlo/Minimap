@@ -13,7 +13,8 @@ namespace HenlosMinimap
     /// </summary>
     internal sealed class MapUploader
     {
-        internal const long BudgetBytes = 4L << 20;
+        /// <summary>Each frame's bands are packed into one staging atlas this wide and at most this tall (4 MB).</summary>
+        internal const int AtlasWidth = 1024, AtlasMaxRows = 1024;
 
         private readonly Queue<UploadBand> _queue = new Queue<UploadBand>();
         private readonly List<Staging> _staging = new List<Staging>();
@@ -93,13 +94,12 @@ namespace HenlosMinimap
             try
             {
                 long start = System.Diagnostics.Stopwatch.GetTimestamp();
-                foreach (UploadBand b in UploadPlan.Take(_queue, BudgetBytes))
-                    Copy(b);
+                CopyBatch(UploadPlan.TakePacked(_queue, AtlasWidth, AtlasMaxRows, out int rows), rows);
                 double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 _frames++;
                 _worstMs = Math.Max(_worstMs, ms);
                 if (_queue.Count == 0 && _report)
-                    Plugin.Log.LogInfo($"Map uploaded ({_width}x{_height}) in {_frames} frames, {_worstMs:0.0} ms at most in one.");
+                    Plugin.Log.LogInfo($"Map uploaded ({_width}x{_height}) in {_frames} frames, {_worstMs:0.0} ms at most in one ({_staging.Count} staging textures).");
                 return true;
             }
             catch (Exception e)
@@ -156,45 +156,43 @@ namespace HenlosMinimap
             return rt;
         }
 
-        private void Copy(UploadBand b)
+        /// <summary>Fills one staging atlas with this frame's pieces, uploads it once, and copies each piece into place.</summary>
+        private void CopyBatch(List<UploadPiece> pieces, int rows)
         {
-            Color32[] src = b.Level == 0 ? _pixels : _mips[b.Level - 1];
-            int lw = UploadPlan.LevelSize(_width, b.Level);
-            Staging s = StagingFor(b.Width, b.Height);
-            int sw = s.Texture.width;
-            for (int y = 0; y < b.Height; y++)
-                Array.Copy(src, (b.Y + y) * lw + b.X, s.Data, y * sw, b.Width);
+            if (pieces.Count == 0)
+                return;
+            Staging s = AtlasFor(UploadPlan.AtlasRows(rows));
+            foreach (UploadPiece p in pieces)
+            {
+                UploadBand b = p.Band;
+                Color32[] src = b.Level == 0 ? _pixels : _mips[b.Level - 1];
+                int lw = UploadPlan.LevelSize(_width, b.Level);
+                for (int y = 0; y < b.Height; y++)
+                    Array.Copy(src, (b.Y + y) * lw + b.X, s.Data, (p.AtlasY + y) * AtlasWidth + p.AtlasX, b.Width);
+            }
             s.Texture.SetPixelData(s.Data, 0);
             s.Texture.Apply(false, false);
-            Graphics.CopyTexture(s.Texture, 0, 0, 0, 0, b.Width, b.Height, _target, 0, b.Level, b.X, b.Y);
+            foreach (UploadPiece p in pieces)
+                Graphics.CopyTexture(s.Texture, 0, 0, p.AtlasX, p.AtlasY, p.Band.Width, p.Band.Height, _target, 0, p.Band.Level, p.Band.X, p.Band.Y);
         }
 
         /// <summary>
-        /// A staging texture at least this big that no copy has used in the last two frames (the render thread may
-        /// still be reading one from the frame before). Widths are rounded up to 64 so a few sizes serve every band.
+        /// A staging atlas of this height that no copy has used in the last two frames (the render thread may still
+        /// be reading one from the frame before). Only three heights exist, so a handful serve every upload.
         /// </summary>
-        private Staging StagingFor(int width, int height)
+        private Staging AtlasFor(int height)
         {
-            int w = (width + 63) & ~63, h = Math.Max(1, height);
             int frame = Time.frameCount;
             foreach (Staging s in _staging)
-                if (s.Texture != null && s.Texture.width == w && s.Texture.height == h && s.LastFrame < frame - 2)
+                if (s.Texture != null && s.Texture.height == height && s.LastFrame < frame - 2)
                 {
                     s.LastFrame = frame;
                     return s;
                 }
-            if (_staging.Count > 48)
-                for (int i = _staging.Count - 1; i >= 0; i--)
-                    if (_staging[i].LastFrame < frame - 300) // unused for ~5 s: another hole's width
-                    {
-                        if (_staging[i].Texture != null)
-                            UnityEngine.Object.Destroy(_staging[i].Texture);
-                        _staging.RemoveAt(i);
-                    }
             var made = new Staging
             {
-                Texture = new Texture2D(w, h, GraphicsFormat.R8G8B8A8_SRGB, TextureCreationFlags.None) { hideFlags = HideFlags.HideAndDontSave },
-                Data = new Color32[w * h],
+                Texture = new Texture2D(AtlasWidth, height, GraphicsFormat.R8G8B8A8_SRGB, TextureCreationFlags.None) { hideFlags = HideFlags.HideAndDontSave },
+                Data = new Color32[AtlasWidth * height],
                 LastFrame = frame,
             };
             _staging.Add(made);

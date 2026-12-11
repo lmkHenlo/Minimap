@@ -128,7 +128,7 @@ With `DebugDumpKey` set:
 - [ ] Zoom in and out with the mouse wheel in F2, or resize the minimap: on the next hole the log says `map from cache`, not `Building the map`.
 - [ ] Loading a hole: no `Slow step: building or loading the hole map` over 8 ms; the map appears a few frames after the hole loads. The log never says `Uploading the map in pieces failed`.
 - [ ] Rising lava: the edge still creeps smoothly, with no flicker, stale stripes or patches. Alt-tab out and back mid-hole: the map is still there (or the log says it was uploaded again).
-- [ ] Load Brimstone twice: the log says `Map uploaded (...) in N frames, X ms at most in one.` with X under 8, and any `Slow step` line says whether a garbage collection ran during it.
+- [ ] Load Brimstone twice: the log says `Map uploaded (...) in N frames, X ms at most in one (S staging textures).` with X under 8 and S at most 9, no `Slow step` in the first seconds of the lava rising, and any `Slow step` line says whether a garbage collection ran during it.
 
 ## After the final review
 

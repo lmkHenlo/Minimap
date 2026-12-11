@@ -64,6 +64,43 @@ namespace HenlosMinimap.Dev
             long allBytes = UploadPlan.Bytes(all), someBytes = UploadPlan.Bytes(some);
             Check(someBytes * 3 < allBytes, $"and only the changed bands go ({someBytes} of {allBytes} bytes)");
 
+            // Each frame's bands go into one staging atlas 1024 wide: pieces inside it, not overlapping, covering the
+            // bands exactly, within the row limit; so only a few fixed staging sizes are ever needed.
+            var packQueue = new Queue<UploadBand>(UploadPlan.Bands(2788, 3255, null));
+            var shrunk = new Queue<UploadBand>(some);
+            bool packedOk = true;
+            int packFrames = 0;
+            foreach (Queue<UploadBand> q in new[] { packQueue, shrunk })
+                while (q.Count > 0)
+                {
+                    int before2 = q.Count;
+                    var placed = UploadPlan.TakePacked(q, 1024, 1024, out int rows);
+                    packFrames++;
+                    packedOk &= placed.Count > 0 && rows <= 1024 && q.Count < before2;
+                    var cells = new HashSet<long>();
+                    foreach (UploadPiece p in placed)
+                    {
+                        packedOk &= p.AtlasX >= 0 && p.AtlasX + p.Band.Width <= 1024 && p.AtlasY >= 0 && p.AtlasY + p.Band.Height <= rows;
+                        for (int y = 0; y < p.Band.Height; y++)
+                        for (int x = 0; x < p.Band.Width; x++)
+                            packedOk &= cells.Add((long)(p.AtlasY + y) * 4096 + p.AtlasX + x);
+                    }
+                }
+            Check(packedOk, $"bands pack into a 1024-wide atlas without overlap, within 1024 rows ({packFrames} frames)");
+            // Pieces of one band cover it exactly.
+            var one = new Queue<UploadBand>(new[] { new UploadBand { Level = 0, X = 10, Y = 64, Width = 2500, Height = 32 } });
+            var pieces = UploadPlan.TakePacked(one, 1024, 1024, out int oneRows);
+            int area = 0;
+            bool inside = true;
+            foreach (UploadPiece p in pieces)
+            {
+                area += p.Band.Width * p.Band.Height;
+                inside &= p.Band.X >= 10 && p.Band.X + p.Band.Width <= 2510 && p.Band.Y == 64 && p.Band.Height == 32;
+            }
+            Check(pieces.Count == 3 && area == 2500 * 32 && inside && oneRows == 96, $"a 2500 px band splits into 3 pieces ({pieces.Count}, {oneRows} rows)");
+            Check(UploadPlan.AtlasRows(1) == 64 && UploadPlan.AtlasRows(64) == 64 && UploadPlan.AtlasRows(65) == 256 && UploadPlan.AtlasRows(300) == 1024,
+                  "atlas heights come in three sizes");
+
             // The shown map is written over when the new one is the same size (no second 40 MB texture), changed
             // blocks or not; a lost texture, or another size or level count, gets a new one.
             Check(MapUploader.ReuseShown(true, 300, 170, 9, 300, 170), "same size and levels: write into the shown map");

@@ -10,6 +10,13 @@ namespace HenlosMinimap
         internal long Bytes => (long)Width * Height * 4;
     }
 
+    /// <summary>A piece of a band (at most one atlas wide) and where it sits in the frame's staging atlas.</summary>
+    internal struct UploadPiece
+    {
+        internal UploadBand Band;
+        internal int AtlasX, AtlasY;
+    }
+
     /// <summary>
     /// Splits a map upload into bands of 32 rows (of the full map) per level, so it can go a few MB per frame.
     /// With changed blocks (the 32 x 32 blocks <see cref="MipChain.MarkDirty"/> marks), only the bands, and the
@@ -93,6 +100,54 @@ namespace HenlosMinimap
             foreach (UploadBand b in bands)
                 total += b.Bytes;
             return total;
+        }
+
+        /// <summary>The atlas height used for this many rows: one of three sizes, so staging textures are few and reused.</summary>
+        internal static int AtlasRows(int rows) => rows <= 64 ? 64 : rows <= 256 ? 256 : 1024;
+
+        /// <summary>
+        /// The next bands for one frame, packed into a staging atlas <paramref name="atlasWidth"/> wide: bands wider than
+        /// that are cut into pieces, laid out left to right in shelves, a band at a time while the shelves stay within
+        /// <paramref name="maxRows"/> (the first band always goes). <paramref name="rows"/> is the height used.
+        /// </summary>
+        internal static List<UploadPiece> TakePacked(Queue<UploadBand> queue, int atlasWidth, int maxRows, out int rows)
+        {
+            var placed = new List<UploadPiece>();
+            int shelfY = 0, shelfH = 0, x = 0;
+            rows = 0;
+            var pending = new List<UploadPiece>();
+            while (queue.Count > 0)
+            {
+                UploadBand band = queue.Peek();
+                // Try the whole band on a copy of the shelf state.
+                int sy = shelfY, sh = shelfH, sx = x;
+                pending.Clear();
+                for (int from = 0; from < band.Width; from += atlasWidth)
+                {
+                    int w = Math.Min(atlasWidth, band.Width - from);
+                    if (sx + w > atlasWidth)
+                    {
+                        sy += sh;
+                        sh = 0;
+                        sx = 0;
+                    }
+                    var piece = band;
+                    piece.X = band.X + from;
+                    piece.Width = w;
+                    pending.Add(new UploadPiece { Band = piece, AtlasX = sx, AtlasY = sy });
+                    sx += w;
+                    sh = Math.Max(sh, band.Height);
+                }
+                if (sy + sh > maxRows && placed.Count > 0)
+                    break;
+                queue.Dequeue();
+                placed.AddRange(pending);
+                shelfY = sy;
+                shelfH = sh;
+                x = sx;
+                rows = shelfY + shelfH;
+            }
+            return placed;
         }
 
         /// <summary>The next bands for one frame: up to <paramref name="budgetBytes"/>, and always at least one.</summary>
