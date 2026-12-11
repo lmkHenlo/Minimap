@@ -13,6 +13,13 @@ namespace HenlosMinimap.Dev
             Check(Keys.ParseButton(" DpadUp ", out b) && b == GamepadButton.DpadUp, "spaces around the name are ignored");
             Check(!Keys.ParseButton("", out _) && !Keys.ParseButton("L3Button", out _), "empty or unknown names give no button");
 
+            Check(Keys.ParseKey("F7", out UnityEngine.InputSystem.Key k) && k == UnityEngine.InputSystem.Key.F7, "F7 is a key");
+            Check(Keys.ParseKey(" m ", out k) && k == UnityEngine.InputSystem.Key.M, "key names ignore case and spaces");
+            Check(Keys.ParseKey("Digit1", out k) && k == UnityEngine.InputSystem.Key.Digit1, "the 1 key is Digit1");
+            Check(!Keys.ParseKey("1", out _), "a bare number is not a key (it would be the enum value 1, Space)");
+            Check(!Keys.ParseKey("200", out _) && !Keys.ParseKey("-3", out _), "out-of-range numbers are not keys");
+            Check(!Keys.ParseKey("None", out _) && !Keys.ParseKey("", out _) && !Keys.ParseKey("Banana", out _), "None, empty and unknown names give no key");
+
             var hold = new FullMapInput();
             Check(!hold.Update(true, false, false, FullMapMode.Hold), "hold: closed until held");
             Check(hold.Update(true, true, true, FullMapMode.Hold) && hold.Update(true, true, false, FullMapMode.Hold), "hold: open while held");

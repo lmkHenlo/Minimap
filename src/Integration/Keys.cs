@@ -6,7 +6,7 @@ using UnityEngine.InputSystem.LowLevel;
 namespace HenlosMinimap
 {
     /// <summary>
-    /// Keys named in the settings (for example "F2" or "M"), read from the Input System's keyboard, and gamepad
+    /// Keys named in the settings (for example "F7", "M" or "Digit1"), read from the Input System's keyboard, and gamepad
     /// buttons (for example "LeftStickPress" or "Select"), read from the current gamepad.
     /// </summary>
     internal static class Keys
@@ -37,6 +37,26 @@ namespace HenlosMinimap
             return Enum.TryParse(s, true, out button) && Enum.IsDefined(typeof(GamepadButton), button) && !char.IsDigit(s[0]);
         }
 
+        /// <summary>
+        /// Reads a key name as the Input System names keys (F7, M, Digit1, LeftShift...), any case. Numbers are not
+        /// names: <c>Enum.TryParse</c> would read "1" as the enum value 1, which is Space.
+        /// </summary>
+        internal static bool ParseKey(string name, out Key key)
+        {
+            key = Key.None;
+            if (string.IsNullOrWhiteSpace(name))
+                return false;
+            string s = name.Trim();
+            if (char.IsDigit(s[0]) || s[0] == '-' || s[0] == '+')
+                return false;
+            if (!Enum.TryParse(s, true, out key) || key == Key.None || !Enum.IsDefined(typeof(Key), key))
+            {
+                key = Key.None;
+                return false;
+            }
+            return true;
+        }
+
         private static bool TryKey(string name, out Key key)
         {
             key = Key.None;
@@ -44,11 +64,8 @@ namespace HenlosMinimap
                 return false;
             if (!Parsed.TryGetValue(name, out key))
             {
-                if (!Enum.TryParse(name.Trim(), true, out key) || key == Key.None)
-                {
-                    Plugin.Log.LogWarning($"'{name}' is not a key name; use names like F2 or M.");
-                    key = Key.None;
-                }
+                if (!ParseKey(name, out key))
+                    Plugin.Log.LogWarning($"'{name}' is not a key name; use names like F7, M or Digit1.");
                 Parsed[name] = key;
             }
             return key != Key.None && Keyboard.current != null;
