@@ -75,8 +75,7 @@ namespace HenlosMinimap
             LogRecolours();
             CancelJob();
             Uploader.Cancel();
-            ReplaceCurrent(null, default);
-            Uploader.ReleaseStaging();
+            ReplaceCurrent(null, default); // staging textures are kept: the next hole's map needs them at once
             _lastRaster = null;
             _lastRasterGeneration = -1;
             _recolourWanted = false;

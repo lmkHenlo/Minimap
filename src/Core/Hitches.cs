@@ -73,11 +73,13 @@ namespace HenlosMinimap
         {
             private readonly string _what;
             private readonly long _start;
+            private readonly int _collections;
 
             internal Scope(string what, long start)
             {
                 _what = what;
                 _start = start;
+                _collections = GC.CollectionCount(0);
             }
 
             public void Dispose()
@@ -86,8 +88,12 @@ namespace HenlosMinimap
                 _modMsThisFrame += ms;
                 AddPart(_what, ms);
                 if (ShouldReport((float)ms, _reports))
-                    Report($"Slow step: {_what} took {ms:0.0} ms.");
+                    Report(SlowStepLine(_what, ms, GC.CollectionCount(0) != _collections));
             }
         }
+
+        /// <summary>The slow-step line; notes a garbage collection, which stops everything and isn't the step's own cost.</summary>
+        internal static string SlowStepLine(string what, double ms, bool collected) =>
+            $"Slow step: {what} took {ms:0.0} ms{(collected ? " (a garbage collection ran during it)" : "")}.";
     }
 }

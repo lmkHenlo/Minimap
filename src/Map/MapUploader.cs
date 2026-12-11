@@ -63,13 +63,27 @@ namespace HenlosMinimap
             _mips = mips;
             _width = width;
             _height = height;
-            bool reuse = into != null && dirty != null && into.IsCreated() && into.width == width && into.height == height &&
-                         into.mipmapCount == UploadPlan.Levels(width, height);
+            bool reuse = into != null && ReuseShown(into.IsCreated(), into.width, into.height, into.mipmapCount, width, height);
             _intoShown = reuse;
             _target = reuse ? into : NewTarget(width, height);
             foreach (UploadBand b in UploadPlan.Bands(width, height, reuse ? dirty : null))
                 _queue.Enqueue(b);
+            _frames = 0;
+            _worstMs = 0;
+            _report = !reuse || dirty == null; // whole maps only, not each lava step
         }
+
+        /// <summary>
+        /// Whether a map of this size can be written straight into the shown texture: same size and levels, and the
+        /// texture still exists. Then no second, equally big texture is made (a full re-upload overwrites the shown
+        /// map band by band: on the same hole only the water differs, so the few frames of mixing don't show).
+        /// </summary>
+        internal static bool ReuseShown(bool created, int shownWidth, int shownHeight, int shownLevels, int width, int height) =>
+            created && shownWidth == width && shownHeight == height && shownLevels == UploadPlan.Levels(width, height);
+
+        private int _frames;
+        private double _worstMs;
+        private bool _report;
 
         /// <summary>Copies this frame's bands. Returns false (and gives up for good) if Unity refuses something.</summary>
         internal bool Step()
@@ -78,8 +92,14 @@ namespace HenlosMinimap
                 return true;
             try
             {
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
                 foreach (UploadBand b in UploadPlan.Take(_queue, BudgetBytes))
                     Copy(b);
+                double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                _frames++;
+                _worstMs = Math.Max(_worstMs, ms);
+                if (_queue.Count == 0 && _report)
+                    Plugin.Log.LogInfo($"Map uploaded ({_width}x{_height}) in {_frames} frames, {_worstMs:0.0} ms at most in one.");
                 return true;
             }
             catch (Exception e)
@@ -163,6 +183,14 @@ namespace HenlosMinimap
                     s.LastFrame = frame;
                     return s;
                 }
+            if (_staging.Count > 48)
+                for (int i = _staging.Count - 1; i >= 0; i--)
+                    if (_staging[i].LastFrame < frame - 300) // unused for ~5 s: another hole's width
+                    {
+                        if (_staging[i].Texture != null)
+                            UnityEngine.Object.Destroy(_staging[i].Texture);
+                        _staging.RemoveAt(i);
+                    }
             var made = new Staging
             {
                 Texture = new Texture2D(w, h, GraphicsFormat.R8G8B8A8_SRGB, TextureCreationFlags.None) { hideFlags = HideFlags.HideAndDontSave },

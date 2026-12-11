@@ -64,6 +64,13 @@ namespace HenlosMinimap.Dev
             long allBytes = UploadPlan.Bytes(all), someBytes = UploadPlan.Bytes(some);
             Check(someBytes * 3 < allBytes, $"and only the changed bands go ({someBytes} of {allBytes} bytes)");
 
+            // The shown map is written over when the new one is the same size (no second 40 MB texture), changed
+            // blocks or not; a lost texture, or another size or level count, gets a new one.
+            Check(MapUploader.ReuseShown(true, 300, 170, 9, 300, 170), "same size and levels: write into the shown map");
+            Check(!MapUploader.ReuseShown(false, 300, 170, 9, 300, 170), "a lost texture is not reused");
+            Check(!MapUploader.ReuseShown(true, 300, 171, 9, 300, 170) && !MapUploader.ReuseShown(true, 300, 170, 8, 300, 170),
+                  "another size or level count gets a new texture");
+
             // Per-frame batches stay within budget (one band may stand alone if it is bigger).
             var queue = new Queue<UploadBand>(UploadPlan.Bands(2788, 3255, null));
             long total = 0;
