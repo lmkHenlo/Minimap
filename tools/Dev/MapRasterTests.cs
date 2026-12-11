@@ -117,7 +117,7 @@ namespace HenlosMinimap.Dev
             Color32[] boundedOut = Compose(bounded, withBoundary);
             Check(Same(boundedOut[0], Palette.OutOfBounds) && Same(boundedOut[19 * 20 + 19], Palette.OutOfBounds), "corners outside the boundary are out of bounds");
             Check(Same(boundedOut[10 * 20 + 10], Palette.ForLayer(TerrainLayer.Fairway, false)), "the middle is fairway");
-            Check(Same(boundedOut[5 * 20 + 10], Palette.Boundary), "the boundary line is drawn");
+            Check(Mix(boundedOut[5 * 20 + 10], Palette.ForLayer(TerrainLayer.Fairway, false), Palette.Boundary) > 0.5f, "the boundary line is drawn");
 
             // Unsampled pixels (no terrain) are out of bounds.
             MapRaster holey = Flat(4, 4, TerrainLayer.Fairway);

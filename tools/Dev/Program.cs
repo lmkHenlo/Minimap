@@ -27,8 +27,10 @@ namespace HenlosMinimap.Dev
                         return 2;
                     }
                     return Check(args[1]);
+                case "render":
+                    return Tests.Render(args.Length > 1 ? args[1] : "render.rgb", args.Length > 2 ? int.Parse(args[2]) : 256);
                 default:
-                    Console.Error.WriteLine("Unknown task. Use: test | check <Managed dir>");
+                    Console.Error.WriteLine("Unknown task. Use: test | check <Managed dir> | render <out.rgb> [size]");
                     return 2;
             }
         }
