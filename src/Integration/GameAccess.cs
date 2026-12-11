@@ -47,6 +47,7 @@ namespace HenlosMinimap
         internal const string PlacesFeature = "item boxes and checkpoints on the map";
         internal const string JumpPadsFeature = "jump pads on the map";
         internal const string HudStyleFeature = "matching the game's HUD font and wind badge";
+        internal const string AimLineFeature = "the watched player's aim line";
         internal const string FullMapZoomFeature = "pausing swing pitch and gamepad look while the full map is up";
 
         /// <summary>The game's pitch check, a compiler-named local function of PlayerInput.Update (its number changes between builds).</summary>
@@ -93,6 +94,7 @@ namespace HenlosMinimap
             new Need("PlayerInput", "UsingGamepad", Kind.Property, FullMapZoomFeature),
             new Need("OrbitCameraModule", "Rotate", Kind.Method, FullMapZoomFeature),
             new Need("FirstPersonCameraModule", "Rotate", Kind.Method, FullMapZoomFeature),
+            new Need("PlayerGolfer", "IsAimingSwingNetworked", Kind.Method, AimLineFeature),
         };
 
         private static readonly List<string> _missing = new List<string>();

@@ -137,6 +137,7 @@ namespace HenlosMinimap
                 return;
             }
             UpdateMap();
+            _ribbon.SetAimLine(_aimShow, _aimBall, _aimYaw);
             _ribbon.Refresh(EstimateReader.Model, Fan?.Model, Fan != null && Fan.Visible, _state.Frame, Time.unscaledTime, Settings.ShowFlagTick.Value,
                             Settings.ShowRibbon.Value);
             _markers.Apply(_state, Time.unscaledTime);
@@ -154,8 +155,17 @@ namespace HenlosMinimap
             MetresAcross = _zoom;
         }
 
+        private bool _aimShow;
+        private Vector2 _aimBall;
+        private float _aimYaw;
+
+        /// <summary>Kept apart so a game without this member turns off only the aim line.</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static bool IsAimingSwing(PlayerGolfer golfer) => golfer.IsAimingSwingNetworked();
+
         private ViewInputs ReadGame(float dt)
         {
+            _aimShow = false;
             var inputs = new ViewInputs
             {
                 RotateWithCamera = Settings.RotateWithCamera.Value,
@@ -193,6 +203,13 @@ namespace HenlosMinimap
                 {
                     inputs.SpectatedBall = theirs.transform.position;
                     inputs.SpectatedBallMoving = !theirs.IsStationary;
+                    // Their aim, direction only: the shot line's setting turns it on and off.
+                    if (Settings.ShowRibbon.Value && GameAccess.FeatureWorks(GameAccess.AimLineFeature) && IsAimingSwing(watched.AsGolfer))
+                    {
+                        _aimShow = true;
+                        _aimBall = new Vector2(theirs.transform.position.x, theirs.transform.position.z);
+                        _aimYaw = inputs.SpectatedYawDeg;
+                    }
                 }
             }
 

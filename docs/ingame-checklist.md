@@ -139,6 +139,8 @@ With `DebugDumpKey` set:
 - [ ] Lined up to swing with the full map up: the wheel zooms the map but does not change your swing pitch; after closing, the wheel changes pitch again. Mouse look still turns the camera while it is up.
 - [ ] Gamepad: full map up, right stick up and down zooms smoothly, and the camera does not turn; after closing, the right stick looks around again.
 - [ ] The log has no `may also change swing pitch` or `will not be paused while the full map is up` warning.
+- [ ] Spectate a player with `ShowRibbon = true`: while they line up, a white dashed line runs from their ball to the map's edge the way they aim, turning as they turn. It goes when they swing or stop aiming. `ShowRibbon = false`: no line. Not spectating: no line for anyone else.
+- [ ] The aim line points where their ball actually goes (watch a full swing). Send a log line or screenshot if it is off by a fixed angle.
 
 ## After the final review
 

@@ -42,6 +42,7 @@ namespace HenlosMinimap.Dev
             ViewModelTests();
             PlayerTableTests();
             RibbonTests();
+            AimLineTests();
             FanTests();
             LayoutTests();
             ReviewFixTests();
