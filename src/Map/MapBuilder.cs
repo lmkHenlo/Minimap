@@ -343,7 +343,15 @@ namespace HenlosMinimap
             _job = null;
             _steps = null;
             if (job.Error != null)
+            {
                 Plugin.Log.LogWarning($"The map could not be drawn: {job.Error}");
+                // Its samples may be half filled: never recolour them into a map later.
+                if (ReferenceEquals(job.Raster, _lastRaster))
+                {
+                    _lastRaster = null;
+                    _lastRasterGeneration = -1;
+                }
+            }
             // Never show or cache a map for a hole that is no longer the live one.
             if (!job.Completed || !StillValid(job.Generation))
                 return;

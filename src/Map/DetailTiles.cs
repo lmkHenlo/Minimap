@@ -48,6 +48,8 @@ namespace HenlosMinimap
         private static Tile _jobReplaces;
         private static int _jobWater;
         private static IEnumerator<bool> _steps;
+        /// <summary>The hole whose tiles failed to draw: none more are built for it (the whole-hole map still shows).</summary>
+        private static int _failedGeneration = -1;
 
         private static bool _show;
         private static Vector2 _centre;
@@ -107,7 +109,7 @@ namespace HenlosMinimap
                     t.Layer = null;
                     t.Height = null;
                 }
-            if (building)
+            if (building || _failedGeneration == HoleContext.Generation)
                 return;
 
             Budget.Restart();
@@ -137,8 +139,16 @@ namespace HenlosMinimap
                 string path = MapCache.TilePath(_holeKey, key, water);
                 if (MapCache.TryLoadFile(path, out Texture2D loaded))
                 {
-                    TouchFile(path);
-                    Store(key, loaded, water, null, null, have);
+                    try
+                    {
+                        TouchFile(path);
+                        Store(key, loaded, water, null, null, have);
+                    }
+                    catch
+                    {
+                        Object.Destroy(loaded); // not stored, so nothing else would free it
+                        throw;
+                    }
                     return true;
                 }
                 // Same tile at an older water level with its samples kept: just redraw. Otherwise sample afresh.
@@ -169,6 +179,13 @@ namespace HenlosMinimap
             _steps = null;
             Tile replaces = _jobReplaces;
             _jobReplaces = null;
+            if (job.Error != null)
+            {
+                // Retrying would fail the same way every frame; the whole-hole map still shows.
+                _failedGeneration = job.Generation;
+                Plugin.Log.LogWarning($"Detail tiles are off for this hole: a tile could not be drawn ({job.Error.GetType().Name}: {job.Error.Message}).");
+                return;
+            }
             if (!job.Completed || !MapBuilder.StillValid(job.Generation) || _grid == null)
                 return;
             var tex = new Texture2D(_grid.TilePx, _grid.TilePx, TextureFormat.RGBA32, true);
@@ -243,9 +260,9 @@ namespace HenlosMinimap
             {
                 File.SetLastWriteTimeUtc(path, System.DateTime.UtcNow);
             }
-            catch (IOException)
+            catch (System.Exception)
             {
-                // Only affects which tiles are tidied first.
+                // Only affects which tiles are tidied first (e.g. a read-only or locked file).
             }
         }
     }
