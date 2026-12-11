@@ -20,12 +20,16 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] A second visit to a hole logs `map from cache`.
 - [ ] Quitting to the menu while a map is building logs no exception.
 - [ ] On a hole with rising water or lava, the map's water area follows the level.
+- [ ] Edges between ground types, the shoreline and the boundary line look smooth, with no stair steps or scattered single pixels, at the closest zoom (60 m) and the widest (600 m), while turning with the camera.
+- [ ] Zooming with the mouse wheel in edit mode, and the auto-zoom while lined up, never make the map shimmer or crawl.
+- [ ] The log's `Building the map ... at N m/px` matches about (ZoomMeters / minimap height in screen pixels), rounded to 0.05, unless the hole is too big for 2048 px.
 
 ## Task 5: Minimap view
 
 On three different holes, with `RotateWithCamera` on and then off:
 
 - [ ] Walk to the cup and to the tee: the flag and tee markers meet the local arrow at the real spots, within 2 m.
+- [ ] In edit mode (F2) the yellow highlight shows only on the frame's rim, never inside the map's corners, on every hole and at every zoom.
 - [ ] Spin the camera: with rotation on, the map turns and the arrow stays pointing up, and the N badge circles the rim; with rotation off, the map stays north-up and the arrow turns.
 - [ ] Your ball's ring pulses while the ball moves and sits still when it stops.
 - [ ] The minimap fades out with the game HUD (hole overview, menus) and comes back with it.

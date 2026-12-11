@@ -74,6 +74,16 @@ namespace HenlosMinimap
             _content.offsetMax = new Vector2(-Padding, -Padding);
             _content.gameObject.AddComponent<RectMask2D>();
 
+            // Out-of-bounds ground behind the map, so the content area is never see-through where the map
+            // texture doesn't reach (the frame's edit-mode highlight used to show in those corners).
+            RectTransform ground = NewRect("Ground", _content);
+            ground.anchorMin = Vector2.zero;
+            ground.anchorMax = Vector2.one;
+            ground.offsetMin = ground.offsetMax = Vector2.zero;
+            Image groundImage = ground.gameObject.AddComponent<Image>();
+            groundImage.color = Palette.OutOfBounds;
+            groundImage.raycastTarget = false;
+
             _mapPivot = NewRect("MapPivot", _content);
             _mapPivot.anchorMin = _mapPivot.anchorMax = new Vector2(0.5f, 0.5f);
             _mapPivot.sizeDelta = Vector2.zero;

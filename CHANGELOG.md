@@ -12,7 +12,7 @@ Planned as 0.1.0, the first release, once the in-game checks in `docs/ingame-che
 ### Added
 
 - A GTA V-style minimap that turns with the camera (or stays north-up), with an N badge, and fades with the game's HUD.
-- A stylised map of each hole built from the game's terrain data: fairway, green, rough, sand, paths, roads, ice, snow, water or lava at its current level, hill shading and the playable area's edge. It is built a little per frame and saved, so each hole is built once.
+- A stylised map of each hole built from the game's terrain data: fairway, green, rough, sand, paths, roads, ice, snow, water or lava at its current level, hill shading and the playable area's edge. Edges are smooth (anti-aliased, with single-pixel noise cleaned away) at every zoom, and the map's detail is matched to the minimap's size and closest zoom (`Advanced > MapDetailOverride`, 0 = automatic). It is built a little per frame and saved, so each hole is built once.
 - Markers for you, teammates (team-coloured), opponents (fading with distance), your ball, other balls (optional), the flag and the tee. The flag, your ball and teammates stay on the map's edge when they are off it.
 - A shot line taken from the game's own landing prediction, coloured by where the ball lands, with a dot for the power being charged and a tick for the power that reaches the flag. The map zooms out while you are lined up so the whole line fits.
 - A reach area showing how far your ball can go at full power in every direction, worked out with the game's own distance calculation.

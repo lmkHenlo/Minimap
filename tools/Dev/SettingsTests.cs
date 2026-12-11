@@ -36,7 +36,7 @@ namespace HenlosMinimap.Dev
             Check(Settings.FanDirections.Value == 32, "32 fan directions");
             Check(Settings.ShowDistanceToPin.Value && Settings.ShowWind.Value && Settings.ShowCarry.Value, "info strip fields on");
             Check(Settings.Units.Value == DistanceUnit.Metres, "metres by default");
-            Check(Near(Settings.MapMetresPerPixel.Value, 0.75f), "0.75 m per pixel");
+            Check(Near(Settings.MapDetailOverride.Value, 0f), "map detail is automatic (0) by default");
             Check(Near(Settings.MapBudgetMs.Value, 2f), "2 ms bake budget");
             Check(!Settings.ClearMapCache.Value, "clear-cache trigger off");
             Check(Settings.DebugDumpKey.Value == "", "no debug key by default");

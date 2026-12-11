@@ -41,11 +41,20 @@ namespace HenlosMinimap
                 return false;
             try
             {
-                var t = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                var t = new Texture2D(2, 2, TextureFormat.RGBA32, true);
                 if (!t.LoadImage(File.ReadAllBytes(path)))
                 {
                     UnityEngine.Object.Destroy(t);
                     return false;
+                }
+                if (t.mipmapCount <= 1 && (t.width > 1 || t.height > 1))
+                {
+                    // The loaded image came without a mip chain: copy it into one that has it.
+                    var mipped = new Texture2D(t.width, t.height, TextureFormat.RGBA32, true);
+                    mipped.SetPixels32(t.GetPixels32());
+                    mipped.Apply(true, false);
+                    UnityEngine.Object.Destroy(t);
+                    t = mipped;
                 }
                 Prepare(t);
                 tex = t;
@@ -87,8 +96,11 @@ namespace HenlosMinimap
 
         internal static void Prepare(Texture2D t)
         {
-            t.filterMode = FilterMode.Bilinear;
+            // Trilinear: blends between mip levels, so no shimmer or sudden sharpening while zooming.
+            t.filterMode = FilterMode.Trilinear;
             t.wrapMode = TextureWrapMode.Clamp;
+            t.anisoLevel = 1; // the map is only ever seen face-on
+            t.mipMapBias = -0.25f; // a touch sharper than the default level choice
         }
     }
 }
