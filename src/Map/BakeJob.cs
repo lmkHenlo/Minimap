@@ -113,10 +113,16 @@ namespace HenlosMinimap
             // A null sampler reuses the raster's samples (a new water level only needs new colours).
             for (int y = 0; _sample != null && y < Raster.Rows; y++)
             {
-                if (Gone()) yield break;
-                if (!SampleRow(y, w, layers, heights, sampled)) yield break;
-                if (budget.Elapsed.TotalMilliseconds >= budgetMs)
-                    yield return true;
+                // A row can be slow (the game's lookups cost more on some holes), so the budget is checked within it.
+                int x = 0;
+                while (x < w)
+                {
+                    if (Gone()) yield break;
+                    x = SampleSpan(y, x, w, layers, heights, sampled, budget, budgetMs);
+                    if (x < 0) yield break;
+                    if (budget.Elapsed.TotalMilliseconds >= budgetMs)
+                        yield return true;
+                }
             }
 
             if (Gone()) yield break;
@@ -133,27 +139,31 @@ namespace HenlosMinimap
         }
 
         /// <summary>
-        /// Samples one row of terrain; false (with <see cref="Error"/> set) when the sampler throws, which most likely
+        /// Samples row <paramref name="y"/> from <paramref name="x"/> until the row ends or the budget is spent;
+        /// returns where it stopped, or -1 (with <see cref="Error"/> set) when the sampler throws, which most likely
         /// means a game update changed what it reads. The job then ends without completing.
         /// </summary>
-        private bool SampleRow(int y, int w, byte[] layers, float[] heights, bool[] sampled)
+        private int SampleSpan(int y, int x, int w, byte[] layers, float[] heights, bool[] sampled, Stopwatch budget, float budgetMs)
         {
             try
             {
-                for (int x = 0; x < w; x++)
+                while (x < w)
                 {
                     (byte layer, float height) = _sample(x, y);
                     int i = y * w + x;
                     layers[i] = layer;
                     heights[i] = height;
                     sampled[i] = layer != MapRaster.NoTerrain;
+                    x++;
+                    if ((x & 15) == 0 && budget.Elapsed.TotalMilliseconds >= budgetMs)
+                        break;
                 }
-                return true;
+                return x;
             }
             catch (Exception e)
             {
                 Error = e;
-                return false;
+                return -1;
             }
         }
 
