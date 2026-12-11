@@ -90,8 +90,7 @@ namespace HenlosMinimap
                 try
                 {
                     byte[] png = ImageConversion.EncodeArrayToPNG(pixels, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, (uint)width, (uint)height);
-                    Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    File.WriteAllBytes(path, png);
+                    WriteAtomic(path, png);
                 }
                 catch (Exception e)
                 {
@@ -104,8 +103,7 @@ namespace HenlosMinimap
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllBytes(path, tex.EncodeToPNG());
+                WriteAtomic(path, tex.EncodeToPNG());
             }
             catch (Exception e)
             {
@@ -113,11 +111,60 @@ namespace HenlosMinimap
             }
         }
 
+        /// <summary>
+        /// Writes a whole file or nothing: to a temp file first, then moved over the old one. A quit or crash mid-save
+        /// leaves the old file (or none), never a cut-off one; a leftover temp file is tidied by <see cref="PruneTiles"/>.
+        /// </summary>
+        internal static void WriteAtomic(string path, byte[] bytes)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temp = path + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + TempSuffix;
+            try
+            {
+                File.WriteAllBytes(temp, bytes);
+                if (!File.Exists(path))
+                {
+                    File.Move(temp, path);
+                    return;
+                }
+                try
+                {
+                    File.Replace(temp, path, null);
+                }
+                catch (Exception e) when (!(e is UnauthorizedAccessException))
+                {
+                    // A runtime or file system without an atomic replace: swap as quickly as possible instead.
+                    File.Delete(path);
+                    File.Move(temp, path);
+                }
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); }
+                catch (Exception) { /* tidied later */ }
+            }
+        }
+
+        internal const string TempSuffix = ".tmp";
+
+        /// <summary>Deletes temp files left by a save cut short (older than an hour, so none still being written).</summary>
+        private static void DeleteStaleTemps(string folder)
+        {
+            if (!Directory.Exists(folder))
+                return;
+            DateTime cutoff = DateTime.UtcNow.AddHours(-1);
+            foreach (FileInfo f in new DirectoryInfo(folder).GetFiles("*" + TempSuffix))
+                if (f.LastWriteTimeUtc < cutoff)
+                    f.Delete();
+        }
+
         /// <summary>Deletes the oldest saved tiles until the tile folder is under <paramref name="limitBytes"/>.</summary>
         internal static void PruneTiles(long limitBytes)
         {
             try
             {
+                DeleteStaleTemps(Folder);
+                DeleteStaleTemps(TileFolder);
                 if (!Directory.Exists(TileFolder))
                     return;
                 FileInfo[] files = new DirectoryInfo(TileFolder).GetFiles("*.png");

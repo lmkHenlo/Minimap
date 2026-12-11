@@ -266,11 +266,16 @@ namespace HenlosMinimap
                 Bake(_pending.Style);
                 return;
             }
-            if (load.Error != null && !load.Error.StartsWith("saved at"))
+            if (load.RuntimeFailure)
             {
                 // This runtime can't decode on a worker: read saved maps the old way from now on.
                 _loadOnMainThread = true;
                 Plugin.Log.LogInfo($"Saved maps will be read on the main thread ({load.Error}).");
+            }
+            else if (load.Error != null && !load.Error.StartsWith("saved at"))
+            {
+                // Just this file (e.g. damaged): Unity tries it once; if it can't read it either, it is rebuilt and saved over.
+                Plugin.Log.LogInfo($"The saved map for {HoleContext.SceneName} could not be read on a worker ({load.Error}); trying it the slow way.");
             }
             LoadOnMainThread();
         }
