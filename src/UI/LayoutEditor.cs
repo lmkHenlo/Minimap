@@ -87,6 +87,7 @@ namespace HenlosMinimap
             if (Active)
                 return;
             Active = true;
+            EditInput.Tick(true);
             if (GameAccess.FeatureWorks(GameAccess.LayoutFeature))
                 CursorManager.SetCursorForceUnlocked(true);
             _outline.gameObject.SetActive(true);
@@ -99,6 +100,7 @@ namespace HenlosMinimap
             if (!Active)
                 return;
             Active = false;
+            EditInput.Tick(false);
             if (GameAccess.FeatureWorks(GameAccess.LayoutFeature))
                 CursorManager.SetCursorForceUnlocked(false);
             _outline.gameObject.SetActive(false);
@@ -120,6 +122,7 @@ namespace HenlosMinimap
         {
             if (!Active)
                 return;
+            EditInput.Tick(true); // a game menu closing during editing turns the mode off; turn it back on
             Mouse mouse = Mouse.current;
             if (mouse == null)
                 return;

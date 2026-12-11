@@ -50,8 +50,8 @@ namespace HenlosMinimap
                 PatchPowerBar();
             if (GameAccess.FeatureWorks(GameAccess.InputBlockFeature))
                 PatchInputGate();
-            else
-                Log.LogWarning("Game input is not paused while editing the layout in this version of the game; clicks there may also reach the game.");
+            if (!GameAccess.FeatureWorks(GameAccess.MenuInputFeature) && !GameAccess.FeatureWorks(GameAccess.InputBlockFeature))
+                Log.LogWarning("Game input is not paused while editing the layout in this version of the game; clicks and movement there may also reach the game.");
             if (GameAccess.FeatureWorks(GameAccess.PlaceHooksFeature))
                 PatchPlaces();
             if (GameAccess.FeatureWorks(GameAccess.HudStyleFeature) && GameAccess.FeatureWorks(GameAccess.HudHookFeature))

@@ -39,7 +39,7 @@ To install by hand, put `HenlosMinimap.dll` in `BepInEx/plugins/HenlosMinimap/`.
 ## Usage
 
 - **F7** turns layout editing on and off. While editing:
-  - the cursor is free and the game ignores your clicks;
+  - the cursor is free and your golfer stops, as in the game's own menus, so clicks and keys don't reach the game;
   - drag the map to move it;
   - drag the yellow dot at its top-right corner to resize it;
   - use the mouse wheel over the map to zoom;

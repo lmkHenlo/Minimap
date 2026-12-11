@@ -94,7 +94,9 @@ With `DebugDumpKey` set:
 
 - [ ] F7 frees the cursor and highlights the minimap with a yellow handle at its top-right corner.
 - [ ] Dragging the map moves it; dragging the handle resizes it (shape kept); the mouse wheel over the map zooms; on release it snaps to edges and a 1% grid.
-- [ ] While editing, clicking and holding never swings, walks, or uses an item. Check whether the camera turns when the mouse moves; note it if so.
+- [ ] While editing, clicking and holding never swings, walks, or uses an item, and the camera does not turn when the mouse moves.
+- [ ] Hold a movement key (e.g. W), press F7 while still holding it, then let go: the golfer stops and stays still until editing ends. Same with the left stick on a gamepad.
+- [ ] Open the pause menu, then press F7 and F7 again: the pause menu still works (closes, buttons respond) and movement comes back only when it closes.
 - [ ] Right-click on the map shows "Reset position"; clicking it puts the map back at the middle of the left edge.
 - [ ] A fresh install (delete `com.henlosminimap.cfg`) starts the map at the middle of the left edge, clear of the progress bar, control prompts, swing power meter and swing-stance speed. Also open the text chat, the quick-chat menu and talk on voice chat, and check none of them sit under the map.
 - [ ] F7 again locks the cursor and play carries on normally.
