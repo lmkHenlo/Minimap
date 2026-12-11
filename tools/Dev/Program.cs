@@ -26,7 +26,7 @@ namespace HenlosMinimap.Dev
                         Console.Error.WriteLine("check needs the game's Managed folder.");
                         return 2;
                     }
-                    return Check(args[1]);
+                    return Check(args[1], args.Length > 2 ? args[2] : Path.Combine("bin", "Release", "HenlosMinimap.dll"));
                 case "il":
                     return Il(args[1], args[2], args[3]);
                 case "calls":
@@ -79,6 +79,40 @@ namespace HenlosMinimap.Dev
                         Console.WriteLine($"  method {(m.IsPublic ? "public " : "")}{(m.IsStatic ? "static " : "")}{m.Name}({m.Parameters.Count})");
             }
             return 0;
+        }
+
+        /// <summary>Resolves every game member the plugin's IL refers to; adds the ones the game no longer has.</summary>
+        private static int CheckPluginRefs(string managedDir, string pluginDll, List<string> problems)
+        {
+            var resolver = new DefaultAssemblyResolver();
+            resolver.AddSearchDirectory(managedDir);
+            resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(pluginDll)));
+            using AssemblyDefinition plugin = AssemblyDefinition.ReadAssembly(pluginDll, new ReaderParameters { AssemblyResolver = resolver });
+            var seen = new HashSet<string>();
+            foreach (TypeDefinition t in plugin.MainModule.GetTypes())
+            foreach (MethodDefinition m in t.Methods)
+            {
+                if (!m.HasBody)
+                    continue;
+                foreach (Mono.Cecil.Cil.Instruction ins in m.Body.Instructions)
+                {
+                    if (!(ins.Operand is MemberReference r))
+                        continue;
+                    TypeReference owner = r as TypeReference ?? r.DeclaringType;
+                    string scope = owner?.Scope?.Name ?? "";
+                    if (!(scope.StartsWith("GameAssembly") || scope.StartsWith("Mirror") || scope.StartsWith("SharedAssembly")))
+                        continue;
+                    if (!seen.Add(r.FullName))
+                        continue;
+                    bool found;
+                    try { found = r is TypeReference tr ? tr.Resolve() != null : r is MethodReference mr ? mr.Resolve() != null : r is FieldReference fr && fr.Resolve() != null; }
+                    catch (AssemblyResolutionException) { found = false; }
+                    if (!found)
+                        problems.Add($"{r.FullName} (used by {t.Name}.{m.Name})");
+                }
+            }
+            resolver.Dispose();
+            return seen.Count;
         }
 
         /// <summary>
@@ -151,8 +185,12 @@ namespace HenlosMinimap.Dev
             return 0;
         }
 
-        /// <summary>The same checks GameAccess.Init makes at startup, done on the game's DLL on disk.</summary>
-        private static int Check(string managedDir)
+        /// <summary>
+        /// The same checks GameAccess.Init makes at startup, done on the game's DLL on disk; then, when the built
+        /// plugin is there, every game member it uses directly (as <c>refs</c> lists them) is resolved against the
+        /// game's DLLs too, signature included, so an undeclared member that an update removed is caught as well.
+        /// </summary>
+        private static int Check(string managedDir, string pluginDll)
         {
             string path = Path.Combine(managedDir, "GameAssembly.dll");
             using AssemblyDefinition game = AssemblyDefinition.ReadAssembly(path);
@@ -189,9 +227,12 @@ namespace HenlosMinimap.Dev
                 }
             }
 
+            int used = File.Exists(pluginDll) ? CheckPluginRefs(managedDir, pluginDll, problems) : -1;
+            if (used < 0)
+                Console.WriteLine($"No built plugin at {pluginDll}: only the declared members are checked.");
             if (problems.Count == 0)
             {
-                Console.WriteLine($"All members found ({GameAccess.Needs.Length} checked).");
+                Console.WriteLine($"All members found ({GameAccess.Needs.Length} declared{(used >= 0 ? $", {used} used by the plugin" : "")} checked).");
                 return 0;
             }
             foreach (string p in problems) Console.WriteLine("MISSING: " + p);
