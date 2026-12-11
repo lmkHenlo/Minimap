@@ -70,7 +70,7 @@ little points at the game; a slow step names the part of the mod to look at.
 - Map uploads (log Dec 11): every load or new map cost one 8-14 ms frame, the upload of a 25-36 MB texture.
   The map is now a GPU-only RenderTexture filled up to 4 MB per frame (Graphics.CopyTexture). Each frame's
   pieces are packed into one staging atlas 1024 wide and 64, 256 or 1024 rows tall, so at most 9 staging textures
-  ever exist (log Dec 11 17:05Z: making one per band size cost the first lava steps 9-12 ms). Bands are in bands of 32 rows per mip level (`UploadPlan`); a lava step copies only the bands of
+  ever exist (log Dec 11 17:05Z: making one per band size cost the first lava steps 9-12 ms). The map goes in bands of 32 rows per mip level (`UploadPlan`); a lava step copies only the bands of
   blocks it changed. A 2788 x 3255 map takes about 13 frames to appear. Where region copies aren't supported, or
   anything fails, it falls back to the one-shot upload.
 - Map detail no longer follows the zoom or minimap size (only the screen height), so changing them never
