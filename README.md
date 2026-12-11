@@ -24,11 +24,11 @@ The minimap shows:
 - **Other players.** Teammates appear as red or blue triangles and stay on the map's edge when far away. Opponents appear as smaller grey triangles that fade with distance. Other players' balls can be switched on.
 - **Your ball.** A ring that pulses while the ball is moving, and stays on the map's edge when it is off the map.
 - **The flag and tee.** The hole is a white disc with a flag on it; the tee is a tee peg.
-- **The shot line.** While you are lined up at your ball, a line shows where the ball lands at every power from none to full, coloured by the ground it lands on. Water, lava and out of bounds have their own colours. The line comes from the same prediction the game uses for the coloured bands on its power bar, so it updates at once when you change club, pitch, aim or form. While you charge, a dot shows where the current power lands, and a tick marks the power that reaches the flag.
-- **The reach area.** When you are away from your ball and it has stopped, a shaded area shows how far it can go at full power in every direction, tinted by where it would land.
+- **The shot line (optional, off by default: `ShowRibbon`).** While you are lined up at your ball, a line shows where the ball lands at every power from none to full, coloured by the ground it lands on. Water, lava and out of bounds have their own colours. The line comes from the same prediction the game uses for the coloured bands on its power bar, so it updates at once when you change club, pitch, aim or form. While you charge, a dot shows where the current power lands, and a tick marks the power that reaches the flag.
+- **The reach area (optional, off by default: `ShowReachFan`).** When you are away from your ball and it has stopped, a shaded area shows how far it can go at full power in every direction, tinted by where it would land.
 - **An info strip.** It shows the distance to the pin, the wind's direction and speed, and the carry (or, for putts, the roll) of the shot you are lining up. It uses the game's own HUD font, and the wind is a small copy of the game's wind badge (same colours, turned to match the map).
 
-By default the map turns with the camera, so the way you look is always up, like GTA V's minimap. It can be switched to north-up. While you are lined up, it zooms out so the whole shot line fits, then eases back.
+By default the map turns with the camera, so the way you look is always up, like GTA V's minimap. It can be switched to north-up. With the shot line switched on, the map zooms out while you are lined up so the whole line fits, then eases back.
 
 ## Install
 
@@ -76,8 +76,8 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | Markers | ShowCheckpoints | true | Show checkpoints; yours is green. |
 | Markers | ShowJumpPads | true | Show jump pads as the game's amber five-sided pad with a chevron, pointing the way they launch you; a rounded square with a ring for pads that launch straight up. |
 | Markers | EdgePointers | true | Keep the flag, your ball and teammates on the edge when they are off the map. |
-| ShotRange | ShowRibbon | true | Show the shot line while lined up. |
-| ShotRange | ShowReachFan | true | Show the reach area when away from your ball. |
+| ShotRange | ShowRibbon | false | Show the shot line while lined up. CARRY under the map works either way. |
+| ShotRange | ShowReachFan | false | Show the reach area when away from your ball. |
 | ShotRange | ShowFlagTick | true | Mark the power that reaches the flag. |
 | ShotRange | FanDirections | 32 | Directions the reach area is worked out in (8–64). |
 | InfoStrip | ShowDistanceToPin, ShowWind, ShowCarry | true | What the strip shows. |
@@ -97,7 +97,7 @@ saved in `BepInEx/cache/HenlosMinimap/tiles/`, which is kept under 256 MB by del
 - **Full swings show where the ball first lands, not where it stops.** Bounces and roll after landing are not predicted. Putts show where the ball stops.
 - **Only the ground is tested along the flight.** Trees, props and buildings in the ball's path are not, so a shot can clip something the line passes over.
 - **Free-standing props and trees are not on the map.** The map is built from terrain data. Roads, paths and building footprints the terrain marks are shown; other objects are not.
-- **The reach area goes beyond what the base game shows.** The game itself never shows how far your ball can go in every direction. Switch it off with `ShowReachFan` if you prefer.
+- **The reach area goes beyond what the base game shows.** The game itself never shows how far your ball can go in every direction. It is off by default; switch it on with `ShowReachFan`.
 - Not supported: VR, dragging with a gamepad (set the position in the config instead), and the effect of items on shots.
 
 ## Maintainers

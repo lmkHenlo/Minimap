@@ -78,8 +78,8 @@ namespace HenlosMinimap
             ShowJumpPads = cfg.Bind("Markers", "ShowJumpPads", true, "Show jump pads, pointing the way they launch you (a ring for pads that launch straight up).");
             EdgePointers = cfg.Bind("Markers", "EdgePointers", true, "Keep the flag, your ball and teammates on the map's edge when they are off the map.");
 
-            ShowRibbon = cfg.Bind("ShotRange", "ShowRibbon", true, "Show where your shot lands at each power while you are lined up at your ball.");
-            ShowReachFan = cfg.Bind("ShotRange", "ShowReachFan", true, "Show the area your ball can reach when you are away from it.");
+            ShowRibbon = cfg.Bind("ShotRange", "ShowRibbon", false, "Show the shot line: where your shot lands at each power while you are lined up at your ball. CARRY under the map works either way.");
+            ShowReachFan = cfg.Bind("ShotRange", "ShowReachFan", false, "Show the reach area: how far your ball can go in every direction, while you are away from it.");
             ShowFlagTick = cfg.Bind("ShotRange", "ShowFlagTick", true, "Mark the power that reaches the flag on the shot line.");
             FanDirections = cfg.Bind("ShotRange", "FanDirections", 32, new ConfigDescription("How many directions the reach area is worked out in.", new AcceptableValueRange<int>(8, 64)));
 

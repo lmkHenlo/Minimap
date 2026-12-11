@@ -16,7 +16,7 @@ namespace HenlosMinimap
 
         internal static void OnSetTerrainLayers()
         {
-            if (_disabled || !Settings.ShowRibbon.Value)
+            if (_disabled || !ShotDisplay.ReadEstimate(Settings.ShowRibbon.Value, Settings.ShowCarry.Value))
                 return;
             try
             {
@@ -50,7 +50,7 @@ namespace HenlosMinimap
         {
             PlayerGolfer golfer = GameManager.LocalPlayerAsGolfer;
             bool aiming = golfer != null && golfer.IsAimingSwing;
-            Model.Sync(aiming, !_disabled && Settings.ShowRibbon.Value, HoleContext.Generation, Time.unscaledTime);
+            Model.Sync(aiming, !_disabled && ShotDisplay.ReadEstimate(Settings.ShowRibbon.Value, Settings.ShowCarry.Value), HoleContext.Generation, Time.unscaledTime);
         }
 
         internal static void OnHide()

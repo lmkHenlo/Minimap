@@ -23,6 +23,7 @@ namespace HenlosMinimap.Dev
             IconTests();
             HudStyleTests();
             HitchTests();
+            ShotDisplayTests();
             DefaultLayoutTests();
             PlacesTests();
             JumpPadTests();

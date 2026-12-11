@@ -9,7 +9,8 @@ Install for testing: build with `pwsh ./build.ps1 -BepInExCore "<r2modman profil
 ## Task 1: Loads
 
 - [ ] `LogOutput.log` shows `Henlo's Minimap 0.1.0 loaded.` and no `Not found in this version of the game` lines.
-- [ ] `BepInEx/config/com.henlosminimap.cfg` exists with the defaults (EditLayoutKey = F2, Units = Metres, ShowReachFan = true).
+- [ ] `BepInEx/config/com.henlosminimap.cfg` exists with the defaults (EditLayoutKey = F2, Units = Metres, ShowRibbon = false, ShowReachFan = false).
+- [ ] With the defaults, no shot line or reach area appears, the map does not zoom out while lined up, and CARRY (or ROLL) still shows under the map while lined up. Switch `ShowRibbon` and `ShowReachFan` on for the shot line and reach area checks below.
 
 ## Task 4: Hole map bake
 
