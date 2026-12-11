@@ -90,6 +90,13 @@ namespace HenlosMinimap
         internal float OffsetFraction;
         internal bool EdgePointers;
         internal bool ShowOwnBall;
+        /// <summary>Spectating a player: the map follows them, they are the centre arrow, and their ball is shown.</summary>
+        internal bool HasSpectated;
+        internal Vector3 SpectatedPos;
+        /// <summary>The way they face (Unity yaw).</summary>
+        internal float SpectatedYawDeg;
+        internal Vector3? SpectatedBall;
+        internal bool SpectatedBallMoving;
     }
 
     /// <summary>The minimap's contents for one frame. Reused every frame; never reallocated.</summary>
@@ -127,6 +134,8 @@ namespace HenlosMinimap
         internal bool TeammatesOnly;
         internal bool ShowOtherBalls;
         internal bool EdgePointers;
+        /// <summary>The player you spectate (their <see cref="PlayerSnapshot.Id"/>), 0 for none: drawn as the centre arrow instead.</summary>
+        internal int SpectatedId;
     }
 
     /// <summary>Turns <see cref="ViewInputs"/> into a <see cref="ViewState"/>. Pure, so it is tested without the game.</summary>
@@ -162,9 +171,11 @@ namespace HenlosMinimap
             if (!inputs.HasLocal)
                 return;
             state.Visible = true;
+            bool following = inputs.IsSpectating && inputs.HasSpectated;
+            Vector3 centre = following ? inputs.SpectatedPos : inputs.LocalPos;
             state.Frame = new MapFrame
             {
-                CentreWorld = new Vector2(inputs.LocalPos.x, inputs.LocalPos.z),
+                CentreWorld = new Vector2(centre.x, centre.z),
                 YawDeg = inputs.RotateWithCamera ? inputs.CameraYawDeg : 0f,
                 MetresAcross = inputs.MetresAcross,
                 SizePx = inputs.SizePx,
@@ -177,24 +188,26 @@ namespace HenlosMinimap
 
             addOthers?.Invoke(state);
 
-            if (inputs.ShowOwnBall && inputs.OwnBall.HasValue)
+            // While following a player, "your" ball is theirs.
+            Vector3? ball = following ? inputs.SpectatedBall : inputs.OwnBall;
+            if (inputs.ShowOwnBall && ball.HasValue)
             {
                 int before = state.MarkerCount;
-                AddPoint(state, MarkerKind.OwnBall, inputs.OwnBall.Value, half, inputs.EdgePointers);
+                AddPoint(state, MarkerKind.OwnBall, ball.Value, half, inputs.EdgePointers);
                 if (state.MarkerCount > before)
-                    state.Markers[before].Moving = inputs.BallMoving;
+                    state.Markers[before].Moving = following ? inputs.SpectatedBallMoving : inputs.BallMoving;
             }
 
             if (inputs.HasCup)
                 AddPoint(state, MarkerKind.Flag, inputs.Cup, half, inputs.EdgePointers);
 
-            if (!inputs.IsSpectating)
+            if (!inputs.IsSpectating || following)
             {
                 state.Add(new MarkerState
                 {
                     Kind = MarkerKind.LocalArrow,
                     MapPos = state.Frame.WorldToMap(state.Frame.CentreWorld),
-                    RotationDeg = HeadingRotation(inputs.CameraYawDeg, state.Frame.YawDeg),
+                    RotationDeg = HeadingRotation(following ? inputs.SpectatedYawDeg : inputs.CameraYawDeg, state.Frame.YawDeg),
                     Scale = 1f,
                     Alpha = 1f,
                 });
@@ -215,7 +228,7 @@ namespace HenlosMinimap
                 for (int i = 0; i < players.Count; i++)
                 {
                     ref readonly TrackedPlayer p = ref players[i];
-                    if (!p.Snapshot.HasBall || (options.TeammatesOnly && !IsTeammate(p.Snapshot.Team, options.LocalTeam)))
+                    if (!p.Snapshot.HasBall || IsSpectated(p.Snapshot, options) || (options.TeammatesOnly && !IsTeammate(p.Snapshot.Team, options.LocalTeam)))
                         continue;
                     AddPoint(state, MarkerKind.OtherBall, p.Snapshot.Ball, half, false, 0f, 1f, 1f, (byte)p.Snapshot.Team);
                 }
@@ -226,7 +239,7 @@ namespace HenlosMinimap
                 for (int i = 0; i < players.Count; i++)
                 {
                     ref readonly TrackedPlayer p = ref players[i];
-                    if (!Shown(p.Snapshot) || IsTeammate(p.Snapshot.Team, options.LocalTeam))
+                    if (!Shown(p.Snapshot) || IsSpectated(p.Snapshot, options) || IsTeammate(p.Snapshot.Team, options.LocalTeam))
                         continue;
                     float metres = Vector2.Distance(new Vector2(p.SmoothPos.x, p.SmoothPos.z), new Vector2(localPos.x, localPos.z));
                     AddPoint(state, MarkerKind.Opponent, p.SmoothPos, half, false,
@@ -237,7 +250,7 @@ namespace HenlosMinimap
             for (int i = 0; i < players.Count; i++)
             {
                 ref readonly TrackedPlayer p = ref players[i];
-                if (!Shown(p.Snapshot) || !IsTeammate(p.Snapshot.Team, options.LocalTeam))
+                if (!Shown(p.Snapshot) || IsSpectated(p.Snapshot, options) || !IsTeammate(p.Snapshot.Team, options.LocalTeam))
                     continue;
                 AddPoint(state, MarkerKind.Teammate, p.SmoothPos, half, options.EdgePointers,
                          HeadingRotation(p.SmoothYaw, state.Frame.YawDeg), 1f, 1f, (byte)p.Snapshot.Team);
@@ -269,6 +282,8 @@ namespace HenlosMinimap
 
         /// <summary>Whether another player may be drawn: spawned, not spectating, and not invisible (smoke bomb).</summary>
         internal static bool Shown(in PlayerSnapshot p) => p.Visible && !p.Invisible;
+
+        private static bool IsSpectated(in PlayerSnapshot p, in OthersOptions options) => options.SpectatedId != 0 && p.Id == options.SpectatedId;
 
         internal static bool IsTeammate(Team theirs, Team mine) => theirs != Team.None && theirs == mine;
 

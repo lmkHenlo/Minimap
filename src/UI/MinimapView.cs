@@ -168,6 +168,19 @@ namespace HenlosMinimap
             inputs.IsSpectating = spectator != null && spectator.IsSpectating;
             Camera cam = Camera.main;
             inputs.LocalPos = inputs.IsSpectating && cam != null ? cam.transform.position : local.transform.position;
+            PlayerInfo watched = Spectated();
+            if (watched != null)
+            {
+                inputs.HasSpectated = true;
+                inputs.SpectatedPos = watched.transform.position;
+                inputs.SpectatedYawDeg = watched.transform.eulerAngles.y;
+                GolfBall theirs = watched.AsGolfer != null ? watched.AsGolfer.OwnBall : null;
+                if (theirs != null)
+                {
+                    inputs.SpectatedBall = theirs.transform.position;
+                    inputs.SpectatedBallMoving = !theirs.IsStationary;
+                }
+            }
 
             float targetYaw = GameAccess.TryGetCameraYaw(out float yaw) ? yaw : cam != null ? cam.transform.eulerAngles.y : 0f;
             if (!_yawInitialised)
@@ -193,6 +206,16 @@ namespace HenlosMinimap
                 inputs.BallMoving = !ball.IsStationary;
             }
             return inputs;
+        }
+
+        /// <summary>The player you are spectating, or null (not spectating, or watching the hole rather than a player).</summary>
+        internal static PlayerInfo Spectated()
+        {
+            PlayerSpectator spectator = GameManager.LocalPlayerAsSpectator;
+            if (spectator == null || !spectator.IsSpectating)
+                return null;
+            PlayerInfo target = spectator.TargetPlayer;
+            return target != null && target != GameManager.LocalPlayerInfo ? target : null;
         }
 
         private void UpdateMap()

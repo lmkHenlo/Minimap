@@ -146,7 +146,11 @@ namespace HenlosMinimap
                 ShowOtherBalls = Settings.ShowOtherBalls.Value,
                 EdgePointers = Settings.EdgePointers.Value,
             };
-            Vector3 local = GameManager.LocalPlayerInfo != null ? GameManager.LocalPlayerInfo.transform.position : Vector3.zero;
+            PlayerInfo watched = MinimapView.Spectated();
+            if (watched != null)
+                options.SpectatedId = watched.GetInstanceID();
+            // Opponents fade with distance from whoever the map follows (you, or the player you watch).
+            var local = new Vector3(state.Frame.CentreWorld.x, 0f, state.Frame.CentreWorld.y);
             // Item boxes and checkpoints first, so players and balls draw over them.
             ViewModel.AddPlaces(state, _places.Places, new PlaceOptions
             {
