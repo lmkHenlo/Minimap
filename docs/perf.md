@@ -67,6 +67,10 @@ little points at the game; a slow step names the part of the mod to look at.
   recolour draws (checked in tools/Dev for rising, falling and pool levels, mipmaps included). In tools/Dev, a
   5 cm step on a 1600 x 1600 map took 61 ms instead of 1159 ms. The first recolour on a hole after building or
   loading its map is still a full one. Still to measure in game: the `(N shoreline-only)` colouring average.
+- Lava on a big map (log Dec 11, No Man's Land 2788 x 3255): 180 ms per step, mostly one pass over all 9 M pixels
+  to find the few that turn. Each 32 x 32 block now keeps its lowest and highest ground (inside pools and outside
+  apart), and a step only looks at blocks whose range the level crossed. tools/Dev: a 5 cm step on 1600 x 1600
+  looks at under 1/8 of the pixels; results stay bit-for-bit those of a full recolour.
 - Lava on pool holes (log Dec 11, maps at 0.25 m/px): colouring per 5 cm step was 40 ms on Spire (no pools)
   but 691-972 ms on Brimstone, Courtyard and Jacuzzi, because every step tested every pixel against every pool's
   outline. The pool each pixel lies in is now worked out once and reused while the outlines stay put (only levels

@@ -32,6 +32,7 @@ namespace HenlosMinimap
         private Color32[][] _workerMips;
         private bool _workerInPlace;
         private int _workerChanged;
+        private int _workerScanned;
 
         internal bool Cancelled => _cancelled;
         internal bool Completed { get; private set; }
@@ -45,6 +46,8 @@ namespace HenlosMinimap
         internal bool InPlace { get; private set; }
         /// <summary>With <see cref="InPlace"/>: how many pixels turned to or from water.</summary>
         internal int ChangedPixels { get; private set; }
+        /// <summary>With <see cref="InPlace"/>: how many pixels it looked at to find the ones that turned.</summary>
+        internal int ScannedPixels { get; private set; }
 
         /// <param name="buffers">Arrays from a finished job of the same size to fill again, instead of allocating.</param>
         internal BakeJob(int generation, MapRaster raster, Func<int, int, (byte layer, float height)> sample,
@@ -128,6 +131,7 @@ namespace HenlosMinimap
             Mips = _workerMips;
             InPlace = _workerInPlace;
             ChangedPixels = _workerChanged;
+            ScannedPixels = _workerScanned;
             Completed = true;
         }
 
@@ -188,6 +192,7 @@ namespace HenlosMinimap
                 _workerMips = patched;
                 _workerInPlace = true;
                 _workerChanged = changed;
+                _workerScanned = Raster.LastScanned;
                 return;
             }
 

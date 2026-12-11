@@ -90,6 +90,19 @@ namespace HenlosMinimap.Dev
             double plain = StepMs(mid, midGround, noPools), pooledMs = StepMs(mid, midGround, withPools);
             Check(pooledMs < plain * 3 + 15, $"a lava step with 8 pools costs about the same as with none ({pooledMs:0} ms vs {plain:0} ms)");
 
+            // Only a pool's level moves: exact. The water type changes (lava to water): exact, the whole map is looked at.
+            var poolUp = moved;
+            poolUp.Pools = new List<WaterPool> { new WaterPool(Matrix4x4.identity, new Vector2(100f, 30f), new Vector2(150f, 80f), 3.6f, OutOfBoundsHazard.Water) };
+            var pUp = Run(new BakeJob(1, shown.Raster, null, poolUp, polygons, buildMips: true, buffers: new BakeBuffers(shift.Output, shift.Mips)));
+            BakeJob pUpRef = Run(new BakeJob(1, new MapRaster(n, n, 0.4f, Vector2.zero), ground, poolUp, polygons, buildMips: true));
+            Check(pUp.InPlace && SameAll(pUp.Output, pUpRef.Output), "only a pool rising recolours in place exactly");
+            Check(pUp.ScannedPixels < n * n / 3, $"and only looks around that pool ({pUp.ScannedPixels} of {n * n} pixels)");
+            var toWater = poolUp;
+            toWater.WaterType = OutOfBoundsHazard.Water;
+            var tw = Run(new BakeJob(1, shown.Raster, null, toWater, polygons, buildMips: true, buffers: new BakeBuffers(pUp.Output, pUp.Mips)));
+            BakeJob twRef = Run(new BakeJob(1, new MapRaster(n, n, 0.4f, Vector2.zero), ground, toWater, polygons, buildMips: true));
+            Check(tw.InPlace && SameAll(tw.Output, twRef.Output) && tw.ScannedPixels == n * n, "a change of water type looks at every pixel, exactly");
+
             // Much cheaper than a full recolour on a big map.
             const int big = 1600;
             System.Func<int, int, (byte, float)> bigGround = (x, y) => ((byte)((x / 40 + y / 30) % 4), (x + y) * 0.005f + Mathf.Sin(x * 0.02f) * 2f);
@@ -105,6 +118,7 @@ namespace HenlosMinimap.Dev
             timer.Restart();
             BakeJob part = Run(new BakeJob(1, bigShown.Raster, null, bigStep, null, buildMips: true, buffers: new BakeBuffers(full.Output, full.Mips)));
             double partMs = timer.Elapsed.TotalMilliseconds;
+            Check(part.ScannedPixels < big * big / 8, $"a 5 cm step looks only near the shoreline ({part.ScannedPixels} of {big * big} pixels)");
             Check(part.InPlace && partMs < fullMs / 4, $"a 5 cm step on a 1600 x 1600 map is much cheaper in place ({partMs:0} ms vs {fullMs:0} ms)");
         }
 
