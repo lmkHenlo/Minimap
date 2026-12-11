@@ -31,6 +31,7 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] There are no visible lines, rectangles or colour steps where tiles meet, or where tiles meet the whole-hole map, at any opacity setting.
 - [ ] Tiles never flash: not while lining up (auto zoom), not while lava or water rises, not when turning or walking.
 - [ ] At the default size and zoom no detail tiles are built (no `Detail tiles` line).
+- [ ] With the large, close-zoomed minimap, open and close the full map and zoom it in several times: each `Detail tiles ... at N m/px` line shows once per level on a hole (not on every switch), and switching back shows the tiles at once without a hitch.
 - [ ] Moving across the hole: new tiles appear ahead without hitches; frame time stays steady while tiles are built (record in `docs/perf.md`).
 - [ ] On a lava or rising-water hole, tiles keep showing while the level rises and are replaced with the new level shortly after.
 - [ ] Revisiting a hole: tiles in view appear almost at once (loaded from `BepInEx/cache/HenlosMinimap/tiles/`).

@@ -71,9 +71,9 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | Layout | ResetLayout | false | Set to true to put the minimap back in its default place; it turns itself off. |
 | Map | RotateWithCamera | true | Turn the map with the camera; off is north-up. |
 | Map | ZoomMeters | 160 | Metres of the hole shown from top to bottom (60–600). |
-| Map | AutoZoomWhileAiming | true | Zoom out while lined up so the whole shot line fits. |
-| Map | Hillshade | true | Shade slopes. |
-| Map | ShowBoundary | true | Shade the ground just inside the edge of the playable area (a soft shadow, about 2 m). |
+| Map | AutoZoomWhileAiming | true | Zoom out while lined up so the whole shot line fits. Needs `ShowRibbon`. |
+| Map | Hillshade | true | Shade slopes. Applies from the next hole. |
+| Map | ShowBoundary | true | Shade the ground just inside the edge of the playable area (a soft shadow, about 2 m). Applies from the next hole. |
 | Markers | ShowOtherPlayers | true | Show other players. |
 | Markers | TeammatesOnly | false | In team matches, show only teammates. |
 | Markers | ShowOtherBalls | false | Show other players' balls. |
@@ -90,8 +90,8 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | ShotRange | FanDirections | 32 | Directions the reach area is worked out in (8–64). |
 | InfoStrip | ShowDistanceToPin, ShowWind, ShowCarry | true | What the strip shows. |
 | InfoStrip | Units | Metres | `Metres` or `Yards`. |
-| Advanced | MapDetailOverride | 0 | Map detail in metres per map pixel. 0 = automatic (matched to the screen height; changing the zoom or minimap size never rebuilds saved maps). |
-| Advanced | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map. |
+| Advanced | MapDetailOverride | 0 | Map detail in metres per map pixel. 0 = automatic (matched to the screen height; changing the zoom or minimap size never rebuilds saved maps). Applies from the next hole. |
+| Advanced | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map and its detail tiles. |
 | Advanced | WaterStepMetres | 0.05 | How far water and lava move before the map is recoloured (0.01–1 m). Smaller follows the shoreline more closely. |
 | Advanced | ClearMapCache | false | Set to true to delete the saved maps; it turns itself off. |
 | Advanced | DebugDumpKey | (none) | Key that saves the current map as a PNG and logs a shot-line check. |
@@ -126,7 +126,7 @@ saved in `BepInEx/cache/HenlosMinimap/tiles/`, which is kept under 256 MB by del
 `tools/Dev` is a small developer tool:
 
 - `dotnet run --project tools/Dev -- test` runs the unit tests. They need no game.
-- `dotnet run --project tools/Dev -- check "<game>\Super Battle Golf_Data\Managed"` confirms that the game still has every member the mod depends on. Run it after each game update.
+- `dotnet run --project tools/Dev -- check "<game>\Super Battle Golf_Data\Managed"` confirms that the game still has every member the mod declares and, once the plugin is built (`bin/Release`), every game member the built plugin uses. Run it after each game update.
 - `docs/ingame-checklist.md` lists the checks that need the game. Timing lines in the log need `Advanced > LogTimings = true`.
 
 ## Contributing

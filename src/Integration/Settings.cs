@@ -75,15 +75,15 @@ namespace HenlosMinimap
 
             RotateWithCamera = cfg.Bind("Map", "RotateWithCamera", true, "Turn the map with the camera so the way you look is always up. Off shows north up.");
             ZoomMeters = cfg.Bind("Map", "ZoomMeters", 160f, new ConfigDescription("How many metres of the hole the minimap shows from top to bottom.", new AcceptableValueRange<float>(60f, 600f)));
-            AutoZoomWhileAiming = cfg.Bind("Map", "AutoZoomWhileAiming", true, "Zoom out while lined up at your ball so the whole shot line fits.");
-            Hillshade = cfg.Bind("Map", "Hillshade", true, "Shade slopes so hills and dips are visible on the map.");
-            ShowBoundary = cfg.Bind("Map", "ShowBoundary", true, "Shade the ground just inside the edge of the playable area (a soft shadow, about 2 m).");
+            AutoZoomWhileAiming = cfg.Bind("Map", "AutoZoomWhileAiming", true, "Zoom out while lined up at your ball so the whole shot line fits. Needs ShowRibbon.");
+            Hillshade = cfg.Bind("Map", "Hillshade", true, "Shade slopes so hills and dips are visible on the map. Applies from the next hole.");
+            ShowBoundary = cfg.Bind("Map", "ShowBoundary", true, "Shade the ground just inside the edge of the playable area (a soft shadow, about 2 m). Applies from the next hole.");
 
             ShowOtherPlayers = cfg.Bind("Markers", "ShowOtherPlayers", true, "Show other players on the map.");
             TeammatesOnly = cfg.Bind("Markers", "TeammatesOnly", false, "In team matches, show only your teammates.");
             ShowOtherBalls = cfg.Bind("Markers", "ShowOtherBalls", false, "Show other players' balls.");
             ShowOwnBall = cfg.Bind("Markers", "ShowOwnBall", true, "Show your own ball.");
-            ShowItemBoxes = cfg.Bind("Markers", "ShowItemBoxes", true, "Show item boxes, coloured by type (purple regular, orange mobility, cyan jump); dimmed while refilling.");
+            ShowItemBoxes = cfg.Bind("Markers", "ShowItemBoxes", true, "Show item boxes, coloured by type (blue-violet regular, salmon-orange mobility, yellow-orange jump); dimmed while refilling.");
             ShowCheckpoints = cfg.Bind("Markers", "ShowCheckpoints", true, "Show checkpoints; yours is green.");
             ShowJumpPads = cfg.Bind("Markers", "ShowJumpPads", true, "Show jump pads, pointing the way they launch you (a ring for pads that launch straight up).");
             EdgePointers = cfg.Bind("Markers", "EdgePointers", true, "Keep the flag, your ball and teammates on the map's edge when they are off the map.");
@@ -100,8 +100,8 @@ namespace HenlosMinimap
             ShowCarry = cfg.Bind("InfoStrip", "ShowCarry", true, "Show the predicted carry of the shot you are charging under the map.");
             Units = cfg.Bind("InfoStrip", "Units", DistanceUnit.Metres, "Units for distances.");
 
-            MapDetailOverride = cfg.Bind("Advanced", "MapDetailOverride", 0f, new ConfigDescription("Map detail in metres of ground per map pixel. 0 = automatic: matched to the screen height (the default zoom and minimap size), so changing the zoom or the minimap's size never rebuilds saved maps; detail tiles sharpen close zooms (maps are at most 4096 px a side). Set 0.1-2 to fix it; smaller is sharper but slower to build.", new AcceptableValueRange<float>(0f, 2f)));
-            MapBudgetMs = cfg.Bind("Advanced", "MapBudgetMs", 2f, new ConfigDescription("Milliseconds per frame spent building a new hole's map.", new AcceptableValueRange<float>(0.5f, 8f)));
+            MapDetailOverride = cfg.Bind("Advanced", "MapDetailOverride", 0f, new ConfigDescription("Map detail in metres of ground per map pixel. 0 = automatic: matched to the screen height (the default zoom and minimap size), so changing the zoom or the minimap's size never rebuilds saved maps; detail tiles sharpen close zooms (maps are at most 4096 px a side). Set 0.1-2 to fix it; smaller is sharper but slower to build. Applies from the next hole.", new AcceptableValueRange<float>(0f, 2f)));
+            MapBudgetMs = cfg.Bind("Advanced", "MapBudgetMs", 2f, new ConfigDescription("Milliseconds per frame spent building a new hole's map and its detail tiles.", new AcceptableValueRange<float>(0.5f, 8f)));
             WaterStepMetres = cfg.Bind("Advanced", "WaterStepMetres", 0.05f, new ConfigDescription("How far rising or falling water and lava move, in metres, before the map is recoloured. Smaller follows the shoreline more closely but recolours more often (each recolour is a short upload on the main thread).", new AcceptableValueRange<float>(0.01f, 1f)));
             ClearMapCache = cfg.Bind("Advanced", "ClearMapCache", false, "Set to true to delete the saved hole maps. It turns itself off again.");
             DebugDumpKey = cfg.Bind("Advanced", "DebugDumpKey", "", "Key that saves the current map to a PNG and logs shot checks, for troubleshooting. Empty means no key.");

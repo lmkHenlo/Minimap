@@ -62,7 +62,7 @@ namespace HenlosMinimap
         internal void Tick(ViewState state, bool hasCup, Vector3 cup, RibbonModel ribbon, float now)
         {
             if (hasCup)
-                _style.Tick(now); // no hole, no game HUD to borrow from: don't search the scene for it
+                _style.Tick(now); // no hole: no game HUD to borrow the font and wind badge from, so don't look for it
             // One part a frame: switching a text to the game's font rebuilds it, which adds up if done all at once.
             switch (_styleParts.Next(_style.Version))
             {

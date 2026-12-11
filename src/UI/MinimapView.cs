@@ -40,7 +40,7 @@ namespace HenlosMinimap
         internal Canvas Canvas => _canvas;
         /// <summary>Metres top to bottom this frame (auto-zoom may raise it above the setting).</summary>
         internal float MetresAcross { get; set; }
-        /// <summary>Set while the full map is held: a fixed frame over the whole hole (see <see cref="FullMap"/>).</summary>
+        /// <summary>Set while the full map is open: a fixed frame over the whole hole (see <see cref="FullMap"/>).</summary>
         internal FullMapView? FullMap { get; set; }
 
         internal MinimapView()
