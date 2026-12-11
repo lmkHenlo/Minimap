@@ -11,7 +11,45 @@ namespace HenlosMinimap
         OwnBall,
         Teammate,
         Opponent,
-        OtherBall
+        OtherBall,
+        CheckpointActive,
+        Checkpoint,
+        ItemBox,
+        JumpPad,
+        JumpPadUp
+    }
+
+    internal enum PlaceKind : byte
+    {
+        ItemBox,
+        Checkpoint,
+        JumpPad
+    }
+
+    /// <summary>A fixed place on the hole: an item box spawner or a checkpoint.</summary>
+    internal struct PlaceSnapshot
+    {
+        internal PlaceKind Kind;
+        internal Vector3 Pos;
+        /// <summary>Item boxes: 0 = regular, 1 = mobility, 2 = jump (the game's ItemSpawnerVisualType).</summary>
+        internal byte Variant;
+        /// <summary>Item boxes: a box is there to take.</summary>
+        internal bool Ready;
+        /// <summary>Item boxes: how far a taken box has refilled (0 to 1).</summary>
+        internal float Fill;
+        /// <summary>Checkpoints: the one you (or the player you watch) would respawn at.</summary>
+        internal bool Active;
+        /// <summary>Jump pads: the launch direction (Unity yaw), unless <see cref="Vertical"/>.</summary>
+        internal float YawDeg;
+        /// <summary>Jump pads: launches straight up.</summary>
+        internal bool Vertical;
+    }
+
+    internal struct PlaceOptions
+    {
+        internal bool ShowItemBoxes;
+        internal bool ShowCheckpoints;
+        internal bool ShowJumpPads;
     }
 
     internal struct MarkerState
@@ -27,6 +65,8 @@ namespace HenlosMinimap
         internal float Alpha;
         /// <summary>0 = none, 1 = red, 2 = blue (the game's Team values).</summary>
         internal byte TeamColour;
+        /// <summary>Item boxes: their type (see <see cref="PlaceSnapshot.Variant"/>).</summary>
+        internal byte Variant;
         internal bool Moving;
     }
 
@@ -55,7 +95,9 @@ namespace HenlosMinimap
     /// <summary>The minimap's contents for one frame. Reused every frame; never reallocated.</summary>
     internal sealed class ViewState
     {
-        internal const int Capacity = 72;
+        internal const int Capacity = 128;
+        /// <summary>Boxes and checkpoints never take more than this, so players, balls, the flag and you always fit.</summary>
+        internal const int PlaceBudget = Capacity - 40;
 
         internal bool Visible;
         internal MapFrame Frame;
@@ -100,6 +142,20 @@ namespace HenlosMinimap
         /// flag, and the local arrow last so it is drawn on top). <paramref name="addOthers"/> lets the caller add
         /// other players' markers at their place in that order.
         /// </summary>
+        /// <summary>
+        /// Whether the minimap shows: turned on, not hidden with the toggle key, something to show, and the game
+        /// not paused (the game hides its own HUD then without fading it, so fading with the HUD isn't enough).
+        /// </summary>
+        internal static bool Shows(bool enabled, bool hiddenByKey, bool hasView, bool gamePaused) =>
+            enabled && !hiddenByKey && hasView && !gamePaused;
+
+        /// <summary>
+        /// Metres from where the map is centred (you, or the spectator camera when spectating) to the cup, on the
+        /// ground plane. Not from the local player: after finishing, the game parks it far away.
+        /// </summary>
+        internal static float PinMetres(ViewState state, Vector3 cup) =>
+            Vector2.Distance(state.Frame.CentreWorld, new Vector2(cup.x, cup.z));
+
         internal static void Build(in ViewInputs inputs, ViewState state, System.Action<ViewState> addOthers = null)
         {
             state.Clear();
@@ -185,6 +241,29 @@ namespace HenlosMinimap
                     continue;
                 AddPoint(state, MarkerKind.Teammate, p.SmoothPos, half, options.EdgePointers,
                          HeadingRotation(p.SmoothYaw, state.Frame.YawDeg), 1f, 1f, (byte)p.Snapshot.Team);
+            }
+        }
+
+        /// <summary>Adds item boxes and checkpoints that are on the map (no edge pointers), under everything else.</summary>
+        internal static void AddPlaces(ViewState state, System.Collections.Generic.IReadOnlyList<PlaceSnapshot> places, in PlaceOptions options)
+        {
+            if (places == null || (!options.ShowItemBoxes && !options.ShowCheckpoints && !options.ShowJumpPads))
+                return;
+            Vector2 half = state.Frame.SizePx * 0.5f;
+            int limit = state.MarkerCount + ViewState.PlaceBudget;
+            for (int i = 0; i < places.Count && state.MarkerCount < limit; i++)
+            {
+                PlaceSnapshot p = places[i];
+                int before = state.MarkerCount;
+                if (p.Kind == PlaceKind.ItemBox && options.ShowItemBoxes)
+                    AddPoint(state, MarkerKind.ItemBox, p.Pos, half, false, 0f, 1f, p.Ready ? 1f : 0.3f + 0.3f * Mathf.Clamp01(p.Fill));
+                else if (p.Kind == PlaceKind.Checkpoint && options.ShowCheckpoints)
+                    AddPoint(state, p.Active ? MarkerKind.CheckpointActive : MarkerKind.Checkpoint, p.Pos, half, false, 0f, 1f, p.Active ? 1f : 0.7f);
+                else if (p.Kind == PlaceKind.JumpPad && options.ShowJumpPads)
+                    AddPoint(state, p.Vertical ? MarkerKind.JumpPadUp : MarkerKind.JumpPad, p.Pos, half, false,
+                             p.Vertical ? 0f : HeadingRotation(p.YawDeg, state.Frame.YawDeg));
+                if (state.MarkerCount > before)
+                    state.Markers[before].Variant = p.Variant;
             }
         }
 

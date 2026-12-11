@@ -43,6 +43,9 @@ namespace HenlosMinimap
         internal const string LayoutFeature = "layout editing";
         internal const string HudFadeFeature = "fading with the game HUD";
         internal const string InputBlockFeature = "pausing game input while editing the layout";
+        internal const string PoolsFeature = "pools of water and lava on the map";
+        internal const string PlacesFeature = "item boxes and checkpoints on the map";
+        internal const string JumpPadsFeature = "jump pads on the map";
 
         /// <summary>The members looked up by name or used across a game update boundary.</summary>
         internal static readonly Need[] Needs =
@@ -68,6 +71,14 @@ namespace HenlosMinimap
             new Need("CameraModuleController", "TryGetOrbitModule", Kind.Method, ViewFeature),
             new Need("CameraModuleController", "TryGetFirstPersonModule", Kind.Method, ViewFeature),
             new Need("HudManager", "canvasGroup", Kind.Field, HudFadeFeature, "UnityEngine.CanvasGroup"),
+            new Need("BoundsManager", "SecondaryOutOfBoundsHazardInstances", Kind.Property, PoolsFeature),
+            new Need("ItemSpawner", "NetworkhasItemBox", Kind.Property, PlacesFeature),
+            new Need("ItemSpawner", "NetworkvisualsFill", Kind.Property, PlacesFeature),
+            new Need("ItemSpawner", "visuals", Kind.Field, PlacesFeature, "ItemSpawnerVisuals"),
+            new Need("ItemSpawnerVisuals", "type", Kind.Field, PlacesFeature, "ItemSpawnerVisualType"),
+            new Need("Checkpoint", "isVisuallyActive", Kind.Field, PlacesFeature, "System.Boolean"),
+            new Need("JumpPad", "playerJump", Kind.Field, JumpPadsFeature, "Brimstone.Level.JumpPadSpawner/JumpSettings"),
+            new Need("PauseMenu", "IsPaused", Kind.Property, HudFadeFeature),
             new Need("PlayerInput", "Update", Kind.Method, InputBlockFeature),
         };
 
@@ -82,6 +93,11 @@ namespace HenlosMinimap
         private static AccessTools.FieldRef<NativeArray<float>> _speeds;
         private static AccessTools.FieldRef<NativeReference<float>> _flagSpeed;
         private static AccessTools.FieldRef<HudManager, CanvasGroup> _hudGroup;
+        private static Func<bool> _isPaused;
+        private static AccessTools.FieldRef<ItemSpawner, ItemSpawnerVisuals> _spawnerVisuals;
+        private static AccessTools.FieldRef<ItemSpawnerVisuals, ItemSpawnerVisualType> _visualType;
+        private static AccessTools.FieldRef<Checkpoint, bool> _checkpointLit;
+        private static AccessTools.FieldRef<JumpPad, Brimstone.Level.JumpPadSpawner.JumpSettings> _playerJump;
 
         internal static bool FeatureWorks(string feature) => !_brokenFeatures.Contains(feature);
 
@@ -110,6 +126,30 @@ namespace HenlosMinimap
             {
                 try { _hudGroup = AccessTools.FieldRefAccess<HudManager, CanvasGroup>("canvasGroup"); }
                 catch (Exception e) { _missing.Add($"HudManager.canvasGroup could not be read ({e.GetType().Name})"); }
+                try
+                {
+                    MethodInfo getter = AccessTools.PropertyGetter(AccessTools.TypeByName("PauseMenu"), "IsPaused");
+                    if (getter != null)
+                        _isPaused = (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), getter);
+                }
+                catch (Exception e) { _missing.Add($"PauseMenu.IsPaused could not be read ({e.GetType().Name})"); }
+            }
+
+            if (FeatureWorks(PlacesFeature))
+            {
+                try
+                {
+                    _spawnerVisuals = AccessTools.FieldRefAccess<ItemSpawner, ItemSpawnerVisuals>("visuals");
+                    _visualType = AccessTools.FieldRefAccess<ItemSpawnerVisuals, ItemSpawnerVisualType>("type");
+                    _checkpointLit = AccessTools.FieldRefAccess<Checkpoint, bool>("isVisuallyActive");
+                }
+                catch (Exception e) { _missing.Add($"item box or checkpoint fields could not be read ({e.GetType().Name})"); }
+            }
+
+            if (FeatureWorks(JumpPadsFeature))
+            {
+                try { _playerJump = AccessTools.FieldRefAccess<JumpPad, Brimstone.Level.JumpPadSpawner.JumpSettings>("playerJump"); }
+                catch (Exception e) { _missing.Add($"JumpPad.playerJump could not be read ({e.GetType().Name})"); }
             }
 
             ShotEstimateReady = FeatureWorks(ShotFeature) && _estimated != null && _flagSpeed != null;
@@ -159,6 +199,44 @@ namespace HenlosMinimap
         {
             NativeReference<float> r = _flagSpeed();
             return r.IsCreated ? r.Value : -1f;
+        }
+
+        /// <summary>An item spawner's type: 0 regular, 1 mobility, 2 jump (0 when it can't be read).</summary>
+        internal static byte SpawnerType(ItemSpawner spawner)
+        {
+            if (_spawnerVisuals == null || _visualType == null)
+                return 0;
+            ItemSpawnerVisuals visuals = _spawnerVisuals(spawner);
+            return visuals == null ? (byte)0 : (byte)_visualType(visuals);
+        }
+
+        /// <summary>Whether a checkpoint is lit as yours (or the spectated player's); falls back to the game's local lookup.</summary>
+        internal static bool CheckpointLit(Checkpoint checkpoint)
+        {
+            if (_checkpointLit != null)
+                return _checkpointLit(checkpoint);
+            return CheckpointManager.TryGetLocalPlayerActiveCheckpoint(out Checkpoint active) && active == checkpoint;
+        }
+
+        /// <summary>Which way a jump pad launches a player (pitch 45 degrees assumed when it can't be read).</summary>
+        internal static JumpPadInfo JumpPadLaunch(JumpPad pad)
+        {
+            float pitch = _playerJump != null ? _playerJump(pad).pitch : 45f;
+            return JumpPadInfo.From(pad.transform.forward, pitch);
+        }
+
+        /// <summary>Whether the game's pause menu is open; false when it can't be read.</summary>
+        internal static bool GamePaused()
+        {
+            try
+            {
+                return _isPaused != null && _isPaused();
+            }
+            catch (Exception)
+            {
+                _isPaused = null; // stop asking a member that throws
+                return false;
+            }
         }
 
         /// <summary>How visible the game's HUD is (0 to 1); 1 when it can't be read.</summary>

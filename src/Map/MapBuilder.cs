@@ -12,8 +12,8 @@ namespace HenlosMinimap
     /// </summary>
     internal static class MapBuilder
     {
-        private const int StyleVersion = 1;
-        private const int MaxSide = 2048;
+        /// <summary>Bumped whenever the map looks different for the same samples, so old saved maps are not reused.</summary>
+        private const int StyleVersion = 4; // 2: smooth edges; 3: metre-scale blends, no outlines, edge shadow, new palette; 4: pools
 
         internal static Texture2D Current { get; private set; }
         /// <summary>World x/z rectangle covered by <see cref="Current"/>.</summary>
@@ -99,26 +99,25 @@ namespace HenlosMinimap
             return drivingRange || CourseManager.MatchState >= MatchState.HoleOverview;
         }
 
-        private static MapStyle CurrentStyle() => new MapStyle
+        internal static MapStyle CurrentStyle() => new MapStyle
         {
             WaterHeight = HoleContext.WaterHeight,
             WaterType = HoleContext.WaterType,
+            Pools = HoleContext.Pools,
             Hillshade = Settings.Hillshade.Value,
-            Outlines = true,
             Boundary = Settings.ShowBoundary.Value,
             Night = HoleContext.IsNight,
         };
 
-        private static int StyleKey(MapStyle s) =>
+        internal static int StyleKey(MapStyle s) =>
             StyleVersion * 8 + (s.Hillshade ? 1 : 0) + (s.Boundary ? 2 : 0) + (s.Night ? 4 : 0);
 
         private static void LoadOrBake()
         {
             Rect bounds = HoleContext.BoundsWorld;
-            float mpp = Settings.MapMetresPerPixel.Value;
-            float longest = Mathf.Max(bounds.width, bounds.height);
-            if (longest / mpp > MaxSide)
-                mpp = longest / MaxSide;
+            float mapHeightPx = Screen.height * Settings.HeightPercent.Value / 100f;
+            float mpp = MapDetail.MetresPerPixel(Settings.MapDetailOverride.Value, Settings.ZoomMeters.Value, mapHeightPx);
+            mpp = MapDetail.FitSide(Mathf.Max(bounds.width, bounds.height), mpp);
             int w = Mathf.Max(1, Mathf.CeilToInt(bounds.width / mpp));
             int h = Mathf.Max(1, Mathf.CeilToInt(bounds.height / mpp));
             var rect = new Rect(bounds.xMin, bounds.yMin, w * mpp, h * mpp);
@@ -148,7 +147,7 @@ namespace HenlosMinimap
         }
 
         /// <summary>The hole the bake is for is still the live hole and its terrain is still loaded.</summary>
-        private static bool StillValid(int generation) =>
+        internal static bool StillValid(int generation) =>
             generation == HoleContext.Generation && HoleContext.Hole != null && TerrainManager.TerrainSize != Vector2.zero;
 
         private static void StartJob(BakeJob job, string cacheKey)
@@ -169,10 +168,10 @@ namespace HenlosMinimap
             if (!job.Completed || !StillValid(job.Generation))
                 return;
             MapRaster r = job.Raster;
-            var tex = new Texture2D(r.Width, r.Rows, TextureFormat.RGBA32, false);
+            var tex = new Texture2D(r.Width, r.Rows, TextureFormat.RGBA32, true);
             MapCache.Prepare(tex);
             tex.SetPixels32(job.Output);
-            tex.Apply(false, false);
+            tex.Apply(true, false); // with mipmaps, so the map stays smooth when zoomed out
             var rect = new Rect(r.OriginWorld.x, r.OriginWorld.y, r.Width * r.MetresPerPixel, r.Rows * r.MetresPerPixel);
             ReplaceCurrent(tex, rect);
             if (_saveWhenDone)

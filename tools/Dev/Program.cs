@@ -27,10 +27,54 @@ namespace HenlosMinimap.Dev
                         return 2;
                     }
                     return Check(args[1]);
+                case "il":
+                    return Il(args[1], args[2], args[3]);
+                case "members":
+                    return Members(args[1], args[2]);
+                case "render":
+                    return Tests.Render(args.Length > 1 ? args[1] : "render.rgb", args.Length > 2 ? int.Parse(args[2]) : 256);
+                case "icons":
+                    return Tests.RenderIcons(args.Length > 1 ? args[1] : "icons.rgba");
                 default:
-                    Console.Error.WriteLine("Unknown task. Use: test | check <Managed dir>");
+                    Console.Error.WriteLine("Unknown task. Use: test | check <Managed dir> | render <out.rgb> [size] | icons <out.rgba>");
                     return 2;
             }
+        }
+
+        /// <summary>Dev aid: prints the IL of a game method (type full name, method name).</summary>
+        private static int Il(string managedDir, string typeName, string methodName)
+        {
+            using AssemblyDefinition game = AssemblyDefinition.ReadAssembly(Path.Combine(managedDir, "GameAssembly.dll"));
+            foreach (TypeDefinition t in game.MainModule.GetTypes())
+                if (t.FullName == typeName)
+                    foreach (MethodDefinition m in t.Methods)
+                        if (m.Name == methodName && m.HasBody)
+                        {
+                            Console.WriteLine($"{m.FullName}");
+                            foreach (Mono.Cecil.Cil.Instruction i in m.Body.Instructions)
+                                Console.WriteLine($"  {i}");
+                        }
+            return 0;
+        }
+
+        /// <summary>Dev aid: lists the members of game types whose name matches <paramref name="pattern"/>.</summary>
+        private static int Members(string managedDir, string pattern)
+        {
+            using AssemblyDefinition game = AssemblyDefinition.ReadAssembly(Path.Combine(managedDir, "GameAssembly.dll"));
+            foreach (TypeDefinition t in game.MainModule.GetTypes())
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(t.FullName, pattern))
+                    continue;
+                Console.WriteLine($"{t.FullName} : {t.BaseType?.FullName}");
+                foreach (FieldDefinition f in t.Fields)
+                    Console.WriteLine($"  field {(f.IsStatic ? "static " : "")}{(f.IsPublic ? "public " : "")}{f.FieldType.Name} {f.Name}");
+                foreach (PropertyDefinition p in t.Properties)
+                    Console.WriteLine($"  prop {((p.GetMethod?.IsPublic ?? false) ? "public " : "")}{((p.GetMethod?.IsStatic ?? false) ? "static " : "")}{p.PropertyType.Name} {p.Name}");
+                foreach (MethodDefinition m in t.Methods)
+                    if (!m.IsGetter && !m.IsSetter)
+                        Console.WriteLine($"  method {(m.IsPublic ? "public " : "")}{(m.IsStatic ? "static " : "")}{m.Name}({m.Parameters.Count})");
+            }
+            return 0;
         }
 
         /// <summary>The same checks GameAccess.Init makes at startup, done on the game's DLL on disk.</summary>

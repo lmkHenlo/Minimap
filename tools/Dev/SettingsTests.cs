@@ -15,7 +15,7 @@ namespace HenlosMinimap.Dev
             Check(Settings.Enabled.Value, "enabled by default");
             Check(Settings.ToggleKey.Value == "", "no toggle key by default");
             Check(Settings.EditLayoutKey.Value == "F2", "edit key defaults to F2");
-            Check(Near(Settings.AnchorX.Value, 0.02f) && Near(Settings.AnchorY.Value, 0.04f), "anchor defaults to bottom-left");
+            Check(Near(Settings.AnchorX.Value, 0.02f) && Near(Settings.AnchorY.Value, 0.32f), "anchor defaults to the middle of the left edge");
             Check(Near(Settings.HeightPercent.Value, 22f), "height 22% of screen");
             Check(Near(Settings.Aspect.Value, 1.3333f), "aspect 4:3");
             Check(Near(Settings.Opacity.Value, 0.9f), "opacity 0.9");
@@ -29,6 +29,8 @@ namespace HenlosMinimap.Dev
             Check(!Settings.TeammatesOnly.Value, "teammates-only off");
             Check(!Settings.ShowOtherBalls.Value, "other balls off");
             Check(Settings.ShowOwnBall.Value, "own ball on");
+            Check(Settings.ShowItemBoxes.Value && Settings.ShowCheckpoints.Value, "item boxes and checkpoints show by default");
+            Check(Settings.ShowJumpPads.Value, "jump pads show by default");
             Check(Settings.EdgePointers.Value, "edge pointers on");
             Check(Settings.ShowRibbon.Value, "ribbon on");
             Check(Settings.ShowReachFan.Value, "reach fan on by default");
@@ -36,7 +38,7 @@ namespace HenlosMinimap.Dev
             Check(Settings.FanDirections.Value == 32, "32 fan directions");
             Check(Settings.ShowDistanceToPin.Value && Settings.ShowWind.Value && Settings.ShowCarry.Value, "info strip fields on");
             Check(Settings.Units.Value == DistanceUnit.Metres, "metres by default");
-            Check(Near(Settings.MapMetresPerPixel.Value, 0.75f), "0.75 m per pixel");
+            Check(Near(Settings.MapDetailOverride.Value, 0f), "map detail is automatic (0) by default");
             Check(Near(Settings.MapBudgetMs.Value, 2f), "2 ms bake budget");
             Check(!Settings.ClearMapCache.Value, "clear-cache trigger off");
             Check(Settings.DebugDumpKey.Value == "", "no debug key by default");

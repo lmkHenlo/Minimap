@@ -17,8 +17,9 @@ namespace HenlosMinimap
         internal static bool Active { get; private set; }
 
         private readonly MinimapView _view;
-        private readonly Image _frameImage;
-        private readonly Color32 _frameColour;
+        /// <summary>The highlight drawn round the frame's rim while editing (not a tint of the whole frame, which
+        /// would show through the map when the minimap is translucent).</summary>
+        private readonly RectTransform _outline;
         private readonly RectTransform _handle;
         private readonly RectTransform _menu;
 
@@ -31,8 +32,16 @@ namespace HenlosMinimap
         internal LayoutEditor(MinimapView view)
         {
             _view = view;
-            _frameImage = view.Frame.GetComponent<Image>();
-            _frameColour = _frameImage.color;
+            _outline = MinimapView.NewRect("EditOutline", view.Frame);
+            _outline.anchorMin = Vector2.zero;
+            _outline.anchorMax = Vector2.one;
+            _outline.offsetMin = _outline.offsetMax = Vector2.zero;
+            Image o = _outline.gameObject.AddComponent<Image>();
+            o.sprite = Sprites.RoundedOutline;
+            o.type = Image.Type.Sliced;
+            o.color = Highlight;
+            o.raycastTarget = false;
+            _outline.gameObject.SetActive(false);
 
             _handle = MinimapView.NewRect("ResizeHandle", view.Frame);
             _handle.anchorMin = _handle.anchorMax = new Vector2(1f, 1f);
@@ -80,7 +89,7 @@ namespace HenlosMinimap
             Active = true;
             if (GameAccess.FeatureWorks(GameAccess.LayoutFeature))
                 CursorManager.SetCursorForceUnlocked(true);
-            _frameImage.color = new Color32(Highlight.r, Highlight.g, Highlight.b, 90);
+            _outline.gameObject.SetActive(true);
             _handle.gameObject.SetActive(true);
             _mode = Mode.None;
         }
@@ -92,7 +101,7 @@ namespace HenlosMinimap
             Active = false;
             if (GameAccess.FeatureWorks(GameAccess.LayoutFeature))
                 CursorManager.SetCursorForceUnlocked(false);
-            _frameImage.color = _frameColour;
+            _outline.gameObject.SetActive(false);
             _handle.gameObject.SetActive(false);
             _menu.gameObject.SetActive(false);
             _mode = Mode.None;

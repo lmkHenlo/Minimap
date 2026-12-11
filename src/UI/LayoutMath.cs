@@ -14,7 +14,11 @@ namespace HenlosMinimap
         private const float EdgeSnapPixels = 12f;
         private const float Grid = 0.01f;
 
-        internal static Vector2 Reset() => new Vector2(0.02f, 0.04f);
+        /// <summary>
+        /// The fresh-install spot: the middle of the left edge, between the game's progress bar (top-left) and its
+        /// control prompts (bottom-left), and left of the swing power meter.
+        /// </summary>
+        internal static Vector2 Reset() => new Vector2(0.02f, 0.32f);
 
         internal static Vector2 Size(float heightPercent, float aspect, Vector2 screen)
         {

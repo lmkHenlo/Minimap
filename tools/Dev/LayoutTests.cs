@@ -52,7 +52,7 @@ namespace HenlosMinimap.Dev
             Check(OnScreen(squeezed, new Vector2(1000f, 1000f)), "a layout too big for a small screen is pulled back on screen");
 
             // ResetRestoresDefaults
-            Check(LayoutMath.Reset() == new Vector2(0.02f, 0.04f) && Near(LayoutMath.DefaultHeightPercent, 22f), "reset puts it back bottom-left at 22%");
+            Check(LayoutMath.Reset() == new Vector2(0.02f, 0.32f) && Near(LayoutMath.DefaultHeightPercent, 22f), "reset puts it back at the middle of the left edge at 22%");
         }
     }
 }

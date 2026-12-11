@@ -20,6 +20,7 @@ namespace HenlosMinimap
         private LayoutEditor _editor;
         private InfoStrip _strip;
         private readonly PlayerTracker _players = new PlayerTracker();
+        private readonly PlaceTracker _places = new PlaceTracker();
         private readonly ReachFan _fan = new ReachFan();
         private System.Action<ViewState> _addOthers;
         private Vector2 _lastAnchor = new Vector2(-1f, -1f);
@@ -82,6 +83,7 @@ namespace HenlosMinimap
             {
                 HoleContext.Tick();
                 MapBuilder.Tick();
+                DetailTiles.Tick();
                 if (Keys.Pressed(Settings.DebugDumpKey.Value))
                 {
                     MapBuilder.Dump();
@@ -124,11 +126,11 @@ namespace HenlosMinimap
             ApplyLayout();
             float dt = Time.unscaledDeltaTime;
             _players.Tick(dt);
+            _places.Tick(Time.unscaledTime);
             if (_addOthers == null)
                 _addOthers = AddOthers;
             _view.Tick(dt, _addOthers);
-            PlayerInfo local = GameManager.LocalPlayerInfo;
-            _strip.Tick(_view.State, local != null ? local.transform.position : Vector3.zero, HoleContext.Hole != null, HoleContext.Cup,
+            _strip.Tick(_view.State, HoleContext.Hole != null && _view.State.Visible, HoleContext.Cup,
                         EstimateReader.Model, Time.unscaledTime);
         }
 
@@ -143,6 +145,13 @@ namespace HenlosMinimap
                 EdgePointers = Settings.EdgePointers.Value,
             };
             Vector3 local = GameManager.LocalPlayerInfo != null ? GameManager.LocalPlayerInfo.transform.position : Vector3.zero;
+            // Item boxes and checkpoints first, so players and balls draw over them.
+            ViewModel.AddPlaces(state, _places.Places, new PlaceOptions
+            {
+                ShowItemBoxes = Settings.ShowItemBoxes.Value,
+                ShowCheckpoints = Settings.ShowCheckpoints.Value,
+                ShowJumpPads = Settings.ShowJumpPads.Value,
+            });
             ViewModel.AddOthers(state, _players.Table, options, local);
         }
 
@@ -163,6 +172,7 @@ namespace HenlosMinimap
         {
             _editor?.Exit();
             _fan.Dispose();
+            DetailTiles.Shutdown();
             MapBuilder.Shutdown();
             _view?.Destroy();
             Harmony?.UnpatchSelf();

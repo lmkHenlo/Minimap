@@ -1,0 +1,269 @@
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using UnityEngine;
+
+namespace HenlosMinimap
+{
+    /// <summary>
+    /// Sharp tiles laid over the whole-hole map when zoomed in close, built a little per frame for the area in view
+    /// (nearest first) after the whole-hole map is done. Kept in memory (least recently used dropped first) and saved
+    /// to disk. The view asks for what it needs with <see cref="Request"/> and draws <see cref="Shown"/>.
+    /// </summary>
+    internal static class DetailTiles
+    {
+        /// <summary>Tiles kept in memory: 256 px with mipmaps is about 350 KB each.</summary>
+        private const int Capacity = 96;
+        /// <summary>Extra room round the view, so tiles are ready a little before they scroll in.</summary>
+        private const float Margin = 1.15f;
+        private const float WaterStep = 0.25f;
+
+        internal sealed class Tile
+        {
+            internal Texture2D Texture;
+            internal Rect World;
+            internal int WaterKey;
+            internal float Since;
+            /// <summary>The ground samples, kept while the tile is in view so a new water level is just a redraw.</summary>
+            internal byte[] Layer;
+            internal float[] Height;
+            internal int WantedFrame;
+        }
+
+        /// <summary>The tiles to draw this frame (empty when none should show).</summary>
+        internal static readonly List<Tile> Shown = new List<Tile>();
+
+        private static readonly TileLru<Tile> Tiles = new TileLru<Tile>(Capacity, t => Object.Destroy(t.Texture));
+        private static readonly List<TileKey> Wanted = new List<TileKey>();
+        private static readonly Stopwatch Budget = new Stopwatch();
+
+        private static TileGrid _grid;
+        private static int _gridGeneration = -1, _gridStyle;
+        private static Rect _gridExtent;
+        private static string _holeKey;
+
+        private static BakeJob _job;
+        private static TileKey _jobTile;
+        private static Tile _jobReplaces;
+        private static int _jobWater;
+        private static IEnumerator<bool> _steps;
+
+        private static bool _show;
+        private static Vector2 _centre;
+        private static float _radius, _level;
+
+        /// <summary>
+        /// Called by the view every frame: the world point at the map's centre, the radius (metres) that covers the
+        /// whole map, the detail level wanted, and whether tiles should show at all at the current zoom.
+        /// </summary>
+        internal static void Request(Vector2 centre, float radius, float level, bool show)
+        {
+            _centre = centre;
+            _radius = radius * Margin;
+            _level = level;
+            _show = show;
+        }
+
+        internal static void Shutdown()
+        {
+            CancelJob();
+            Tiles.Clear();
+            Shown.Clear();
+            _grid = null;
+        }
+
+        /// <summary>Builds tiles within this frame's budget. Runs only once the whole-hole map is finished.</summary>
+        internal static void Tick()
+        {
+            Shown.Clear();
+            if (!_show || HoleContext.Hole == null || MapBuilder.Current == null)
+                return;
+            // While the whole-hole map is being (re)drawn - rising water - keep showing tiles but build none,
+            // and leave the grid alone so nothing is thrown away.
+            bool building = MapBuilder.Building;
+            if (!building && !EnsureGrid())
+                return;
+            if (_grid == null)
+                return;
+
+            int water = WaterKey();
+            _grid.Wanted(_centre, _radius, Wanted);
+            if (Wanted.Count > Capacity * 3 / 4)
+                Wanted.RemoveRange(Capacity * 3 / 4, Wanted.Count - Capacity * 3 / 4);
+
+            // Draw what is ready (including tiles from an older water level, until their replacement is done).
+            int frame = Time.frameCount;
+            foreach (TileKey key in Wanted)
+                if (Tiles.TryGet(key, out Tile tile))
+                {
+                    tile.WantedFrame = frame;
+                    Shown.Add(tile);
+                }
+            // Samples are only worth keeping for tiles in view.
+            foreach (Tile t in Tiles.Values)
+                if (t.WantedFrame != frame && t.Layer != null)
+                {
+                    t.Layer = null;
+                    t.Height = null;
+                }
+            if (building)
+                return;
+
+            Budget.Restart();
+            float budgetMs = Settings.MapBudgetMs.Value;
+            while (Budget.Elapsed.TotalMilliseconds < budgetMs)
+            {
+                if (_job != null)
+                {
+                    if (_steps.MoveNext())
+                        return; // out of time this frame
+                    FinishJob();
+                    continue;
+                }
+                if (!StartNext(water))
+                    return; // everything in view is ready
+            }
+        }
+
+        /// <summary>Starts (or loads from disk) the nearest wanted tile that is missing or out of date.</summary>
+        private static bool StartNext(int water)
+        {
+            foreach (TileKey key in Wanted)
+            {
+                Tiles.TryGet(key, out Tile have);
+                if (have != null && have.WaterKey == water)
+                    continue;
+                string path = MapCache.TilePath(_holeKey, key, water);
+                if (MapCache.TryLoadFile(path, out Texture2D loaded))
+                {
+                    TouchFile(path);
+                    Store(key, loaded, water, null, null, have);
+                    return true;
+                }
+                // Same tile at an older water level with its samples kept: just redraw. Otherwise sample afresh.
+                bool redraw = have != null && have.Layer != null;
+                MapRaster raster = redraw ? _grid.NewRaster(key, have.Layer, have.Height) : _grid.NewRaster(key);
+                int generation = HoleContext.Generation;
+                System.Func<int, int, (byte, float)> sample = null;
+                if (!redraw)
+                    sample = (x, y) =>
+                    {
+                        Vector2 p = raster.PixelCentreWorld(x, y);
+                        return TerrainSampler.Sample(p.x, p.y);
+                    };
+                _job = new BakeJob(generation, raster, sample, MapBuilder.CurrentStyle(), HoleContext.Polygons, () => MapBuilder.StillValid(generation));
+                _jobTile = key;
+                _jobReplaces = have;
+                _jobWater = water;
+                _steps = _job.Steps(Budget, Settings.MapBudgetMs.Value).GetEnumerator();
+                return true;
+            }
+            return false;
+        }
+
+        private static void FinishJob()
+        {
+            BakeJob job = _job;
+            _job = null;
+            _steps = null;
+            Tile replaces = _jobReplaces;
+            _jobReplaces = null;
+            if (!job.Completed || !MapBuilder.StillValid(job.Generation) || _grid == null)
+                return;
+            var tex = new Texture2D(_grid.TilePx, _grid.TilePx, TextureFormat.RGBA32, true);
+            MapCache.Prepare(tex);
+            Color32[] pixels = _grid.Crop(job.Output);
+            tex.SetPixels32(pixels);
+            tex.Apply(true, false);
+            SaveInBackground(MapCache.TilePath(_holeKey, _jobTile, _jobWater), pixels, _grid.TilePx);
+            Store(_jobTile, tex, _jobWater, job.Raster.Layer, job.Raster.Height, replaces);
+        }
+
+        /// <summary>
+        /// Stores a finished tile. A replacement (new water level) takes over in place without fading in again;
+        /// only a tile new to the view fades in.
+        /// </summary>
+        private static void Store(TileKey key, Texture2D tex, int water, byte[] layer, float[] height, Tile replaces)
+        {
+            bool sameTile = replaces != null && Tiles.TryGet(key, out Tile current) && ReferenceEquals(current, replaces);
+            Tiles.Put(key, new Tile
+            {
+                Texture = tex,
+                World = _grid.TileRect(key),
+                WaterKey = water,
+                Since = sameTile ? replaces.Since : Time.unscaledTime,
+                Layer = layer,
+                Height = height,
+                WantedFrame = sameTile ? replaces.WantedFrame : 0,
+            });
+        }
+
+        /// <summary>
+        /// Makes sure the grid matches the current hole, whole-hole map, detail level and style; otherwise starts over.
+        /// Returns false when there is no usable level.
+        /// </summary>
+        private static bool EnsureGrid()
+        {
+            if (_level <= 0f)
+                return false;
+            int style = MapBuilder.StyleKey(MapBuilder.CurrentStyle());
+            Rect extent = MapBuilder.CurrentWorldRect;
+            if (_grid != null && _gridGeneration == HoleContext.Generation && _gridExtent == extent
+                && Mathf.Approximately(_grid.MetresPerPixel, _level) && _gridStyle == style)
+                return true;
+
+            CancelJob();
+            Tiles.Clear();
+            _grid = new TileGrid(extent, _level);
+            _gridGeneration = HoleContext.Generation;
+            _gridExtent = extent;
+            _gridStyle = style;
+            _holeKey = MapCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, _level, style);
+            MapCache.PruneTiles(MapCache.TileFolderLimitBytes);
+            Plugin.Log.LogInfo($"Detail tiles for {HoleContext.SceneName} at {_level:0.###} m/px ({_grid.Columns}x{_grid.Rows} possible).");
+            return true;
+        }
+
+        /// <summary>The water state a tile was drawn for: the main level (in steps) and which reading of the pools.</summary>
+        private static int WaterKey() => Mathf.RoundToInt(HoleContext.WaterHeight / WaterStep) * 1000 + (HoleContext.PoolsKey & 0x7fffffff) % 1000;
+
+        private static void CancelJob()
+        {
+            _job?.Cancel();
+            _job = null;
+            _steps = null;
+            _jobReplaces = null;
+        }
+
+        /// <summary>PNG encoding takes a few milliseconds, so it and the file write happen off the main thread.</summary>
+        private static void SaveInBackground(string path, Color32[] pixels, int size)
+        {
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    byte[] png = ImageConversion.EncodeArrayToPNG(pixels, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, (uint)size, (uint)size);
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    File.WriteAllBytes(path, png);
+                }
+                catch (System.Exception e)
+                {
+                    Plugin.Log.LogWarning($"Could not save a map tile: {e.Message}");
+                }
+            });
+        }
+
+        /// <summary>Marks a saved tile as recently used, so tidying deletes the oldest-used tiles first.</summary>
+        private static void TouchFile(string path)
+        {
+            try
+            {
+                File.SetLastWriteTimeUtc(path, System.DateTime.UtcNow);
+            }
+            catch (IOException)
+            {
+                // Only affects which tiles are tidied first.
+            }
+        }
+    }
+}

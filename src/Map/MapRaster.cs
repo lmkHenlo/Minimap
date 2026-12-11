@@ -8,8 +8,10 @@ namespace HenlosMinimap
     {
         internal float WaterHeight;
         internal OutOfBoundsHazard WaterType;
+        /// <summary>Separate pools with their own levels; inside a pool's area only its level counts.</summary>
+        internal IReadOnlyList<WaterPool> Pools;
         internal bool Hillshade;
-        internal bool Outlines;
+        /// <summary>Shade the ground just inside the playable area's edge.</summary>
         internal bool Boundary;
         internal bool Night;
     }
@@ -17,10 +19,26 @@ namespace HenlosMinimap
     /// <summary>
     /// A hole's ground as a grid (row 0 = south edge, column 0 = west edge, matching a Unity texture's
     /// bottom-left origin) and the compositor that turns it into colours. Pure: no engine calls.
+    /// <para>
+    /// The look is set in metres, not pixels, so the whole-hole map and the sharper detail tiles match: ground types
+    /// and shorelines blend over about <see cref="BlendMetres"/>, hill shading measures slopes over
+    /// <see cref="ShadeSpanMetres"/> either side, and the playable edge gets a soft shadow
+    /// <see cref="ShadowMetres"/> wide. There are no outlines.
+    /// </para>
     /// </summary>
     internal sealed class MapRaster
     {
         internal const byte NoTerrain = 255;
+
+        /// <summary>Width (metres) over which neighbouring ground types, and land and water, blend.</summary>
+        internal const float BlendMetres = 1f;
+        /// <summary>Slopes for hill shading are measured this far (metres) either side of a point.</summary>
+        internal const float ShadeSpanMetres = 1f;
+        /// <summary>Width (metres) of the shadow just inside the playable edge.</summary>
+        internal const float ShadowMetres = 2f;
+        private const float ShadowStrength = 0.25f;
+        /// <summary>The furthest (metres) composing a pixel looks at its neighbours' samples.</summary>
+        internal const float ReachMetres = ShadeSpanMetres > BlendMetres / 2f ? ShadeSpanMetres : BlendMetres / 2f;
 
         internal readonly int Width;
         internal readonly int Rows;
@@ -33,24 +51,70 @@ namespace HenlosMinimap
         internal readonly float[] Height;
         internal readonly bool[] Sampled;
 
-        private readonly bool[] _boundary;
+        /// <summary>Distance in pixels from each pixel centre to the nearest boundary line (capped).</summary>
+        private readonly float[] _lineDist;
+        /// <summary>The ground types after removing single-pixel speckle.</summary>
+        private readonly byte[] _clean;
+        /// <summary>What each pixel shows after clean-up: its ground type, or <see cref="WaterClass"/> + the water type.</summary>
+        private readonly short[] _class;
+        /// <summary>1 where a pixel's row neighbours within the blend radius all show the same as it.</summary>
+        private readonly byte[] _rowSame;
+        private const short WaterClass = 256;
         private readonly List<Vector2[]> _polygons = new List<Vector2[]>();
         private readonly List<float> _crossings = new List<float>();
 
         // Light from the north-west, 45 degrees up (x = east, y = up, z = north).
         private const float LightX = -0.5f, LightY = 0.70710678f, LightZ = 0.5f;
-        private const float OutlineBlend = 0.35f;
+        private const float FarFromLine = 1e6f;
+
+        /// <summary>Blend half-width in pixels (never under one pixel, so edges are always anti-aliased).</summary>
+        private readonly float _blendRadius;
+        /// <summary>Pixels either side that the blend can reach (weights are zero beyond).</summary>
+        private readonly int _blendReach;
+        /// <summary>Blend weight by pixel offset 0.._blendReach: a box of <see cref="_blendRadius"/> with soft ends.</summary>
+        private readonly float[] _blendWeight;
 
         internal MapRaster(int width, int rows, float metresPerPixel, Vector2 originWorld)
+            : this(width, rows, metresPerPixel, originWorld, new byte[width * rows], new float[width * rows])
+        {
+        }
+
+        /// <summary>A raster over samples taken earlier (for redrawing them at a new water level).</summary>
+        internal MapRaster(int width, int rows, float metresPerPixel, Vector2 originWorld, byte[] layer, float[] height)
         {
             Width = width;
             Rows = rows;
             MetresPerPixel = metresPerPixel;
             OriginWorld = originWorld;
-            Layer = new byte[width * rows];
-            Height = new float[width * rows];
+            Layer = layer;
+            Height = height;
             Sampled = new bool[width * rows];
-            _boundary = new bool[width * rows];
+            for (int i = 0; i < Sampled.Length; i++)
+                Sampled[i] = layer[i] != NoTerrain;
+            _lineDist = new float[width * rows];
+            _clean = new byte[width * rows];
+            _class = new short[width * rows];
+            _rowSame = new byte[width * rows];
+            for (int i = 0; i < _lineDist.Length; i++) _lineDist[i] = FarFromLine;
+
+            _blendRadius = BlendRadiusPixels(metresPerPixel);
+            _blendReach = Mathf.CeilToInt(_blendRadius + 0.5f) - 1;
+            _blendWeight = new float[_blendReach + 1];
+            for (int d = 0; d <= _blendReach; d++)
+                _blendWeight[d] = Mathf.Clamp01(_blendRadius + 0.5f - d);
+        }
+
+        private static float BlendRadiusPixels(float mpp) => Mathf.Max(BlendMetres / 2f / mpp, 1f);
+
+        /// <summary>
+        /// Pixels round an area that composing it reads (speckle clean-up, blending, shading): a tile built with
+        /// this much border comes out exactly as the same area of one big map.
+        /// </summary>
+        internal static int ReachPixels(float mpp)
+        {
+            int blend = Mathf.CeilToInt(BlendRadiusPixels(mpp) + 0.5f) - 1 + 1; // + the clean-up's own neighbour
+            int shade = Mathf.CeilToInt(ShadeSpanMetres / mpp) + 1;               // + bilinear's next sample
+            return Mathf.Max(blend, shade) + 1;
         }
 
         /// <summary>The world x/z at the centre of pixel (x, y).</summary>
@@ -58,8 +122,8 @@ namespace HenlosMinimap
             OriginWorld + new Vector2((x + 0.5f) * MetresPerPixel, (y + 0.5f) * MetresPerPixel);
 
         /// <summary>
-        /// Adds one closed boundary polygon (world x/z). Its outline is marked for drawing, and every pixel
-        /// outside all polygons (even-odd rule) is drawn as out of bounds.
+        /// Adds one closed boundary polygon (world x/z). Pixels outside all polygons (even-odd rule) are out of
+        /// bounds, with a soft edge; with <see cref="MapStyle.Boundary"/> the ground just inside is shaded.
         /// </summary>
         internal void DrawBoundary(IReadOnlyList<Vector2> polylineWorld)
         {
@@ -69,51 +133,93 @@ namespace HenlosMinimap
             for (int i = 0; i < px.Length; i++)
                 px[i] = (polylineWorld[i] - OriginWorld) / MetresPerPixel;
             _polygons.Add(px);
+            int reach = Mathf.CeilToInt(Mathf.Max(ShadowMetres, BlendMetres) / MetresPerPixel) + 1;
             for (int i = 0; i + 1 < px.Length; i++)
-                MarkLine(px[i], px[i + 1]);
+                MarkLine(px[i], px[i + 1], reach);
             if (px[0] != px[px.Length - 1])
-                MarkLine(px[px.Length - 1], px[0]);
+                MarkLine(px[px.Length - 1], px[0], reach);
         }
 
         /// <summary>Forgets the boundary polygons, so they can be drawn again for a new composition.</summary>
         internal void ClearBoundary()
         {
             _polygons.Clear();
-            System.Array.Clear(_boundary, 0, _boundary.Length);
+            for (int i = 0; i < _lineDist.Length; i++) _lineDist[i] = FarFromLine;
         }
 
-        private void MarkLine(Vector2 a, Vector2 b)
+        /// <summary>Records, for pixels within <paramref name="reach"/> pixels of the segment, their distance to it.</summary>
+        private void MarkLine(Vector2 a, Vector2 b, int reach)
         {
-            int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(a, b) * 2f));
-            for (int s = 0; s <= steps; s++)
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, b.x)) - reach);
+            int x1 = Mathf.Min(Width - 1, Mathf.CeilToInt(Mathf.Max(a.x, b.x)) + reach);
+            int y0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, b.y)) - reach);
+            int y1 = Mathf.Min(Rows - 1, Mathf.CeilToInt(Mathf.Max(a.y, b.y)) + reach);
+            if (x0 > x1 || y0 > y1)
+                return;
+            Vector2 ab = b - a;
+            float len2 = ab.sqrMagnitude;
+            // Long diagonal segments would make the box large; walk along them in short pieces instead.
+            float pieceLength = Mathf.Max(8f, reach);
+            if ((x1 - x0) * (y1 - y0) > 4 * (2 * reach + pieceLength) * (2 * reach + pieceLength) && len2 > pieceLength * pieceLength)
             {
-                Vector2 p = Vector2.Lerp(a, b, s / (float)steps);
-                int x = Mathf.FloorToInt(p.x), y = Mathf.FloorToInt(p.y);
-                if (x >= 0 && y >= 0 && x < Width && y < Rows)
-                    _boundary[y * Width + x] = true;
+                int pieces = Mathf.CeilToInt(Mathf.Sqrt(len2) / pieceLength);
+                for (int k = 0; k < pieces; k++)
+                    MarkLine(Vector2.Lerp(a, b, k / (float)pieces), Vector2.Lerp(a, b, (k + 1) / (float)pieces), reach);
+                return;
+            }
+            for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                var p = new Vector2(x + 0.5f, y + 0.5f);
+                float t = len2 > 0f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2) : 0f;
+                float d = Vector2.Distance(p, a + ab * t);
+                int i = y * Width + x;
+                if (d < _lineDist[i]) _lineDist[i] = d;
             }
         }
 
-        /// <summary>Composes the map into <paramref name="output"/> (length Width x Rows), yielding after each batch of rows.</summary>
+        /// <summary>
+        /// Composes the map into <paramref name="output"/> (length Width x Rows), yielding after each batch of rows:
+        /// first a clean-up of single-pixel speckle, then a pass that finds where ground types meet, then the colours.
+        /// </summary>
         internal IEnumerable<bool> ComposeSteps(MapStyle style, Color32[] output, int rowsPerStep)
         {
             if (rowsPerStep < 1)
                 rowsPerStep = 1;
-            var inside = new bool[Width];
-            Color32 waterColour = Palette.Water(style.WaterType, style.Night);
-            Color32 shoreColour = Lighten(waterColour, 0.35f);
-            Color32 boundaryColour = Palette.Boundary;
-            Color32 oobColour = Palette.OutOfBounds;
-
             int done = 0;
+            for (int y = 0; y < Rows; y++)
+            {
+                for (int x = 0; x < Width; x++)
+                {
+                    int i = y * Width + x;
+                    byte l = Majority(x, y);
+                    _clean[i] = l;
+                    _class[i] = l == NoTerrain ? l : WaterAt(x, y, Height[i], style, l);
+                }
+                if (++done == rowsPerStep)
+                {
+                    done = 0;
+                    yield return true;
+                }
+            }
+
+            for (int y = 0; y < Rows; y++)
+            {
+                MarkRowSame(y);
+                if (++done == rowsPerStep)
+                {
+                    done = 0;
+                    yield return true;
+                }
+            }
+
+            var inside = new bool[Width];
+            var ctx = new Context(style);
             for (int y = 0; y < Rows; y++)
             {
                 FillInside(y, inside);
                 for (int x = 0; x < Width; x++)
-                {
-                    int i = y * Width + x;
-                    output[i] = Pixel(x, y, i, style, inside[x], waterColour, shoreColour, boundaryColour, oobColour);
-                }
+                    output[y * Width + x] = Pixel(x, y, inside[x], ref ctx);
                 if (++done == rowsPerStep)
                 {
                     done = 0;
@@ -124,61 +230,211 @@ namespace HenlosMinimap
                 yield return true;
         }
 
-        private Color32 Pixel(int x, int y, int i, MapStyle style, bool insideBounds,
-                              Color32 waterColour, Color32 shoreColour, Color32 boundaryColour, Color32 oobColour)
+        private struct Context
         {
-            if (style.Boundary && _boundary[i])
-                return boundaryColour;
-            if (!insideBounds || !Sampled[i] || Layer[i] == NoTerrain)
-                return oobColour;
+            internal readonly MapStyle Style;
+            internal readonly Color32 Oob;
+            /// <summary>Colour per water type (water, fog, lava), by <see cref="OutOfBoundsHazard"/> value.</summary>
+            internal readonly Color32[] Waters;
+            /// <summary>Colour per ground type (night applied), looked up once.</summary>
+            internal readonly Color32[] Layers;
 
-            if (IsWater(i, style))
-                return IsShore(x, y, style) ? shoreColour : waterColour;
-
-            Color32 c = Palette.ForLayer((TerrainLayer)Layer[i], style.Night);
-            if (style.Hillshade)
-                c = Scale(c, Shade(x, y));
-            if (style.Outlines && LayerChanges(x, y, i))
-                c = Blend(c, boundaryColour, OutlineBlend);
-            return c;
+            internal Context(MapStyle style)
+            {
+                Style = style;
+                Waters = new Color32[3];
+                for (int t = 0; t < Waters.Length; t++)
+                    Waters[t] = Palette.Water((OutOfBoundsHazard)t, style.Night);
+                Oob = Palette.OutOfBounds;
+                Layers = new Color32[256];
+                for (int l = 0; l < 256; l++)
+                    Layers[l] = Palette.ForLayer((TerrainLayer)l, style.Night);
+            }
         }
 
-        private bool IsWater(int i, MapStyle style) => Sampled[i] && Layer[i] != NoTerrain && Height[i] < style.WaterHeight;
-
-        private bool IsShore(int x, int y, MapStyle style)
+        /// <summary>
+        /// What covers a pixel's ground: the first pool whose area holds it decides (its type at or below its level,
+        /// else dry ground), as in the game; outside every pool, the main water level.
+        /// </summary>
+        private short WaterAt(int x, int y, float height, MapStyle style, byte layer)
         {
-            return (x > 0 && !IsWaterAt(x - 1, y, style)) || (x + 1 < Width && !IsWaterAt(x + 1, y, style)) ||
-                   (y > 0 && !IsWaterAt(x, y - 1, style)) || (y + 1 < Rows && !IsWaterAt(x, y + 1, style));
+            IReadOnlyList<WaterPool> pools = style.Pools;
+            if (pools != null && pools.Count > 0)
+            {
+                Vector2 w = PixelCentreWorld(x, y);
+                var p = new Vector3(w.x, height, w.y);
+                for (int k = 0; k < pools.Count; k++)
+                    if (pools[k].Contains(p))
+                        return height <= pools[k].Height ? (short)(WaterClass + (int)pools[k].Type) : layer;
+            }
+            return height < style.WaterHeight ? (short)(WaterClass + (int)style.WaterType) : layer;
         }
 
-        private bool IsWaterAt(int x, int y, MapStyle style)
+        /// <summary>The most common ground type in the 3 x 3 around a pixel; a tie keeps the pixel's own.</summary>
+        private byte Majority(int x, int y)
+        {
+            byte own = Layer[y * Width + x];
+            if (own == NoTerrain)
+                return own; // unsampled ground stays out of bounds; it is not speckle
+            int x0 = Mathf.Max(0, x - 1), x1 = Mathf.Min(Width - 1, x + 1);
+            int y0 = Mathf.Max(0, y - 1), y1 = Mathf.Min(Rows - 1, y + 1);
+            int ownCount = 0, cells = 0;
+            for (int ny = y0; ny <= y1; ny++)
+            for (int nx = x0; nx <= x1; nx++)
+            {
+                byte l = Layer[ny * Width + nx];
+                if (l == NoTerrain) continue;
+                cells++;
+                if (l == own) ownCount++;
+            }
+            if (ownCount * 2 > cells)
+                return own; // already the majority: the common case, decided in one pass
+
+            byte best = own;
+            int bestCount = ownCount;
+            for (int ny = y0; ny <= y1; ny++)
+            for (int nx = x0; nx <= x1; nx++)
+            {
+                byte l = Layer[ny * Width + nx];
+                if (l == NoTerrain || l == own || l == best) continue;
+                int count = 0;
+                for (int my = y0; my <= y1; my++)
+                for (int mx = x0; mx <= x1; mx++)
+                    if (Layer[my * Width + mx] == l) count++;
+                if (count > bestCount) { bestCount = count; best = l; }
+            }
+            return best;
+        }
+
+        /// <summary>Marks the pixels of row <paramref name="y"/> whose row neighbours within the blend reach match them.</summary>
+        private void MarkRowSame(int y)
+        {
+            int r = _blendReach, row = y * Width;
+            for (int x = 0; x < Width; x++)
+            {
+                short key = _class[row + x];
+                byte same = 1;
+                for (int d = -r; d <= r; d++)
+                    if (_class[row + Mathf.Clamp(x + d, 0, Width - 1)] != key) { same = 0; break; }
+                _rowSame[row + x] = same;
+            }
+        }
+
+        /// <summary>True when everything within the blend reach shows the same as this pixel: no blending needed.</summary>
+        private bool Uniform(int x, int y)
         {
             int i = y * Width + x;
-            return !Sampled[i] || Layer[i] == NoTerrain || IsWater(i, style);
+            short key = _class[i];
+            for (int d = -_blendReach; d <= _blendReach; d++)
+            {
+                int j = Mathf.Clamp(y + d, 0, Rows - 1) * Width + x;
+                if (_rowSame[j] == 0 || _class[j] != key)
+                    return false;
+            }
+            return true;
         }
 
-        private bool LayerChanges(int x, int y, int i)
+        private Color32 Pixel(int x, int y, bool centreInside, ref Context c)
         {
-            byte l = Layer[i];
-            return (x > 0 && Differs(i - 1, l)) || (x + 1 < Width && Differs(i + 1, l)) ||
-                   (y > 0 && Differs(i - Width, l)) || (y + 1 < Rows && Differs(i + Width, l));
+            int i = y * Width + x;
+            float lineMetres = _lineDist[i] * MetresPerPixel;
+            bool bounded = _polygons.Count > 0;
+            float edgeHalf = Mathf.Max(BlendMetres / 2f, MetresPerPixel);
+            Color32 colour;
+            if (bounded && !centreInside && lineMetres >= edgeHalf)
+                colour = c.Oob; // wholly outside: no need to work out the ground
+            else
+            {
+                // A pixel with no ground data is always out of bounds; only its sampled neighbours soften towards it.
+                if (_clean[i] == NoTerrain)
+                    colour = c.Oob;
+                else
+                {
+                    float shade = c.Style.Hillshade ? Shade(x, y) : 1f;
+                    colour = Uniform(x, y) ? Solid(i, shade, ref c) : Blended(x, y, shade, ref c);
+                }
+                // The edge of the playable area: out of bounds blends in over the same width as ground types.
+                if (bounded && lineMetres < edgeHalf)
+                    colour = Blend(c.Oob, colour, Mathf.Clamp01(0.5f + (centreInside ? lineMetres : -lineMetres) / (2f * edgeHalf)));
+                // A soft shadow just inside it, instead of a line.
+                if (bounded && c.Style.Boundary && centreInside && lineMetres < ShadowMetres)
+                {
+                    float t = lineMetres / ShadowMetres;
+                    float fade = t * t * (3f - 2f * t);
+                    colour = Scale(colour, 1f - ShadowStrength * (1f - fade));
+                }
+            }
+            return colour;
         }
 
-        private bool Differs(int j, byte layer) => Sampled[j] && Layer[j] != NoTerrain && Layer[j] != layer;
+        private Color32 Solid(int i, float shade, ref Context c)
+        {
+            if (_class[i] >= WaterClass)
+                return c.Waters[Mathf.Clamp(_class[i] - WaterClass, 0, c.Waters.Length - 1)];
+            Color32 colour = c.Layers[_clean[i]];
+            return shade != 1f ? Scale(colour, shade) : colour;
+        }
 
-        /// <summary>clamp(1 + 0.6 n.L - 0.6 L.y, 0.75, 1.15) with n from central differences.</summary>
+        /// <summary>
+        /// A pixel near where ground types (or land and water) meet: the weighted average of the colours around it
+        /// within the blend radius, so neighbouring ground fades into each other over about a metre.
+        /// </summary>
+        private Color32 Blended(int x, int y, float shade, ref Context c)
+        {
+            float r = 0f, g = 0f, b = 0f, total = 0f;
+            int reach = _blendReach;
+            for (int dy = -reach; dy <= reach; dy++)
+            {
+                float wy = _blendWeight[dy < 0 ? -dy : dy];
+                int row = Mathf.Clamp(y + dy, 0, Rows - 1) * Width;
+                for (int dx = -reach; dx <= reach; dx++)
+                {
+                    float w = wy * _blendWeight[dx < 0 ? -dx : dx];
+                    int j = row + Mathf.Clamp(x + dx, 0, Width - 1);
+                    Color32 s;
+                    float f = 1f;
+                    if (_clean[j] == NoTerrain)
+                        s = c.Oob;
+                    else if (_class[j] >= WaterClass)
+                        s = c.Waters[Mathf.Clamp(_class[j] - WaterClass, 0, c.Waters.Length - 1)];
+                    else
+                    {
+                        s = c.Layers[_clean[j]];
+                        f = shade;
+                    }
+                    r += w * s.r * f;
+                    g += w * s.g * f;
+                    b += w * s.b * f;
+                    total += w;
+                }
+            }
+            return new Color32(ToByte(r / total), ToByte(g / total), ToByte(b / total), 255);
+        }
+
+        /// <summary>clamp(1 + 0.6 n.L - 0.6 L.y, 0.75, 1.15), with the slope measured over a fixed ground distance.</summary>
         private float Shade(int x, int y)
         {
-            float hw = HeightAt(x - 1, y), he = HeightAt(x + 1, y);
-            float hs = HeightAt(x, y - 1), hn = HeightAt(x, y + 1);
-            float span = 2f * MetresPerPixel;
+            float s = ShadeSpanMetres / MetresPerPixel;
+            float hw = HeightAt(x - s, y), he = HeightAt(x + s, y);
+            float hs = HeightAt(x, y - s), hn = HeightAt(x, y + s);
+            float span = 2f * ShadeSpanMetres;
             float nx = -(he - hw) / span, ny = 1f, nz = -(hn - hs) / span;
             float len = Mathf.Sqrt(nx * nx + ny * ny + nz * nz);
             float dot = (nx * LightX + ny * LightY + nz * LightZ) / len;
             return Mathf.Clamp(1f + 0.6f * dot - 0.6f * LightY, 0.75f, 1.15f);
         }
 
-        private float HeightAt(int x, int y)
+        /// <summary>Height at a fractional pixel position (pixel centres at whole numbers), bilinear, edges clamped.</summary>
+        private float HeightAt(float fx, float fy)
+        {
+            int x0 = Mathf.FloorToInt(fx), y0 = Mathf.FloorToInt(fy);
+            float tx = fx - x0, ty = fy - y0;
+            float h00 = HeightAtPixel(x0, y0), h10 = HeightAtPixel(x0 + 1, y0);
+            float h01 = HeightAtPixel(x0, y0 + 1), h11 = HeightAtPixel(x0 + 1, y0 + 1);
+            return Mathf.Lerp(Mathf.Lerp(h00, h10, tx), Mathf.Lerp(h01, h11, tx), ty);
+        }
+
+        private float HeightAtPixel(int x, int y)
         {
             x = Mathf.Clamp(x, 0, Width - 1);
             y = Mathf.Clamp(y, 0, Rows - 1);
@@ -207,15 +463,15 @@ namespace HenlosMinimap
                 }
             }
             _crossings.Sort();
-            int c = 0;
+            int ci = 0;
             bool isInside = false;
             for (int x = 0; x < Width; x++)
             {
                 float px = x + 0.5f;
-                while (c < _crossings.Count && _crossings[c] <= px)
+                while (ci < _crossings.Count && _crossings[ci] <= px)
                 {
                     isInside = !isInside;
-                    c++;
+                    ci++;
                 }
                 inside[x] = isInside;
             }
@@ -226,8 +482,6 @@ namespace HenlosMinimap
 
         private static Color32 Blend(Color32 a, Color32 b, float t) =>
             new Color32(ToByte(a.r + (b.r - a.r) * t), ToByte(a.g + (b.g - a.g) * t), ToByte(a.b + (b.b - a.b) * t), a.a);
-
-        private static Color32 Lighten(Color32 c, float t) => Blend(c, new Color32(255, 255, 255, 255), t);
 
         private static byte ToByte(float v) => (byte)Mathf.Clamp(Mathf.RoundToInt(v), 0, 255);
     }

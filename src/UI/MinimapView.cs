@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -9,7 +10,8 @@ namespace HenlosMinimap
     /// </summary>
     internal sealed class MinimapView
     {
-        private const float Padding = 4f;
+        /// <summary>No frame panel: the map fills the whole minimap area.</summary>
+        private const float Padding = 0f;
         private const float OffsetFraction = 0.2f;
 
         private readonly GameObject _root;
@@ -18,10 +20,10 @@ namespace HenlosMinimap
         private readonly RectTransform _canvasRect;
         private readonly RectTransform _frame;
         private readonly RectTransform _content;
-        private readonly RectTransform _mapPivot;
+        /// <summary>Shows the one composed picture of the map and its detail tiles (see <see cref="MapCompositor"/>).</summary>
         private readonly RawImage _map;
-        private readonly RectTransform _mapRect;
-        private readonly RectTransform _north;
+        private MapCompositor _compositor;
+        private bool _tilesShown;
         private readonly MarkerLayer _markers;
         private readonly RibbonGraphic _ribbon;
         private float _zoom;
@@ -29,7 +31,6 @@ namespace HenlosMinimap
 
         private float _yaw;
         private bool _yawInitialised;
-        private Texture2D _shownTexture;
 
         internal bool Hidden { get; set; }
         internal ReachFan Fan { get; set; }
@@ -61,11 +62,8 @@ namespace HenlosMinimap
             _frame = NewRect("Frame", _canvasRect);
             _frame.anchorMin = _frame.anchorMax = Vector2.zero;
             _frame.pivot = Vector2.zero;
-            Image frameImage = _frame.gameObject.AddComponent<Image>();
-            frameImage.sprite = Sprites.Rounded;
-            frameImage.type = Image.Type.Sliced;
-            frameImage.color = new Color32(14, 16, 18, 215);
-            frameImage.raycastTarget = true;
+            // No visible frame panel: the frame is only the area the map, edit outline and handle sit in
+            // (edit mode hit-tests this rect, not an image).
 
             _content = NewRect("Content", _frame);
             _content.anchorMin = Vector2.zero;
@@ -74,13 +72,12 @@ namespace HenlosMinimap
             _content.offsetMax = new Vector2(-Padding, -Padding);
             _content.gameObject.AddComponent<RectMask2D>();
 
-            _mapPivot = NewRect("MapPivot", _content);
-            _mapPivot.anchorMin = _mapPivot.anchorMax = new Vector2(0.5f, 0.5f);
-            _mapPivot.sizeDelta = Vector2.zero;
-            _mapRect = NewRect("Map", _mapPivot);
-            _mapRect.anchorMin = _mapRect.anchorMax = new Vector2(0.5f, 0.5f);
-            _mapRect.pivot = Vector2.zero;
-            _map = _mapRect.gameObject.AddComponent<RawImage>();
+            // The map: one picture filling the content area, redrawn each frame for the current view.
+            RectTransform mapRect = NewRect("Map", _content);
+            mapRect.anchorMin = Vector2.zero;
+            mapRect.anchorMax = Vector2.one;
+            mapRect.offsetMin = mapRect.offsetMax = Vector2.zero;
+            _map = mapRect.gameObject.AddComponent<RawImage>();
             _map.raycastTarget = false;
             _map.enabled = false;
 
@@ -94,26 +91,6 @@ namespace HenlosMinimap
             markerRoot.anchorMin = markerRoot.anchorMax = new Vector2(0.5f, 0.5f);
             markerRoot.sizeDelta = Vector2.zero;
             _markers = new MarkerLayer(markerRoot);
-
-            _north = NewRect("North", _content);
-            _north.anchorMin = _north.anchorMax = new Vector2(0.5f, 0.5f);
-            _north.sizeDelta = new Vector2(16f, 16f);
-            Image northDot = _north.gameObject.AddComponent<Image>();
-            northDot.sprite = Sprites.Dot;
-            northDot.color = new Color32(20, 20, 24, 255);
-            northDot.raycastTarget = false;
-            RectTransform northText = NewRect("N", _north);
-            northText.anchorMin = Vector2.zero;
-            northText.anchorMax = Vector2.one;
-            northText.offsetMin = northText.offsetMax = Vector2.zero;
-            Text n = northText.gameObject.AddComponent<Text>();
-            n.font = Sprites.Font;
-            n.text = "N";
-            n.fontSize = 11;
-            n.fontStyle = FontStyle.Bold;
-            n.alignment = TextAnchor.MiddleCenter;
-            n.color = Color.white;
-            n.raycastTarget = false;
         }
 
         internal static RectTransform NewRect(string name, Transform parent)
@@ -125,6 +102,8 @@ namespace HenlosMinimap
 
         internal void Destroy()
         {
+            _compositor?.Destroy();
+            _compositor = null;
             if (_root != null)
                 Object.Destroy(_root);
         }
@@ -143,12 +122,14 @@ namespace HenlosMinimap
             UpdateZoom(dt);
             ViewInputs inputs = ReadGame(dt);
             ViewModel.Build(inputs, _state, addOthers);
-            bool show = Settings.Enabled.Value && !Hidden && _state.Visible;
+            bool show = ViewModel.Shows(Settings.Enabled.Value, Hidden, _state.Visible, GameAccess.GamePaused());
             _group.alpha = show ? Settings.Opacity.Value * GameAccess.HudAlpha() : 0f;
             if (!show)
+            {
+                DetailTiles.Request(default, 0f, 0f, false);
                 return;
+            }
             UpdateMap();
-            UpdateNorth();
             _ribbon.Refresh(EstimateReader.Model, Fan?.Model, Fan != null && Fan.Visible, _state.Frame, Time.unscaledTime, Settings.ShowFlagTick.Value);
             _markers.Apply(_state, Time.unscaledTime);
         }
@@ -215,34 +196,30 @@ namespace HenlosMinimap
         private void UpdateMap()
         {
             Texture2D tex = MapBuilder.Current;
-            if (tex != _shownTexture)
-            {
-                _map.texture = tex;
-                _map.enabled = tex != null;
-                _shownTexture = tex;
-            }
             if (tex == null)
+            {
+                _map.enabled = false;
+                _tilesShown = false;
+                DetailTiles.Request(default, 0f, 0f, false);
                 return;
+            }
             MapFrame f = _state.Frame;
-            float ppm = f.PixelsPerMetre;
             Rect world = MapBuilder.CurrentWorldRect;
-            _mapPivot.anchoredPosition = f.WorldToMap(f.CentreWorld);
-            _mapPivot.localEulerAngles = new Vector3(0f, 0f, f.YawDeg);
-            _mapRect.anchoredPosition = new Vector2((world.xMin - f.CentreWorld.x) * ppm, (world.yMin - f.CentreWorld.y) * ppm);
-            _mapRect.sizeDelta = new Vector2(world.width * ppm, world.height * ppm);
-        }
+            float scale = _canvas.scaleFactor;
+            Vector2 size = _content.rect.size;
 
-        private void UpdateNorth()
-        {
-            bool show = _state.Frame.YawDeg != 0f || Settings.RotateWithCamera.Value;
-            if (_north.gameObject.activeSelf != show)
-                _north.gameObject.SetActive(show);
-            if (!show)
-                return;
-            MapFrame f = _state.Frame;
-            Vector2 farNorth = f.WorldToMap(f.CentreWorld + new Vector2(0f, 100000f)) - f.WorldToMap(f.CentreWorld);
-            EdgeClamp.Clamp(farNorth * 1000f, _content.rect.size * 0.5f, 10f, out Vector2 rim, out _);
-            _north.anchoredPosition = rim;
+            // Sharp tiles where the whole-hole map would be visibly stretched (big minimap, close zoom).
+            float viewPx = size.y * scale;
+            float level = TileGrid.Level(Settings.ZoomMeters.Value, viewPx);
+            _tilesShown = TileGrid.ShouldShow(world.width / tex.width, level, f.MetresAcross, viewPx, _tilesShown);
+            DetailTiles.Request(f.MapToWorld(Vector2.zero), 0.5f * f.SizePx.magnitude / f.PixelsPerMetre, level, _tilesShown);
+
+            if (_compositor == null)
+                _compositor = new MapCompositor();
+            _compositor.Render(f, size, scale, tex, world, _tilesShown ? DetailTiles.Shown : null, Time.unscaledTime);
+            _map.texture = _compositor.Texture;
+            _map.uvRect = _compositor.UvRect;
+            _map.enabled = true;
         }
     }
 }

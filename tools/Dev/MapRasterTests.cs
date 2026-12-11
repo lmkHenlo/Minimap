@@ -19,7 +19,7 @@ namespace HenlosMinimap.Dev
             return r;
         }
 
-        private static MapStyle Plain => new MapStyle { WaterHeight = -1000f, WaterType = OutOfBoundsHazard.Water, Hillshade = false, Outlines = false, Boundary = false, Night = false };
+        private static MapStyle Plain => new MapStyle { WaterHeight = -1000f, WaterType = OutOfBoundsHazard.Water, Hillshade = false, Boundary = false, Night = false };
 
         private static Color32[] Compose(MapRaster r, MapStyle style, int rowsPerStep = 10000)
         {
@@ -61,18 +61,26 @@ namespace HenlosMinimap.Dev
             Color32 waterColour = Palette.Water(OutOfBoundsHazard.Water, false);
             Check(Same(wetOut[5 * 20 + 3], waterColour), "below the water level is water");
             Check(Same(wetOut[5 * 20 + 15], Palette.ForLayer(TerrainLayer.Fairway, false)), "above it is fairway");
-            Check(!Same(wetOut[5 * 20 + 9], waterColour) && Brightness(wetOut[5 * 20 + 9]) > Brightness(waterColour), "the last water column is a lighter shoreline");
+            Color32 fairwayColour = Palette.ForLayer(TerrainLayer.Fairway, false);
+            bool noBand = true;
+            for (int x = 0; x < 20; x++)
+                if (Brightness(wetOut[5 * 20 + x]) > Mathf.Max(Brightness(waterColour), Brightness(fairwayColour)) + 1f) noBand = false;
+            Check(noBand, "no light band along the shore: land blends straight into water");
 
             // OutlineAtLayerChange
             MapRaster split = Flat(20, 10, TerrainLayer.Fairway);
             for (int y = 0; y < 10; y++)
             for (int x = 10; x < 20; x++)
                 split.Layer[y * 20 + x] = (byte)TerrainLayer.Green;
-            MapStyle outlined = Plain;
-            outlined.Outlines = true;
-            Color32[] splitOut = Compose(split, outlined);
-            Check(!Same(splitOut[5 * 20 + 9], splitOut[5 * 20 + 6]), "the fairway pixel at the green's edge is outlined");
-            Check(Same(splitOut[5 * 20 + 6], Palette.ForLayer(TerrainLayer.Fairway, false)), "fairway away from the edge is plain");
+            Color32[] splitOut = Compose(split, Plain);
+            Color32 fw = Palette.ForLayer(TerrainLayer.Fairway, false), gr = Palette.ForLayer(TerrainLayer.Green, false);
+            float m9 = Mix(splitOut[5 * 20 + 9], fw, gr), m10 = Mix(splitOut[5 * 20 + 10], fw, gr);
+            Check(m9 > 0.05f && m9 < 0.95f && m10 > 0.05f && m10 < 0.95f && m9 < m10, $"where fairway meets green the colours blend ({m9:0.00}, {m10:0.00})");
+            bool noOutline = true;
+            for (int x = 0; x < 20; x++)
+                if (Brightness(splitOut[5 * 20 + x]) > Brightness(gr) + 1f) noOutline = false;
+            Check(noOutline, "no light outline where ground types meet");
+            Check(Same(splitOut[5 * 20 + 6], fw), "fairway away from the edge is plain");
 
             // HillshadeFacesLight (light from the north-west)
             MapStyle shaded = Plain;
@@ -98,7 +106,7 @@ namespace HenlosMinimap.Dev
                 busy.Layer[i] = (byte)(i % 5 == 0 ? TerrainLayer.Sand : TerrainLayer.Rough);
             }
             busy.DrawBoundary(new List<Vector2> { new Vector2(3, 3), new Vector2(33, 4), new Vector2(30, 37), new Vector2(4, 35), new Vector2(3, 3) });
-            MapStyle everything = new MapStyle { WaterHeight = 1f, WaterType = OutOfBoundsHazard.Lava, Hillshade = true, Outlines = true, Boundary = true, Night = true };
+            MapStyle everything = new MapStyle { WaterHeight = 1f, WaterType = OutOfBoundsHazard.Lava, Hillshade = true, Boundary = true, Night = true };
             Color32[] oneShot = Compose(busy, everything);
             var stepped = new Color32[oneShot.Length];
             int steps = 0;
@@ -117,7 +125,9 @@ namespace HenlosMinimap.Dev
             Color32[] boundedOut = Compose(bounded, withBoundary);
             Check(Same(boundedOut[0], Palette.OutOfBounds) && Same(boundedOut[19 * 20 + 19], Palette.OutOfBounds), "corners outside the boundary are out of bounds");
             Check(Same(boundedOut[10 * 20 + 10], Palette.ForLayer(TerrainLayer.Fairway, false)), "the middle is fairway");
-            Check(Same(boundedOut[5 * 20 + 10], Palette.Boundary), "the boundary line is drawn");
+            Color32 plainFairway = Palette.ForLayer(TerrainLayer.Fairway, false);
+            Check(Brightness(boundedOut[6 * 20 + 10]) < Brightness(plainFairway) && Brightness(boundedOut[5 * 20 + 10]) <= Brightness(plainFairway) + 1f,
+                "no white line at the edge: just inside it the ground is shaded darker");
 
             // Unsampled pixels (no terrain) are out of bounds.
             MapRaster holey = Flat(4, 4, TerrainLayer.Fairway);

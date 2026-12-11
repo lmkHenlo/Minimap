@@ -20,15 +20,15 @@ Henlo's Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only
 The minimap shows:
 
 - **The hole.** A flat, stylised map of the current hole: fairway, green, rough, sand, paths, roads, ice and snow, plus water or lava at its current level, with hill shading and the edge of the playable area. Each hole's map is built from the game's own terrain data the first time you play it, a little each frame, and saved so it loads at once next time.
-- **You.** A white arrow that points where you are looking.
-- **Other players.** Teammates appear as red or blue arrows and stay on the map's edge when far away. Opponents appear as smaller arrows that fade with distance. Other players' balls can be switched on.
+- **You.** A white notched arrow that points where you are looking.
+- **Other players.** Teammates appear as red or blue triangles and stay on the map's edge when far away. Opponents appear as smaller grey triangles that fade with distance. Other players' balls can be switched on.
 - **Your ball.** A ring that pulses while the ball is moving, and stays on the map's edge when it is off the map.
-- **The flag and tee.**
+- **The flag and tee.** The hole is a white disc with a flag on it; the tee is a tee peg.
 - **The shot line.** While you are lined up at your ball, a line shows where the ball lands at every power from none to full, coloured by the ground it lands on. Water, lava and out of bounds have their own colours. The line comes from the same prediction the game uses for the coloured bands on its power bar, so it updates at once when you change club, pitch, aim or form. While you charge, a dot shows where the current power lands, and a tick marks the power that reaches the flag.
 - **The reach area.** When you are away from your ball and it has stopped, a shaded area shows how far it can go at full power in every direction, tinted by where it would land.
 - **An info strip.** It shows the distance to the pin, the wind's direction and speed, and the carry (or, for putts, the roll) of the shot you are lining up.
 
-By default the map turns with the camera, so the way you look is always up, like GTA V's minimap; an N badge shows where north is. It can be switched to north-up. While you are lined up, it zooms out so the whole shot line fits, then eases back.
+By default the map turns with the camera, so the way you look is always up, like GTA V's minimap. It can be switched to north-up. While you are lined up, it zooms out so the whole shot line fits, then eases back.
 
 ## Install
 
@@ -58,7 +58,7 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | General | Enabled | true | Show the minimap. |
 | General | ToggleKey | (none) | Key that hides or shows the minimap, for example `M`. |
 | General | EditLayoutKey | F2 | Key for layout editing. |
-| Layout | AnchorX, AnchorY | 0.02, 0.04 | Bottom-left corner, as fractions of the screen. |
+| Layout | AnchorX, AnchorY | 0.02, 0.32 | Bottom-left corner, as fractions of the screen (default: middle of the left edge, clear of the game's HUD). |
 | Layout | HeightPercent | 22 | Height as a percentage of the screen (10–60). |
 | Layout | Aspect | 1.3333 | Width divided by height. |
 | Layout | Opacity | 0.9 | How opaque the minimap is. |
@@ -67,11 +67,14 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | Map | ZoomMeters | 160 | Metres of the hole shown from top to bottom (60–600). |
 | Map | AutoZoomWhileAiming | true | Zoom out while lined up so the whole shot line fits. |
 | Map | Hillshade | true | Shade slopes. |
-| Map | ShowBoundary | true | Draw the edge of the playable area. |
+| Map | ShowBoundary | true | Shade the ground just inside the edge of the playable area (a soft shadow, about 2 m). |
 | Markers | ShowOtherPlayers | true | Show other players. |
 | Markers | TeammatesOnly | false | In team matches, show only teammates. |
 | Markers | ShowOtherBalls | false | Show other players' balls. |
 | Markers | ShowOwnBall | true | Show your ball. |
+| Markers | ShowItemBoxes | true | Show item boxes as small crates in the game's colours: blue-violet regular, salmon-orange mobility, yellow-orange jump; dimmed while refilling. |
+| Markers | ShowCheckpoints | true | Show checkpoints; yours is green. |
+| Markers | ShowJumpPads | true | Show jump pads (white with a black chevron), pointing the way they launch you; a ring for pads that launch straight up. |
 | Markers | EdgePointers | true | Keep the flag, your ball and teammates on the edge when they are off the map. |
 | ShotRange | ShowRibbon | true | Show the shot line while lined up. |
 | ShotRange | ShowReachFan | true | Show the reach area when away from your ball. |
@@ -79,12 +82,14 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | ShotRange | FanDirections | 32 | Directions the reach area is worked out in (8–64). |
 | InfoStrip | ShowDistanceToPin, ShowWind, ShowCarry | true | What the strip shows. |
 | InfoStrip | Units | Metres | `Metres` or `Yards`. |
-| Advanced | MapMetresPerPixel | 0.75 | Map detail. Smaller is sharper but slower to build. |
+| Advanced | MapDetailOverride | 0 | Map detail in metres per map pixel. 0 = automatic (matched to the minimap's size and zoom). |
 | Advanced | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map. |
 | Advanced | ClearMapCache | false | Set to true to delete the saved maps; it turns itself off. |
 | Advanced | DebugDumpKey | (none) | Key that saves the current map as a PNG and logs a shot-line check. |
 
-Saved maps are kept in `BepInEx/cache/HenlosMinimap/`.
+Saved maps are kept in `BepInEx/cache/HenlosMinimap/`. When the minimap is large or zoomed in close, sharp detail
+tiles are built for the area in view over the whole-hole map (nearest first, after the whole-hole map is done); they are
+saved in `BepInEx/cache/HenlosMinimap/tiles/`, which is kept under 256 MB by deleting the least recently used tiles.
 
 ## Limitations
 
