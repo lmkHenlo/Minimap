@@ -100,3 +100,11 @@ start-up. The second was finding the game's wind readout (a scene-wide search, a
 was a hole and no readout) and switching all four strip parts to the game's font at once; the readout now hands
 itself over from its `Start` (a read-only Harmony postfix, with the search kept as a fallback), and the parts switch
 one per frame.
+
+## Item boxes, checkpoints and jump pads (Dec 11)
+
+They were found with three scene-wide `FindObjectsByType` searches on each new hole (4-5 ms in the load frame, once
+12.3 ms with a garbage collection inside it) and again every 3 s during play, each search making garbage. Now
+read-only postfixes on each type's `Awake` and `OnDestroy` keep lists, and the tracker rebuilds its copies only when
+those lists change. The search remains only as a fallback if the hooks can't be installed.
+

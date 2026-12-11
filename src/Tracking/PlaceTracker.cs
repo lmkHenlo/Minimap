@@ -4,9 +4,9 @@ using UnityEngine;
 namespace HenlosMinimap
 {
     /// <summary>
-    /// Finds the hole's item box spawners, checkpoints and jump pads, and reads their state each frame into
-    /// <see cref="Places"/>. The lists are found again on a new hole and every few seconds (spawners and
-    /// checkpoints can appear as the hole's network objects spawn).
+    /// Lists the hole's item box spawners, checkpoints and jump pads, and reads their state each frame into
+    /// <see cref="Places"/>. The game reports them as it creates and destroys them (<see cref="PlaceHooks"/>);
+    /// without those hooks the scene is searched on a new hole and every few seconds instead.
     /// </summary>
     internal sealed class PlaceTracker
     {
@@ -20,6 +20,7 @@ namespace HenlosMinimap
         private readonly List<JumpPad> _jumpPads = new List<JumpPad>();
         private int _generation = -1;
         private float _nextScan;
+        private int _hookVersion = -1;
 
         internal void Tick(float now)
         {
@@ -29,7 +30,17 @@ namespace HenlosMinimap
             bool pads = Settings.ShowJumpPads.Value && GameAccess.FeatureWorks(GameAccess.JumpPadsFeature);
             if ((!boxes && !checkpoints && !pads) || HoleContext.Hole == null)
                 return;
-            if (_generation != HoleContext.Generation || now >= _nextScan)
+            if (PlaceHooks.Hooked)
+            {
+                // The game reports them as it creates and destroys them: refresh only when that changed.
+                if (_generation != HoleContext.Generation || _hookVersion != PlaceHooks.Version)
+                {
+                    FromHooks();
+                    _generation = HoleContext.Generation;
+                    _hookVersion = PlaceHooks.Version;
+                }
+            }
+            else if (_generation != HoleContext.Generation || now >= _nextScan)
             {
                 Scan();
                 _generation = HoleContext.Generation;
@@ -86,6 +97,17 @@ namespace HenlosMinimap
             }
         }
 
+        private void FromHooks()
+        {
+            PlaceHooks.Spawners.CopyTo(_spawners);
+            _spawnerTypes.Clear();
+            foreach (ItemSpawner s in _spawners)
+                _spawnerTypes.Add(s != null ? GameAccess.SpawnerType(s) : (byte)0);
+            PlaceHooks.Checkpoints.CopyTo(_checkpoints);
+            PlaceHooks.JumpPads.CopyTo(_jumpPads);
+        }
+
+        /// <summary>The fallback when the hooks could not go in: search the scene (on a new hole, then every few seconds).</summary>
         private void Scan()
         {
             _spawners.Clear();

@@ -50,6 +50,8 @@ namespace HenlosMinimap
                 PatchInputGate();
             else
                 Log.LogWarning("Game input is not paused while editing the layout in this version of the game; clicks there may also reach the game.");
+            if (GameAccess.FeatureWorks(GameAccess.PlaceHooksFeature))
+                PatchPlaces();
             if (GameAccess.FeatureWorks(GameAccess.HudStyleFeature) && GameAccess.FeatureWorks(GameAccess.HudHookFeature))
                 PatchHudStyle();
             if (GameAccess.FeatureWorks(GameAccess.FullMapZoomFeature))
@@ -83,6 +85,27 @@ namespace HenlosMinimap
         /// <summary>Kept apart so a game without this member turns off only the gamepad look pause.</summary>
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private static bool UsingGamepad() => global::PlayerInput.UsingGamepad;
+
+        private static void PatchPlaces()
+        {
+            try
+            {
+                System.Type p = typeof(Patches.PlacePatches);
+                void Hook(System.Type type, string method, string postfix) =>
+                    Harmony.Patch(AccessTools.Method(type, method), postfix: new HarmonyMethod(p, postfix));
+                Hook(typeof(ItemSpawner), "Awake", nameof(Patches.PlacePatches.SpawnerAwakePostfix));
+                Hook(typeof(ItemSpawner), "OnDestroy", nameof(Patches.PlacePatches.SpawnerDestroyPostfix));
+                Hook(typeof(Checkpoint), "Awake", nameof(Patches.PlacePatches.CheckpointAwakePostfix));
+                Hook(typeof(Checkpoint), "OnDestroy", nameof(Patches.PlacePatches.CheckpointDestroyPostfix));
+                Hook(typeof(JumpPad), "Awake", nameof(Patches.PlacePatches.JumpPadAwakePostfix));
+                Hook(typeof(JumpPad), "OnDestroy", nameof(Patches.PlacePatches.JumpPadDestroyPostfix));
+                PlaceHooks.Hooked = true;
+            }
+            catch (System.Exception e)
+            {
+                Log.LogWarning($"Item boxes, checkpoints and jump pads will be searched for in the scene ({e.Message}).");
+            }
+        }
 
         private static void PatchHudStyle()
         {

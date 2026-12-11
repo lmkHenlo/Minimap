@@ -38,6 +38,7 @@ namespace HenlosMinimap.Dev
             UploadPlanTests();
             DefaultLayoutTests();
             PlacesTests();
+            PlaceRegistryTests();
             JumpPadTests();
             MapBuilderTests();
             ViewModelTests();

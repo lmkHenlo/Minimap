@@ -47,6 +47,7 @@ namespace HenlosMinimap
         internal const string PlacesFeature = "item boxes and checkpoints on the map";
         internal const string JumpPadsFeature = "jump pads on the map";
         internal const string HudStyleFeature = "matching the game's HUD font and wind badge";
+        internal const string PlaceHooksFeature = "finding item boxes, checkpoints and jump pads without searching the scene";
         internal const string HudHookFeature = "finding the game's wind readout without searching the scene";
         internal const string AimLineFeature = "the watched player's aim line";
         internal const string FullMapZoomFeature = "pausing swing pitch and gamepad look while the full map is up";
@@ -97,6 +98,12 @@ namespace HenlosMinimap
             new Need("FirstPersonCameraModule", "Rotate", Kind.Method, FullMapZoomFeature),
             new Need("PlayerGolfer", "IsAimingSwingNetworked", Kind.Method, AimLineFeature),
             new Need("WindInfoUi", "Start", Kind.Method, HudHookFeature),
+            new Need("ItemSpawner", "Awake", Kind.Method, PlaceHooksFeature),
+            new Need("ItemSpawner", "OnDestroy", Kind.Method, PlaceHooksFeature),
+            new Need("Checkpoint", "Awake", Kind.Method, PlaceHooksFeature),
+            new Need("Checkpoint", "OnDestroy", Kind.Method, PlaceHooksFeature),
+            new Need("JumpPad", "Awake", Kind.Method, PlaceHooksFeature),
+            new Need("JumpPad", "OnDestroy", Kind.Method, PlaceHooksFeature),
         };
 
         private static readonly List<string> _missing = new List<string>();
