@@ -22,6 +22,7 @@ Planned as 0.1.0, the first release, once the in-game checks in `docs/ingame-che
 - A full map of the whole hole while you hold C (`FullMapKey`): a large panel in the middle of the screen, turned so the tee is straight below the pin, with the same markers as the minimap.
 - Spectating follows the player you watch: they are the arrow in the middle, PIN is measured from them, and their ball is shown. Watching the hole overview, the map follows the camera as before.
 - Opponents hidden by a smoke bomb are never shown unless you are spectating them. Teammates stay on the map while smoke-bombed.
+- The full map also opens with L3 on a gamepad (`FullMapButton`, any gamepad button), and can be set to open and close with a tap instead of being held (`FullMapMode = Toggle`).
 - Team colours can be changed: a hex code for each team (`RedTeamColour`, `BlueTeamColour`) recolours its markers and balls on the map. Empty keeps the usual red and blue.
 - An info strip with the distance to the pin, the wind (km/h, or mph with yards), and the carry or roll of the shot being lined up, in metres or yards.
 - Layout editing on F2: move, resize, zoom with the mouse wheel, and reset. The game's input is paused while editing.

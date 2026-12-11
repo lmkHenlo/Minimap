@@ -133,6 +133,8 @@ With `DebugDumpKey` set:
 ## Controls, team colours, full map zoom, watched aim line (Dec 11, second batch)
 
 - [ ] Team match, `RedTeamColour = #FFD700` and `BlueTeamColour = #00E5FF`: red-team markers and balls are gold, blue-team ones cyan, straight away. Empty both: back to the usual red and blue. A bad code (`#12`) keeps the default and the log says why.
+- [ ] Gamepad: hold L3 on foot, the full map shows; let go, it goes. In a golf cart L3 still honks (and shows the map while held). `FullMapButton = Select`: Select shows the map and the game's scoreboard too; `FullMapButton =` empty: no gamepad button.
+- [ ] `FullMapMode = Toggle`: tap C (or L3), the map stays open; tap again, it closes. Opened, then F2 or the hole ending: it closes and stays closed until tapped again.
 
 ## After the final review
 

@@ -26,6 +26,7 @@ namespace HenlosMinimap
         private Vector2 _lastAnchor = new Vector2(-1f, -1f);
         private Vector2 _lastSize;
         private FullMapView _fullMap;
+        private readonly FullMapInput _fullMapInput = new FullMapInput();
         private (int, bool, Vector2, Vector2?, Vector2, Rect) _fullMapKey;
 
         private void Awake()
@@ -170,13 +171,18 @@ namespace HenlosMinimap
         }
 
         /// <summary>
-        /// While the full map key is held (on a hole, not editing the layout), the minimap becomes a large panel in
-        /// the middle of the screen showing the whole hole, tee straight below the pin; released, it goes back.
+        /// While the full map is open (its key or gamepad button held, or tapped in toggle mode; on a hole, not
+        /// editing the layout), the minimap becomes a large panel in the middle of the screen showing the whole hole,
+        /// tee straight below the pin; closed, it goes back.
         /// </summary>
         private void UpdateFullMap()
         {
-            bool held = !LayoutEditor.Active && HoleContext.Hole != null && Settings.Enabled.Value && Keys.Held(Settings.FullMapKey.Value);
-            if (!held)
+            bool allowed = !LayoutEditor.Active && HoleContext.Hole != null && Settings.Enabled.Value;
+            string keyName = Settings.FullMapKey.Value, button = Settings.FullMapButton.Value;
+            bool held = Keys.Held(keyName) || Keys.ButtonHeld(button);
+            bool pressed = Keys.Pressed(keyName) || Keys.ButtonPressed(button);
+            bool open = _fullMapInput.Update(allowed, held, pressed, Settings.FullMapMode.Value);
+            if (!open)
             {
                 if (_view.FullMap.HasValue)
                 {
