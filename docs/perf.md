@@ -29,3 +29,12 @@ built nearest first and saved, and PNG saving happens off the main thread.
 
 | Scenario | Mod off: avg / 1% low (ms) | Mod on: avg / 1% low (ms) |
 |---|---|---|
+
+## Load stutter
+
+The mod logs `Slow step: <what> took N ms.` for any of its steps over 8 ms, and `Long frame: N ms, of which the
+minimap used M ms.` for any frame over 50 ms (at most 60 lines a session). A long frame where the minimap used
+little points at the game; a slow step names the part of the mod to look at.
+
+- Icons: drawing the icon set took about 174 ms in one go on the main thread (measured in tools/Dev, .NET 8). They
+  are now drawn on a worker thread and uploaded a few frames later; the minimap's markers appear a moment after it.

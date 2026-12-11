@@ -119,6 +119,7 @@ namespace HenlosMinimap
 
         internal void Tick(float dt, System.Action<ViewState> addOthers)
         {
+            Sprites.Tick();
             UpdateZoom(dt);
             ViewInputs inputs = ReadGame(dt);
             ViewModel.Build(inputs, _state, addOthers);

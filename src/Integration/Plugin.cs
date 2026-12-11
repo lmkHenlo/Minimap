@@ -79,11 +79,12 @@ namespace HenlosMinimap
 
         private void Update()
         {
+            Hitches.FrameStart(Time.frameCount, Time.unscaledDeltaTime * 1000f);
             if (GameAccess.FeatureWorks(GameAccess.MapFeature))
             {
-                HoleContext.Tick();
-                MapBuilder.Tick();
-                DetailTiles.Tick();
+                using (Hitches.Measure("following the hole")) HoleContext.Tick();
+                using (Hitches.Measure("building or loading the hole map")) MapBuilder.Tick();
+                using (Hitches.Measure("detail tiles")) DetailTiles.Tick();
                 if (Keys.Pressed(Settings.DebugDumpKey.Value))
                 {
                     MapBuilder.Dump();
@@ -91,9 +92,9 @@ namespace HenlosMinimap
                 }
             }
             if (GameAccess.ShotEstimateReady)
-                EstimateReader.Sync();
+                using (Hitches.Measure("reading the shot estimate")) EstimateReader.Sync();
             if (GameAccess.ReachFanReady)
-                _fan.Update();
+                using (Hitches.Measure("reach area")) _fan.Update();
             if (_view != null && Keys.Pressed(Settings.ToggleKey.Value))
                 _view.Hidden = !_view.Hidden;
             if (_editor != null && Keys.Pressed(Settings.EditLayoutKey.Value))
@@ -103,16 +104,19 @@ namespace HenlosMinimap
         private void LateUpdate()
         {
             // Always complete anything scheduled this frame, even if the view is not up.
-            _fan.LateUpdate();
+            using (Hitches.Measure("reach area (finishing)")) _fan.LateUpdate();
             if (!GameAccess.FeatureWorks(GameAccess.ViewFeature))
                 return;
             if (_view == null)
             {
                 if (GameManager.LocalPlayerInfo == null)
                     return;
-                _view = new MinimapView { Fan = _fan };
-                _editor = new LayoutEditor(_view);
-                _strip = new InfoStrip(_view.Frame);
+                using (Hitches.Measure("creating the minimap"))
+                {
+                    _view = new MinimapView { Fan = _fan };
+                    _editor = new LayoutEditor(_view);
+                    _strip = new InfoStrip(_view.Frame);
+                }
             }
             if (Settings.ResetLayout.Value)
             {
@@ -125,12 +129,12 @@ namespace HenlosMinimap
             _editor.Tick();
             ApplyLayout();
             float dt = Time.unscaledDeltaTime;
-            _players.Tick(dt);
-            _places.Tick(Time.unscaledTime);
+            using (Hitches.Measure("tracking players")) _players.Tick(dt);
+            using (Hitches.Measure("finding item boxes, checkpoints and jump pads")) _places.Tick(Time.unscaledTime);
             if (_addOthers == null)
                 _addOthers = AddOthers;
-            _view.Tick(dt, _addOthers);
-            _strip.Tick(_view.State, HoleContext.Hole != null && _view.State.Visible, HoleContext.Cup,
+            using (Hitches.Measure("drawing the minimap")) _view.Tick(dt, _addOthers);
+            using (Hitches.Measure("info strip")) _strip.Tick(_view.State, HoleContext.Hole != null && _view.State.Visible, HoleContext.Cup,
                         EstimateReader.Model, Time.unscaledTime);
         }
 

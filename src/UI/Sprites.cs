@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Threading;
 using UnityEngine;
 
 namespace HenlosMinimap
@@ -64,6 +66,7 @@ namespace HenlosMinimap
             Rounded = MakeRounded(64, 16f);
             RoundedOutline = MakeRounded(64, 3f, 3f); // square corners, to match the map's edge
             Font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            DrawIconsInBackground();
         }
 
         // The icon sheet's shapes, in its units: x right, y down, the sprite spans -1.2..1.2.
@@ -220,13 +223,17 @@ namespace HenlosMinimap
         }
 
         /// <summary>Draws a sprite with 4x4 supersampling for smooth edges.</summary>
-        private static Sprite Make(int size, Func<float, float, Color32> pixel, bool mipmaps = false)
+        private static Sprite Make(int size, Func<float, float, Color32> pixel)
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipmaps)
-            {
-                filterMode = mipmaps ? FilterMode.Trilinear : FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp,
-            };
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(Supersample(size, pixel));
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>A shape's pixels with 4x4 supersampling; <paramref name="pixel"/> takes pixel coordinates.</summary>
+        private static Color32[] Supersample(int size, Func<float, float, Color32> pixel)
+        {
             var pixels = new Color32[size * size];
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
@@ -241,20 +248,82 @@ namespace HenlosMinimap
                 pixels[y * size + x] = a == 0 ? new Color32(0, 0, 0, 0)
                     : new Color32((byte)(r / a), (byte)(g / a), (byte)(b / a), (byte)(a / 16));
             }
-            tex.SetPixels32(pixels);
-            tex.Apply(mipmaps, true);
-            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            return pixels;
         }
 
+        private const int IconSize = 64;
+        private static readonly List<(Icon Icon, Texture2D Texture)> PendingIcons = new List<(Icon, Texture2D)>();
+        private static Color32[][] _iconPixels;
+        private static int _iconsDrawn;
+        private static Exception _iconError;
+
         /// <summary>
-        /// Draws an icon from the sheet at 64 px with mipmaps, so it stays smooth at marker sizes (12-22 px, more on
-        /// big screens). The texture's y runs up, the sheet's down.
+        /// An icon from the sheet at 64 px with mipmaps, so it stays smooth at marker sizes (12-22 px, more on big
+        /// screens). Drawing all of them takes a few hundred ms, so the sprite starts clear and its pixels are drawn
+        /// on a worker thread, then uploaded by <see cref="Tick"/> (a few frames later).
         /// </summary>
         private static Sprite MakeIcon(Icon icon)
         {
-            const int size = 64;
-            return Make(size, (x, y) => IconPixel(icon, x / size * 2.4f - 1.2f, 1.2f - y / size * 2.4f), true);
+            var tex = new Texture2D(IconSize, IconSize, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                wrapMode = TextureWrapMode.Clamp,
+            };
+            tex.SetPixels32(new Color32[IconSize * IconSize]);
+            tex.Apply(true, false);
+            PendingIcons.Add((icon, tex));
+            return Sprite.Create(tex, new Rect(0, 0, IconSize, IconSize), new Vector2(0.5f, 0.5f), 100f);
         }
+
+        private static void DrawIconsInBackground()
+        {
+            Icon[] icons = new Icon[PendingIcons.Count];
+            for (int i = 0; i < icons.Length; i++)
+                icons[i] = PendingIcons[i].Icon;
+            _iconPixels = new Color32[icons.Length][];
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    for (int i = 0; i < icons.Length; i++)
+                    {
+                        _iconPixels[i] = IconPixels(icons[i], IconSize);
+                        Interlocked.Increment(ref _iconsDrawn);
+                    }
+                }
+                catch (Exception e)
+                {
+                    _iconError = e;
+                }
+            });
+        }
+
+        /// <summary>Uploads icons the worker has finished. Call every frame; does nothing once all are up.</summary>
+        internal static void Tick()
+        {
+            if (_iconError != null)
+            {
+                Plugin.Log.LogError($"The minimap's icons could not be drawn: {_iconError}");
+                _iconError = null;
+                PendingIcons.Clear();
+            }
+            int drawn = Volatile.Read(ref _iconsDrawn);
+            for (int i = 0; i < PendingIcons.Count && i < drawn; i++)
+            {
+                Texture2D tex = PendingIcons[i].Texture;
+                if (tex == null || _iconPixels[i] == null)
+                    continue;
+                tex.SetPixels32(_iconPixels[i]);
+                tex.Apply(true, true);
+                _iconPixels[i] = null;
+            }
+            if (PendingIcons.Count > 0 && drawn >= PendingIcons.Count)
+                PendingIcons.Clear();
+        }
+
+        /// <summary>An icon's pixels, <paramref name="size"/> square, 4x4 supersampled; row 0 is the bottom (y up).</summary>
+        internal static Color32[] IconPixels(Icon icon, int size) =>
+            Supersample(size, (x, y) => IconPixel(icon, x / size * 2.4f - 1.2f, 1.2f - y / size * 2.4f));
 
         /// <summary>
         /// How much of pixel (x, y) a rounded square of <paramref name="size"/> covers; with <paramref name="outline"/>
