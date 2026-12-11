@@ -30,7 +30,7 @@ namespace HenlosMinimap.Dev
                 case "il":
                     return Il(args[1], args[2], args[3]);
                 case "members":
-                    return Members(args[1], args[2]);
+                    return Members(args[1], args[2], args.Length > 3 ? args[3] : "GameAssembly.dll");
                 case "render":
                     return Tests.Render(args.Length > 1 ? args[1] : "render.rgb", args.Length > 2 ? int.Parse(args[2]) : 256);
                 case "icons":
@@ -57,10 +57,10 @@ namespace HenlosMinimap.Dev
             return 0;
         }
 
-        /// <summary>Dev aid: lists the members of game types whose name matches <paramref name="pattern"/>.</summary>
-        private static int Members(string managedDir, string pattern)
+        /// <summary>Dev aid: lists the members of types (in the game's DLL, or <paramref name="assembly"/>) whose name matches <paramref name="pattern"/>.</summary>
+        private static int Members(string managedDir, string pattern, string assembly)
         {
-            using AssemblyDefinition game = AssemblyDefinition.ReadAssembly(Path.Combine(managedDir, "GameAssembly.dll"));
+            using AssemblyDefinition game = AssemblyDefinition.ReadAssembly(Path.Combine(managedDir, assembly));
             foreach (TypeDefinition t in game.MainModule.GetTypes())
             {
                 if (!System.Text.RegularExpressions.Regex.IsMatch(t.FullName, pattern))
@@ -101,6 +101,9 @@ namespace HenlosMinimap.Dev
                         break;
                     case GameAccess.Kind.Property:
                         if (!type.Properties.Any(p => p.Name == need.Member)) problems.Add($"{need} (property)");
+                        break;
+                    case GameAccess.Kind.MethodPrefix:
+                        if (!type.Methods.Any(m => m.Name.StartsWith(need.Member, StringComparison.Ordinal))) problems.Add($"{need}* (method)");
                         break;
                     default:
                         FieldDefinition field = type.Fields.FirstOrDefault(f => f.Name == need.Member);

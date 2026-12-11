@@ -8,6 +8,8 @@ namespace HenlosMinimap
         internal static ConfigEntry<bool> Enabled;
         internal static ConfigEntry<string> ToggleKey;
         internal static ConfigEntry<string> FullMapKey;
+        internal static ConfigEntry<string> FullMapButton;
+        internal static ConfigEntry<FullMapMode> FullMapMode;
         internal static ConfigEntry<string> EditLayoutKey;
 
         internal static ConfigEntry<float> AnchorX;
@@ -31,6 +33,8 @@ namespace HenlosMinimap
         internal static ConfigEntry<bool> ShowCheckpoints;
         internal static ConfigEntry<bool> ShowJumpPads;
         internal static ConfigEntry<bool> EdgePointers;
+        internal static ConfigEntry<string> RedTeamColour;
+        internal static ConfigEntry<string> BlueTeamColour;
 
         internal static ConfigEntry<bool> ShowRibbon;
         internal static ConfigEntry<bool> ShowReachFan;
@@ -57,6 +61,8 @@ namespace HenlosMinimap
             Enabled = cfg.Bind("General", "Enabled", true, "Show the minimap.");
             ToggleKey = cfg.Bind("General", "ToggleKey", "", "Key that hides or shows the minimap, as a key name (for example M). Empty means no key.");
             FullMapKey = cfg.Bind("General", "FullMapKey", "C", "Hold this key to show the whole hole on a large map, turned so the tee is straight below the pin. Empty means no key.");
+            FullMapButton = cfg.Bind("General", "FullMapButton", "LeftStickPress", "Gamepad button for the full map: LeftStickPress, RightStickPress, or an Input System button name (South, East, West, North, Select, Start, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, DpadUp, DpadDown, DpadLeft, DpadRight). Empty means no button. The game uses most buttons; LeftStickPress is free on foot (it honks in a golf cart).");
+            FullMapMode = cfg.Bind("General", "FullMapMode", HenlosMinimap.FullMapMode.Hold, "Hold: the full map shows while the key or button is held. Toggle: a press opens it and the next press closes it.");
             EditLayoutKey = cfg.Bind("General", "EditLayoutKey", "F2", "Key that turns layout editing on and off, which frees the cursor to move and resize the minimap.");
 
             AnchorX = cfg.Bind("Layout", "AnchorX", 0.02f, new ConfigDescription("Left edge of the minimap, as a fraction of the screen width.", new AcceptableValueRange<float>(0f, 1f)));
@@ -80,6 +86,8 @@ namespace HenlosMinimap
             ShowCheckpoints = cfg.Bind("Markers", "ShowCheckpoints", true, "Show checkpoints; yours is green.");
             ShowJumpPads = cfg.Bind("Markers", "ShowJumpPads", true, "Show jump pads, pointing the way they launch you (a ring for pads that launch straight up).");
             EdgePointers = cfg.Bind("Markers", "EdgePointers", true, "Keep the flag, your ball and teammates on the map's edge when they are off the map.");
+            RedTeamColour = cfg.Bind("Markers", "RedTeamColour", "", "Colour for the red team's markers and balls, as a hex code (for example #E8483E). Empty uses the usual red.");
+            BlueTeamColour = cfg.Bind("Markers", "BlueTeamColour", "", "Colour for the blue team's markers and balls, as a hex code (for example #3E8EEC). Empty uses the usual blue.");
 
             ShowRibbon = cfg.Bind("ShotRange", "ShowRibbon", false, "Show the shot line: where your shot lands at each power while you are lined up at your ball. CARRY under the map works either way.");
             ShowReachFan = cfg.Bind("ShotRange", "ShowReachFan", false, "Show the reach area: how far your ball can go in every direction, while you are away from it.");

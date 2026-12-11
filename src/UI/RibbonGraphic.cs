@@ -28,12 +28,29 @@ namespace HenlosMinimap
         private bool _showCharge;
         private bool _showFlag;
 
+        private readonly Vector2[] _aimDashes = new Vector2[2 * 160];
+        private bool _aimShow;
+        private Vector2 _aimBall;
+        private float _aimYaw;
+        private static readonly Color32 AimCore = new Color32(255, 255, 255, 210);
+
         private int _builtVersion = -1;
         private MapFrame _builtFrame;
         private RibbonState _builtState;
         private int _builtCharge = -1;
         private bool _builtOver;
         private bool _builtShowCharge;
+
+        /// <summary>The watched player's aim line (direction only), drawn under the shot line; see <see cref="AimLine"/>.</summary>
+        internal void SetAimLine(bool show, Vector2 ballWorld, float yawDeg)
+        {
+            if (show == _aimShow && (!show || ((ballWorld - _aimBall).sqrMagnitude < 0.0025f && Mathf.Abs(Mathf.DeltaAngle(yawDeg, _aimYaw)) < 0.2f)))
+                return;
+            _aimShow = show;
+            _aimBall = ballWorld;
+            _aimYaw = yawDeg;
+            SetVerticesDirty();
+        }
 
         internal void Refresh(RibbonModel model, FanModel fan, bool fanVisible, MapFrame frame, float now, bool showFlag, bool showLine)
         {
@@ -76,6 +93,14 @@ namespace HenlosMinimap
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
+            if (_aimShow)
+            {
+                int n = AimLine.Dashes(_frame, _aimBall, _aimYaw, AimLine.DashPx, AimLine.GapPx, _aimDashes);
+                for (int i = 0; i < n; i++)
+                    Line(vh, _aimDashes[2 * i], _aimDashes[2 * i + 1], 5f, Edge);
+                for (int i = 0; i < n; i++)
+                    Line(vh, _aimDashes[2 * i], _aimDashes[2 * i + 1], 2.5f, AimCore);
+            }
             if (_showFan)
             {
                 PopulateFan(vh);

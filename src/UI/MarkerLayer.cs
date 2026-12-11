@@ -9,8 +9,6 @@ namespace HenlosMinimap
         private static readonly Color32 White = new Color32(255, 255, 255, 255);
         private static readonly Color32 TeeGrey = new Color32(190, 190, 196, 255);
         private static readonly Color32 Neutral = new Color32(205, 205, 210, 255);
-        private static readonly Color32 TeamRed = new Color32(232, 72, 62, 255);
-        private static readonly Color32 TeamBlue = new Color32(62, 142, 236, 255);
         private static readonly Color32 NoTeamGreen = new Color32(96, 204, 124, 255);
         // Item boxes by type, matched to the game: regular (the bluer side of its purple), mobility, jump.
         private static readonly Color32[] BoxColours =
@@ -158,7 +156,7 @@ namespace HenlosMinimap
                     return JumpPadAmber;
                 case MarkerKind.Teammate:
                 case MarkerKind.OtherBall:
-                    return m.TeamColour == 1 ? TeamRed : m.TeamColour == 2 ? TeamBlue : m.Kind == MarkerKind.Teammate ? NoTeamGreen : Neutral;
+                    return m.TeamColour == 1 ? TeamColours.Red : m.TeamColour == 2 ? TeamColours.Blue : m.Kind == MarkerKind.Teammate ? NoTeamGreen : Neutral;
                 default: return White;
             }
         }

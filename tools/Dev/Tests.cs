@@ -22,6 +22,7 @@ namespace HenlosMinimap.Dev
             SpriteShapeTests();
             IconTests();
             HudStyleTests();
+            StagedApplyTests();
             HitchTests();
             ShotDisplayTests();
             BakeThreadTests();
@@ -30,15 +31,20 @@ namespace HenlosMinimap.Dev
             WaterStepTests();
             ShorelineTests();
             SpectateTests();
+            TeamColourTests();
             FullMapTests();
+            FullMapInputTests();
+            FullMapZoomTests();
             UploadPlanTests();
             DefaultLayoutTests();
             PlacesTests();
+            PlaceRegistryTests();
             JumpPadTests();
             MapBuilderTests();
             ViewModelTests();
             PlayerTableTests();
             RibbonTests();
+            AimLineTests();
             FanTests();
             LayoutTests();
             ReviewFixTests();

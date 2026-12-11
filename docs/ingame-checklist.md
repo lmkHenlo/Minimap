@@ -130,6 +130,20 @@ With `DebugDumpKey` set:
 - [ ] Rising lava: the edge still creeps smoothly, with no flicker, stale stripes or patches. Alt-tab out and back mid-hole: the map is still there (or the log says it was uploaded again).
 - [ ] Load Brimstone twice: the log says `Map uploaded (...) in N frames, X ms at most in one (S staging textures).` with X under 8 and S at most 9, no `Slow step` in the first seconds of the lava rising, and any `Slow step` line says whether a garbage collection ran during it.
 
+## Controls, team colours, full map zoom, watched aim line (Dec 11, second batch)
+
+- [ ] Team match, `RedTeamColour = #FFD700` and `BlueTeamColour = #00E5FF`: red-team markers and balls are gold, blue-team ones cyan, straight away. Empty both: back to the usual red and blue. A bad code (`#12`) keeps the default and the log says why.
+- [ ] Gamepad: hold L3 on foot, the full map shows; let go, it goes. In a golf cart L3 still honks (and shows the map while held). `FullMapButton = Select`: Select shows the map and the game's scoreboard too; `FullMapButton =` empty: no gamepad button.
+- [ ] `FullMapMode = Toggle`: tap C (or L3), the map stays open; tap again, it closes. Opened, then F2 or the hole ending: it closes and stays closed until tapped again.
+- [ ] Full map up, mouse wheel up: it zooms toward you in steps, and the map stays sharp when close (detail tiles). It stops at about 40 m across, and when you are near the hole's edge the view stops at the edge instead of showing beyond it. Wheel down: back to the whole hole and no further. Close and reopen: the whole hole again.
+- [ ] Lined up to swing with the full map up: the wheel zooms the map but does not change your swing pitch; after closing, the wheel changes pitch again. Mouse look still turns the camera while it is up.
+- [ ] Gamepad: full map up, right stick up and down zooms smoothly, and the camera does not turn; after closing, the right stick looks around again.
+- [ ] The log has no `may also change swing pitch` or `will not be paused while the full map is up` warning.
+- [ ] Spectate a player with `ShowRibbon = true`: while they line up, a white dashed line runs from their ball to the map's edge the way they aim, turning as they turn. It goes when they swing or stop aiming. `ShowRibbon = false`: no line. Not spectating: no line for anyone else.
+- [ ] The aim line points where their ball actually goes (watch a full swing). Send a log line or screenshot if it is off by a fixed angle.
+- [ ] Load into a match and spawn: the log's `Long frame` line at your first spawn no longer lists `drawing the minimap` (it was about 4 ms) and `info strip` is well under 4 ms, or there is no such line. At start-up there may be a `creating the minimap: map picture` part instead. The strip still switches to the game's font (`Info strip: using the game's HUD font and wind badge.`), on every hole.
+- [ ] Item boxes, checkpoints and jump pads still show on every hole, including ones that appear partway through. The log never says `will be searched for in the scene`. On a hole load, `finding item boxes, checkpoints and jump pads` is no longer among the parts of a `Long frame` line (or well under the earlier 4-5 ms).
+
 ## After the final review
 
 - [ ] Line up, then let go of aim and walk away without swinging: the shot line turns grey and disappears within half a second, the map zooms back, CARRY leaves the strip, and the reach area appears around your ball.

@@ -19,7 +19,7 @@ namespace HenlosMinimap
         private readonly StripLabel _carry;
         private readonly WindBadge _badge;
         private readonly HudStyle _style = new HudStyle();
-        private int _styleVersion = -1;
+        private readonly StagedApply _styleParts = new StagedApply(4);
 
         private int _pinKey = int.MinValue, _windKey = int.MinValue, _carryKey = int.MinValue;
 
@@ -63,13 +63,13 @@ namespace HenlosMinimap
         {
             if (hasCup)
                 _style.Tick(now); // no hole, no game HUD to borrow from: don't search the scene for it
-            if (_style.Version != _styleVersion)
+            // One part a frame: switching a text to the game's font rebuilds it, which adds up if done all at once.
+            switch (_styleParts.Next(_style.Version))
             {
-                _styleVersion = _style.Version;
-                _pin.Apply(_style);
-                _wind.Apply(_style);
-                _carry.Apply(_style);
-                _badge.Apply(_style);
+                case 0: _pin.Apply(_style); break;
+                case 1: _wind.Apply(_style); break;
+                case 2: _carry.Apply(_style); break;
+                case 3: _badge.Apply(_style); break;
             }
 
             DistanceUnit unit = Settings.Units.Value;

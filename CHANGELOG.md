@@ -22,6 +22,12 @@ Planned as 0.1.0, the first release, once the in-game checks in `docs/ingame-che
 - A full map of the whole hole while you hold C (`FullMapKey`): a large panel in the middle of the screen, turned so the tee is straight below the pin, with the same markers as the minimap.
 - Spectating follows the player you watch: they are the arrow in the middle, PIN is measured from them, and their ball is shown. Watching the hole overview, the map follows the camera as before.
 - Opponents hidden by a smoke bomb are never shown unless you are spectating them. Teammates stay on the map while smoke-bombed.
+- The full map also opens with L3 on a gamepad (`FullMapButton`, any gamepad button), and can be set to open and close with a tap instead of being held (`FullMapMode = Toggle`).
+- The full map zooms with the mouse wheel or the right stick, toward you (or the player you watch), with sharp detail when close; each opening starts at the whole hole. Swing pitch (and, on a gamepad, camera look) pauses while it is up.
+- While spectating, a dashed aim line runs from the watched player's ball the way they aim (direction only), when the shot line setting is on.
+- Item boxes, checkpoints and jump pads are picked up as the game creates them, so the scene is no longer searched for them when a hole loads and every few seconds during play.
+- Smaller one-off pause when you first spawn: the map picture is set up at start-up, the game's wind readout is picked up as it appears instead of searched for, and the strip switches to the game's font one part per frame.
+- Team colours can be changed: a hex code for each team (`RedTeamColour`, `BlueTeamColour`) recolours its markers and balls on the map. Empty keeps the usual red and blue.
 - An info strip with the distance to the pin, the wind (km/h, or mph with yards), and the carry or roll of the shot being lined up, in metres or yards.
 - Layout editing on F2: move, resize, zoom with the mouse wheel, and reset. The game's input is paused while editing.
 - Settings in `BepInEx/config/com.henlosminimap.cfg`, editable in-game with ReConfig.

@@ -16,6 +16,8 @@ namespace HenlosMinimap.Dev
             Check(Settings.ToggleKey.Value == "", "no toggle key by default");
             Check(Settings.EditLayoutKey.Value == "F2", "edit key defaults to F2");
             Check(Settings.FullMapKey.Value == "C", "the full map is held on C by default");
+            Check(Settings.FullMapButton.Value == "LeftStickPress", "the full map's gamepad button is L3 by default");
+            Check(Settings.FullMapMode.Value == FullMapMode.Hold, "the full map is held, not toggled, by default");
             Check(Near(Settings.AnchorX.Value, 0.02f) && Near(Settings.AnchorY.Value, 0.32f), "anchor defaults to the middle of the left edge");
             Check(Near(Settings.HeightPercent.Value, 22f), "height 22% of screen");
             Check(Near(Settings.Aspect.Value, 1.3333f), "aspect 4:3");
@@ -33,6 +35,7 @@ namespace HenlosMinimap.Dev
             Check(Settings.ShowItemBoxes.Value && Settings.ShowCheckpoints.Value, "item boxes and checkpoints show by default");
             Check(Settings.ShowJumpPads.Value, "jump pads show by default");
             Check(Settings.EdgePointers.Value, "edge pointers on");
+            Check(Settings.RedTeamColour.Value == "" && Settings.BlueTeamColour.Value == "", "team colours empty (the usual red and blue) by default");
             Check(!Settings.ShowRibbon.Value, "shot line off by default");
             Check(!Settings.ShowReachFan.Value, "reach fan off by default");
             Check(Settings.ShowFlagTick.Value, "flag tick on");

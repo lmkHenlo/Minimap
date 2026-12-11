@@ -26,12 +26,18 @@ namespace HenlosMinimap
         private Vector2 _lastAnchor = new Vector2(-1f, -1f);
         private Vector2 _lastSize;
         private FullMapView _fullMap;
+        private readonly FullMapInput _fullMapInput = new FullMapInput();
+        private readonly FullMapZoom _fullMapZoom = new FullMapZoom();
+        private static bool _gamepadLookGate;
         private (int, bool, Vector2, Vector2?, Vector2, Rect) _fullMapKey;
 
         private void Awake()
         {
             Log = Logger;
             Settings.Bind(Config);
+            ApplyTeamColours();
+            Settings.RedTeamColour.SettingChanged += (_, __) => ApplyTeamColours();
+            Settings.BlueTeamColour.SettingChanged += (_, __) => ApplyTeamColours();
 
             GameAccess.Init();
             foreach (string missing in GameAccess.Missing)
@@ -44,10 +50,20 @@ namespace HenlosMinimap
                 PatchInputGate();
             else
                 Log.LogWarning("Game input is not paused while editing the layout in this version of the game; clicks there may also reach the game.");
+            if (GameAccess.FeatureWorks(GameAccess.PlaceHooksFeature))
+                PatchPlaces();
+            if (GameAccess.FeatureWorks(GameAccess.HudStyleFeature) && GameAccess.FeatureWorks(GameAccess.HudHookFeature))
+                PatchHudStyle();
+            if (GameAccess.FeatureWorks(GameAccess.FullMapZoomFeature))
+                PatchFullMapGate();
+            else
+                Log.LogWarning("While the full map is up, the mouse wheel may also change swing pitch and the right stick may also turn the camera in this version of the game.");
             if (GameAccess.FeatureWorks(GameAccess.MapFeature))
                 MapBuilder.Init();
             Log.LogInfo($"{Name} {Version} loaded.");
         }
+
+        private static void ApplyTeamColours() => TeamColours.Apply(Settings.RedTeamColour.Value, Settings.BlueTeamColour.Value);
 
         private static void PatchPowerBar()
         {
@@ -63,6 +79,63 @@ namespace HenlosMinimap
             {
                 Log.LogError($"The shot line is off: the power bar hooks could not be added ({e.Message}).");
                 Harmony.UnpatchSelf();
+            }
+        }
+
+        /// <summary>Kept apart so a game without this member turns off only the gamepad look pause.</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static bool UsingGamepad() => global::PlayerInput.UsingGamepad;
+
+        private static void PatchPlaces()
+        {
+            try
+            {
+                System.Type p = typeof(Patches.PlacePatches);
+                void Hook(System.Type type, string method, string postfix) =>
+                    Harmony.Patch(AccessTools.Method(type, method), postfix: new HarmonyMethod(p, postfix));
+                Hook(typeof(ItemSpawner), "Awake", nameof(Patches.PlacePatches.SpawnerAwakePostfix));
+                Hook(typeof(ItemSpawner), "OnDestroy", nameof(Patches.PlacePatches.SpawnerDestroyPostfix));
+                Hook(typeof(Checkpoint), "Awake", nameof(Patches.PlacePatches.CheckpointAwakePostfix));
+                Hook(typeof(Checkpoint), "OnDestroy", nameof(Patches.PlacePatches.CheckpointDestroyPostfix));
+                Hook(typeof(JumpPad), "Awake", nameof(Patches.PlacePatches.JumpPadAwakePostfix));
+                Hook(typeof(JumpPad), "OnDestroy", nameof(Patches.PlacePatches.JumpPadDestroyPostfix));
+                PlaceHooks.Hooked = true;
+            }
+            catch (System.Exception e)
+            {
+                Log.LogWarning($"Item boxes, checkpoints and jump pads will be searched for in the scene ({e.Message}).");
+            }
+        }
+
+        private static void PatchHudStyle()
+        {
+            try
+            {
+                Harmony.Patch(AccessTools.Method(typeof(WindInfoUi), "Start"),
+                              postfix: new HarmonyMethod(typeof(Patches.HudStylePatches), nameof(Patches.HudStylePatches.StartPostfix)));
+                HudStyle.Hooked = true;
+            }
+            catch (System.Exception e)
+            {
+                Log.LogWarning($"The info strip will search the scene for the game's wind readout ({e.Message}).");
+            }
+        }
+
+        private static void PatchFullMapGate()
+        {
+            try
+            {
+                System.Type gate = typeof(Patches.FullMapGate);
+                Harmony.Patch(GameAccess.MethodByPrefix(typeof(global::PlayerInput), GameAccess.CanChangePitchPrefix),
+                              postfix: new HarmonyMethod(gate, nameof(Patches.FullMapGate.CanChangePitchPostfix)));
+                var rotate = new HarmonyMethod(gate, nameof(Patches.FullMapGate.RotatePrefix));
+                Harmony.Patch(AccessTools.Method(typeof(OrbitCameraModule), "Rotate"), prefix: rotate);
+                Harmony.Patch(AccessTools.Method(typeof(FirstPersonCameraModule), "Rotate"), prefix: rotate);
+                _gamepadLookGate = true;
+            }
+            catch (System.Exception e)
+            {
+                Log.LogWarning($"Swing pitch and gamepad look will not be paused while the full map is up ({e.Message}).");
             }
         }
 
@@ -115,6 +188,7 @@ namespace HenlosMinimap
                 // into a hole: there it cost a visible hitch. It stays hidden until there is a hole to show.
                 using (Hitches.Measure("creating the minimap: icons")) Sprites.Create();
                 using (Hitches.Measure("creating the minimap: canvas and markers")) _view = new MinimapView { Fan = _fan };
+                using (Hitches.Measure("creating the minimap: map picture")) _view.PrepareMapPicture();
                 using (Hitches.Measure("creating the minimap: layout editor")) _editor = new LayoutEditor(_view);
                 using (Hitches.Measure("creating the minimap: info strip")) _strip = new InfoStrip(_view.Frame);
             }
@@ -165,14 +239,22 @@ namespace HenlosMinimap
         }
 
         /// <summary>
-        /// While the full map key is held (on a hole, not editing the layout), the minimap becomes a large panel in
-        /// the middle of the screen showing the whole hole, tee straight below the pin; released, it goes back.
+        /// While the full map is open (its key or gamepad button held, or tapped in toggle mode; on a hole, not
+        /// editing the layout), the minimap becomes a large panel in the middle of the screen showing the whole hole,
+        /// tee straight below the pin; closed, it goes back.
         /// </summary>
         private void UpdateFullMap()
         {
-            bool held = !LayoutEditor.Active && HoleContext.Hole != null && Settings.Enabled.Value && Keys.Held(Settings.FullMapKey.Value);
-            if (!held)
+            bool allowed = !LayoutEditor.Active && HoleContext.Hole != null && Settings.Enabled.Value;
+            string keyName = Settings.FullMapKey.Value, button = Settings.FullMapButton.Value;
+            bool held = Keys.Held(keyName) || Keys.ButtonHeld(button);
+            bool pressed = Keys.Pressed(keyName) || Keys.ButtonPressed(button);
+            bool open = _fullMapInput.Update(allowed, held, pressed, Settings.FullMapMode.Value);
+            Patches.FullMapGate.Open = open;
+            Patches.FullMapGate.BlockLook = open && _gamepadLookGate && UsingGamepad();
+            if (!open)
             {
+                _fullMapZoom.Update(false, 0f, 0f, 0f, 0f);
                 if (_view.FullMap.HasValue)
                 {
                     _view.FullMap = null;
@@ -190,7 +272,12 @@ namespace HenlosMinimap
                 _fullMapKey = key;
                 _fullMap = FullMap.Fit(tee, cup, HoleContext.Polygons, MapBuilder.CurrentWorldRect, canvas);
             }
-            _view.FullMap = _fullMap;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            var pad = UnityEngine.InputSystem.Gamepad.current;
+            float notches = mouse != null ? FullMapZoom.Notches(mouse.scroll.ReadValue().y) : 0f;
+            float stick = pad != null ? pad.rightStick.ReadValue().y : 0f;
+            _fullMapZoom.Update(true, notches, stick, Time.unscaledDeltaTime, _fullMap.MetresAcross);
+            _view.FullMap = FullMap.Zoomed(_fullMap, _fullMapZoom.Zoom, _view.State.FollowedWorld);
             _view.SetLayout(new Rect((canvas - _fullMap.PanelSize) * 0.5f, _fullMap.PanelSize));
             _lastSize = Vector2.zero;
         }
