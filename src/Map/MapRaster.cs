@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading;
 using UnityEngine;
 
 namespace HenlosMinimap
@@ -47,18 +48,22 @@ namespace HenlosMinimap
         internal readonly Vector2 OriginWorld;
 
         /// <summary>The ground type per pixel, as (byte)TerrainLayer, or <see cref="NoTerrain"/>.</summary>
-        internal readonly byte[] Layer;
-        internal readonly float[] Height;
-        internal readonly bool[] Sampled;
+        internal byte[] Layer { get { EnsureSamples(); return _layer; } }
+        internal float[] Height { get { EnsureSamples(); return _height; } }
+        internal bool[] Sampled { get { EnsureSamples(); return _sampled; } }
+        private byte[] _layer;
+        private float[] _height;
+        private bool[] _sampled;
+        private int _busy;
 
         /// <summary>Distance in pixels from each pixel centre to the nearest boundary line (capped).</summary>
-        private readonly float[] _lineDist;
+        private float[] _lineDist;
         /// <summary>The ground types after removing single-pixel speckle.</summary>
-        private readonly byte[] _clean;
+        private byte[] _clean;
         /// <summary>What each pixel shows after clean-up: its ground type, or <see cref="WaterClass"/> + the water type.</summary>
-        private readonly short[] _class;
+        private short[] _class;
         /// <summary>1 where a pixel's row neighbours within the blend radius all show the same as it.</summary>
-        private readonly byte[] _rowSame;
+        private byte[] _rowSame;
         private const short WaterClass = 256;
         private readonly List<Vector2[]> _polygons = new List<Vector2[]>();
         private readonly List<float> _crossings = new List<float>();
@@ -75,7 +80,7 @@ namespace HenlosMinimap
         private readonly float[] _blendWeight;
 
         internal MapRaster(int width, int rows, float metresPerPixel, Vector2 originWorld)
-            : this(width, rows, metresPerPixel, originWorld, new byte[width * rows], new float[width * rows])
+            : this(width, rows, metresPerPixel, originWorld, null, null)
         {
         }
 
@@ -86,22 +91,50 @@ namespace HenlosMinimap
             Rows = rows;
             MetresPerPixel = metresPerPixel;
             OriginWorld = originWorld;
-            Layer = layer;
-            Height = height;
-            Sampled = new bool[width * rows];
-            for (int i = 0; i < Sampled.Length; i++)
-                Sampled[i] = layer[i] != NoTerrain;
-            _lineDist = new float[width * rows];
-            _clean = new byte[width * rows];
-            _class = new short[width * rows];
-            _rowSame = new byte[width * rows];
-            for (int i = 0; i < _lineDist.Length; i++) _lineDist[i] = FarFromLine;
+            _layer = layer;
+            _height = height;
+            // Every big array is made later (EnsureSamples, EnsureComposeBuffers), on a worker in game.
 
             _blendRadius = BlendRadiusPixels(metresPerPixel);
             _blendReach = Mathf.CeilToInt(_blendRadius + 0.5f) - 1;
             _blendWeight = new float[_blendReach + 1];
             for (int d = 0; d <= _blendReach; d++)
                 _blendWeight[d] = Mathf.Clamp01(_blendRadius + 0.5f - d);
+        }
+
+        /// <summary>Whether the sample arrays exist yet (a new raster makes them on first use).</summary>
+        internal bool SamplesReady => _sampled != null;
+
+        /// <summary>A worker is composing with this raster: don't start another job on it until it lets go.</summary>
+        internal bool Busy => Volatile.Read(ref _busy) != 0;
+
+        internal void SetBusy(bool busy) => Interlocked.Exchange(ref _busy, busy ? 1 : 0);
+
+        /// <summary>Makes the sample arrays (and works out which pixels are sampled) if not done yet.</summary>
+        internal void EnsureSamples()
+        {
+            if (_sampled != null)
+                return;
+            int n = Width * Rows;
+            if (_layer == null) _layer = new byte[n];
+            if (_height == null) _height = new float[n];
+            var sampled = new bool[n];
+            for (int i = 0; i < n; i++)
+                sampled[i] = _layer[i] != NoTerrain;
+            _sampled = sampled;
+        }
+
+        /// <summary>Makes the arrays only composing needs, if not done yet.</summary>
+        private void EnsureComposeBuffers()
+        {
+            if (_rowSame != null)
+                return;
+            int n = Width * Rows;
+            _lineDist = new float[n];
+            for (int i = 0; i < n; i++) _lineDist[i] = FarFromLine;
+            _clean = new byte[n];
+            _class = new short[n];
+            _rowSame = new byte[n];
         }
 
         private static float BlendRadiusPixels(float mpp) => Mathf.Max(BlendMetres / 2f / mpp, 1f);
@@ -129,6 +162,7 @@ namespace HenlosMinimap
         {
             if (polylineWorld == null || polylineWorld.Count < 2)
                 return;
+            EnsureComposeBuffers();
             var px = new Vector2[polylineWorld.Count];
             for (int i = 0; i < px.Length; i++)
                 px[i] = (polylineWorld[i] - OriginWorld) / MetresPerPixel;
@@ -143,6 +177,7 @@ namespace HenlosMinimap
         /// <summary>Forgets the boundary polygons, so they can be drawn again for a new composition.</summary>
         internal void ClearBoundary()
         {
+            EnsureComposeBuffers();
             _polygons.Clear();
             for (int i = 0; i < _lineDist.Length; i++) _lineDist[i] = FarFromLine;
         }
@@ -186,6 +221,8 @@ namespace HenlosMinimap
         {
             if (rowsPerStep < 1)
                 rowsPerStep = 1;
+            EnsureSamples();
+            EnsureComposeBuffers();
             int done = 0;
             for (int y = 0; y < Rows; y++)
             {
@@ -194,7 +231,7 @@ namespace HenlosMinimap
                     int i = y * Width + x;
                     byte l = Majority(x, y);
                     _clean[i] = l;
-                    _class[i] = l == NoTerrain ? l : WaterAt(x, y, Height[i], style, l);
+                    _class[i] = l == NoTerrain ? l : WaterAt(x, y, _height[i], style, l);
                 }
                 if (++done == rowsPerStep)
                 {
@@ -273,7 +310,7 @@ namespace HenlosMinimap
         /// <summary>The most common ground type in the 3 x 3 around a pixel; a tie keeps the pixel's own.</summary>
         private byte Majority(int x, int y)
         {
-            byte own = Layer[y * Width + x];
+            byte own = _layer[y * Width + x];
             if (own == NoTerrain)
                 return own; // unsampled ground stays out of bounds; it is not speckle
             int x0 = Mathf.Max(0, x - 1), x1 = Mathf.Min(Width - 1, x + 1);
@@ -282,7 +319,7 @@ namespace HenlosMinimap
             for (int ny = y0; ny <= y1; ny++)
             for (int nx = x0; nx <= x1; nx++)
             {
-                byte l = Layer[ny * Width + nx];
+                byte l = _layer[ny * Width + nx];
                 if (l == NoTerrain) continue;
                 cells++;
                 if (l == own) ownCount++;
@@ -295,12 +332,12 @@ namespace HenlosMinimap
             for (int ny = y0; ny <= y1; ny++)
             for (int nx = x0; nx <= x1; nx++)
             {
-                byte l = Layer[ny * Width + nx];
+                byte l = _layer[ny * Width + nx];
                 if (l == NoTerrain || l == own || l == best) continue;
                 int count = 0;
                 for (int my = y0; my <= y1; my++)
                 for (int mx = x0; mx <= x1; mx++)
-                    if (Layer[my * Width + mx] == l) count++;
+                    if (_layer[my * Width + mx] == l) count++;
                 if (count > bestCount) { bestCount = count; best = l; }
             }
             return best;
@@ -438,7 +475,7 @@ namespace HenlosMinimap
         {
             x = Mathf.Clamp(x, 0, Width - 1);
             y = Mathf.Clamp(y, 0, Rows - 1);
-            return Height[y * Width + x];
+            return _height[y * Width + x];
         }
 
         /// <summary>Marks which pixels of row <paramref name="y"/> are inside the boundary polygons (even-odd).</summary>

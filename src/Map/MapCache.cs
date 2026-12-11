@@ -35,7 +35,9 @@ namespace HenlosMinimap
 
         internal static bool TryLoad(string key, out Texture2D tex) => TryLoadFile(Path.Combine(Folder, key + ".png"), out tex);
 
-        internal static void Save(string key, Texture2D tex) => SaveFile(Path.Combine(Folder, key + ".png"), tex);
+        internal static void Save(string key, Texture2D tex) => SaveFile(MapPath(key), tex);
+
+        internal static string MapPath(string key) => Path.Combine(Folder, key + ".png");
 
         /// <summary>Saved detail tiles live here, kept under <see cref="TileFolderLimitBytes"/> by <see cref="PruneTiles"/>.</summary>
         internal static string TileFolder => Path.Combine(Folder, "tiles");
@@ -75,6 +77,27 @@ namespace HenlosMinimap
                 Plugin.Log.LogWarning($"Could not read the saved map {path}: {e.Message}");
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Saves pixels (bottom row first, like a texture) as a PNG; encoding takes tens of milliseconds for a big map,
+        /// so it and the write happen on a worker. <paramref name="pixels"/> must not change until it is done.
+        /// </summary>
+        internal static void SaveInBackground(string path, Color32[] pixels, int width, int height)
+        {
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    byte[] png = ImageConversion.EncodeArrayToPNG(pixels, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, (uint)width, (uint)height);
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    File.WriteAllBytes(path, png);
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogWarning($"Could not save the map {Path.GetFileName(path)}: {e.Message}");
+                }
+            });
         }
 
         internal static void SaveFile(string path, Texture2D tex)

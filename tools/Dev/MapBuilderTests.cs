@@ -31,13 +31,14 @@ namespace HenlosMinimap.Dev
             int steps = 0;
             double worstMs = 0;
             IEnumerator<bool> it = job.Steps(budget, budgetMs).GetEnumerator();
+            var giveUp = Stopwatch.StartNew(); // steps that only check on the worker are instant: wait on time, not count
             while (true)
             {
                 budget.Restart();
                 if (!it.MoveNext()) break;
                 worstMs = Math.Max(worstMs, budget.Elapsed.TotalMilliseconds);
                 steps++;
-                if (steps > 100000) break;
+                if (giveUp.Elapsed.TotalSeconds > 20) break;
             }
             Check(job.Completed && job.Output != null && job.Output.Length == 256 * 256, "a 256 x 256 bake completes with a full image");
             Check(steps > 1, $"and takes more than one frame at 0.5 ms ({steps} steps)");

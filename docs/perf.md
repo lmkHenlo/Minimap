@@ -45,5 +45,14 @@ The mod logs `Slow step: <what> took N ms.` for any of its steps over 8 ms, and 
 minimap used M ms.` for any frame over 50 ms (at most 60 lines a session). A long frame where the minimap used
 little points at the game; a slow step names the part of the mod to look at.
 
+- Map (first in-game log, Dec 11): finishing a new map took 55-184 ms in one frame (making the texture, CPU
+  mipmaps and PNG encoding on the main thread; 184 ms for Gatehouse, 2167x3753), and on a lava hole every 0.25 m
+  of rising lava cost an 18 ms step (allocating a 32 MB buffer, redrawing the boundary) plus a 58 ms upload.
+  Starting a build allocated ~14 bytes per pixel on the main thread (25-55 ms). Now: arrays are made, the
+  boundary drawn, colours composed and mipmaps built on a worker; the main thread samples terrain (budgeted) and
+  only uploads finished pixels and mipmaps; recolours reuse the last picture's arrays; the PNG is saved in the
+  background. In tools/Dev a 2048 x 2048 recolour's worst main-thread step went from 13.7 ms to under 4 ms, and
+  creating a 4096 x 4096 raster from 77 ms to under 2 ms. Water that rises mid-build is applied afterwards
+  instead of being dropped. Still to measure in game: the upload itself, and loading a big map from the cache.
 - Icons: drawing the icon set took about 174 ms in one go on the main thread (measured in tools/Dev, .NET 8). They
   are now drawn on a worker thread and uploaded a few frames later; the minimap's markers appear a moment after it.

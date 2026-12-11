@@ -29,6 +29,9 @@ namespace HenlosMinimap
         private static bool _wanted;
         private static MapRaster _lastRaster;
         private static int _lastRasterGeneration = -1;
+        private static bool _recolourWanted;
+        /// <summary>The last shown picture's arrays, free to fill again when the water next changes.</summary>
+        private static BakeBuffers _spare;
 
         internal static void Init()
         {
@@ -50,16 +53,28 @@ namespace HenlosMinimap
             ReplaceCurrent(null, default);
             _lastRaster = null;
             _lastRasterGeneration = -1;
+            _recolourWanted = false;
+            _spare = null;
             _wanted = HoleContext.Hole != null;
         }
 
-        private static void OnWaterChanged()
+        private static void OnWaterChanged() => _recolourWanted = true;
+
+        /// <summary>
+        /// Whether to recolour the current samples now: the water changed, they are this hole's, and neither a job
+        /// nor a cancelled job's worker is still using them (otherwise it waits and is not lost).
+        /// </summary>
+        internal static bool RecolourNow(bool wanted, bool jobRunning, bool rasterBusy, bool haveRaster) =>
+            wanted && haveRaster && !jobRunning && !rasterBusy;
+
+        /// <summary>Recolours the samples we already have; no resampling, and no caching (the key has no water level).</summary>
+        private static void Recolour()
         {
-            // Recolour the samples we already have; no resampling, and no caching (the key has no water level).
-            if (_job != null || _lastRaster == null || _lastRasterGeneration != HoleContext.Generation)
-                return;
+            _recolourWanted = false;
             int generation = HoleContext.Generation;
-            StartJob(new BakeJob(generation, _lastRaster, null, CurrentStyle(), HoleContext.Polygons, () => StillValid(generation)), null);
+            StartJob(new BakeJob(generation, _lastRaster, null, CurrentStyle(), HoleContext.Polygons, () => StillValid(generation),
+                                 buildMips: true, buffers: _spare), null);
+            _spare = null; // the new job owns them now
         }
 
         internal static void Tick()
@@ -77,7 +92,12 @@ namespace HenlosMinimap
             }
 
             if (_job == null)
+            {
+                bool haveRaster = _lastRaster != null && _lastRasterGeneration == HoleContext.Generation;
+                if (RecolourNow(_recolourWanted, false, haveRaster && _lastRaster.Busy, haveRaster))
+                    Recolour();
                 return;
+            }
             if (_job.Generation != HoleContext.Generation || HoleContext.Hole == null || TerrainManager.TerrainSize == Vector2.zero)
             {
                 CancelJob();
@@ -141,7 +161,7 @@ namespace HenlosMinimap
             {
                 Vector2 p = raster.PixelCentreWorld(x, y);
                 return TerrainSampler.Sample(p.x, p.y);
-            }, style, HoleContext.Polygons, () => StillValid(generation));
+            }, style, HoleContext.Polygons, () => StillValid(generation), buildMips: true);
             StartJob(job, key);
             Plugin.Log.LogInfo($"Building the map for {HoleContext.SceneName} ({w}x{h} at {mpp:0.##} m/px)...");
         }
@@ -164,21 +184,52 @@ namespace HenlosMinimap
             BakeJob job = _job;
             _job = null;
             _steps = null;
+            if (job.Error != null)
+                Plugin.Log.LogWarning($"The map could not be drawn: {job.Error}");
             // Never show or cache a map for a hole that is no longer the live one.
             if (!job.Completed || !StillValid(job.Generation))
                 return;
             MapRaster r = job.Raster;
-            var tex = new Texture2D(r.Width, r.Rows, TextureFormat.RGBA32, true);
-            MapCache.Prepare(tex);
-            tex.SetPixels32(job.Output);
-            tex.Apply(true, false); // with mipmaps, so the map stays smooth when zoomed out
+            Texture2D tex = Upload(job.Output, job.Mips, r.Width, r.Rows);
             var rect = new Rect(r.OriginWorld.x, r.OriginWorld.y, r.Width * r.MetresPerPixel, r.Rows * r.MetresPerPixel);
             ReplaceCurrent(tex, rect);
             if (_saveWhenDone)
             {
-                MapCache.Save(_key, tex);
+                // The saving worker reads the picture, so it is not handed on for reuse.
+                MapCache.SaveInBackground(MapCache.MapPath(_key), job.Output, r.Width, r.Rows);
+                _spare = null;
                 Plugin.Log.LogInfo($"Map built in {Total.Elapsed.TotalSeconds:0.0} s ({HoleContext.SceneName}).");
             }
+            else
+            {
+                _spare = new BakeBuffers(job.Output, job.Mips);
+            }
+        }
+
+        /// <summary>
+        /// Puts a finished picture on the GPU. Its mipmaps were made on the worker, so this is only copies: no
+        /// mipmapping or new texture on the main thread when the current one is the same size (a recolour).
+        /// </summary>
+        private static Texture2D Upload(Color32[] pixels, Color32[][] mips, int width, int height)
+        {
+            Texture2D tex = Current;
+            int levels = mips != null ? mips.Length + 1 : 0;
+            if (tex == null || tex.width != width || tex.height != height || !tex.isReadable || tex.mipmapCount != levels)
+            {
+                tex = new Texture2D(width, height, TextureFormat.RGBA32, true);
+                MapCache.Prepare(tex);
+            }
+            if (mips == null || tex.mipmapCount != levels)
+            {
+                tex.SetPixels32(pixels);
+                tex.Apply(true, false);
+                return tex;
+            }
+            tex.SetPixelData(pixels, 0);
+            for (int m = 0; m < mips.Length; m++)
+                tex.SetPixelData(mips[m], m + 1);
+            tex.Apply(false, false);
+            return tex;
         }
 
         private static void CancelJob()
