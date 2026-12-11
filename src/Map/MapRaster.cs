@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Threading;
 using UnityEngine;
 
 namespace HenlosMinimap
@@ -47,18 +49,32 @@ namespace HenlosMinimap
         internal readonly Vector2 OriginWorld;
 
         /// <summary>The ground type per pixel, as (byte)TerrainLayer, or <see cref="NoTerrain"/>.</summary>
-        internal readonly byte[] Layer;
-        internal readonly float[] Height;
-        internal readonly bool[] Sampled;
+        internal byte[] Layer { get { EnsureSamples(); return _layer; } }
+        internal float[] Height { get { EnsureSamples(); return _height; } }
+        internal bool[] Sampled { get { EnsureSamples(); return _sampled; } }
+        private byte[] _layer;
+        private float[] _height;
+        private bool[] _sampled;
+        private int _busy;
+        // What the last full composition drew, so a later level change can patch it in place (RecolourInPlace).
+        private bool _composed;
+        private Color32[] _composedInto;
+        private bool _composedHillshade, _composedBoundary, _composedNight;
+        private byte[] _dirty;
+        private bool[] _dirtyRows;
+        private readonly List<int> _changed = new List<int>();
+
+        /// <summary>The 32 px blocks the last in-place recolour changed (for patching mipmaps); cleared by the patch.</summary>
+        internal bool[] DirtyBlocks { get; private set; }
 
         /// <summary>Distance in pixels from each pixel centre to the nearest boundary line (capped).</summary>
-        private readonly float[] _lineDist;
+        private float[] _lineDist;
         /// <summary>The ground types after removing single-pixel speckle.</summary>
-        private readonly byte[] _clean;
+        private byte[] _clean;
         /// <summary>What each pixel shows after clean-up: its ground type, or <see cref="WaterClass"/> + the water type.</summary>
-        private readonly short[] _class;
+        private short[] _class;
         /// <summary>1 where a pixel's row neighbours within the blend radius all show the same as it.</summary>
-        private readonly byte[] _rowSame;
+        private byte[] _rowSame;
         private const short WaterClass = 256;
         private readonly List<Vector2[]> _polygons = new List<Vector2[]>();
         private readonly List<float> _crossings = new List<float>();
@@ -75,7 +91,7 @@ namespace HenlosMinimap
         private readonly float[] _blendWeight;
 
         internal MapRaster(int width, int rows, float metresPerPixel, Vector2 originWorld)
-            : this(width, rows, metresPerPixel, originWorld, new byte[width * rows], new float[width * rows])
+            : this(width, rows, metresPerPixel, originWorld, null, null)
         {
         }
 
@@ -86,22 +102,50 @@ namespace HenlosMinimap
             Rows = rows;
             MetresPerPixel = metresPerPixel;
             OriginWorld = originWorld;
-            Layer = layer;
-            Height = height;
-            Sampled = new bool[width * rows];
-            for (int i = 0; i < Sampled.Length; i++)
-                Sampled[i] = layer[i] != NoTerrain;
-            _lineDist = new float[width * rows];
-            _clean = new byte[width * rows];
-            _class = new short[width * rows];
-            _rowSame = new byte[width * rows];
-            for (int i = 0; i < _lineDist.Length; i++) _lineDist[i] = FarFromLine;
+            _layer = layer;
+            _height = height;
+            // Every big array is made later (EnsureSamples, EnsureComposeBuffers), on a worker in game.
 
             _blendRadius = BlendRadiusPixels(metresPerPixel);
             _blendReach = Mathf.CeilToInt(_blendRadius + 0.5f) - 1;
             _blendWeight = new float[_blendReach + 1];
             for (int d = 0; d <= _blendReach; d++)
                 _blendWeight[d] = Mathf.Clamp01(_blendRadius + 0.5f - d);
+        }
+
+        /// <summary>Whether the sample arrays exist yet (a new raster makes them on first use).</summary>
+        internal bool SamplesReady => _sampled != null;
+
+        /// <summary>A worker is composing with this raster: don't start another job on it until it lets go.</summary>
+        internal bool Busy => Volatile.Read(ref _busy) != 0;
+
+        internal void SetBusy(bool busy) => Interlocked.Exchange(ref _busy, busy ? 1 : 0);
+
+        /// <summary>Makes the sample arrays (and works out which pixels are sampled) if not done yet.</summary>
+        internal void EnsureSamples()
+        {
+            if (_sampled != null)
+                return;
+            int n = Width * Rows;
+            if (_layer == null) _layer = new byte[n];
+            if (_height == null) _height = new float[n];
+            var sampled = new bool[n];
+            for (int i = 0; i < n; i++)
+                sampled[i] = _layer[i] != NoTerrain;
+            _sampled = sampled;
+        }
+
+        /// <summary>Makes the arrays only composing needs, if not done yet.</summary>
+        private void EnsureComposeBuffers()
+        {
+            if (_rowSame != null)
+                return;
+            int n = Width * Rows;
+            _lineDist = new float[n];
+            for (int i = 0; i < n; i++) _lineDist[i] = FarFromLine;
+            _clean = new byte[n];
+            _class = new short[n];
+            _rowSame = new byte[n];
         }
 
         private static float BlendRadiusPixels(float mpp) => Mathf.Max(BlendMetres / 2f / mpp, 1f);
@@ -129,6 +173,7 @@ namespace HenlosMinimap
         {
             if (polylineWorld == null || polylineWorld.Count < 2)
                 return;
+            EnsureComposeBuffers();
             var px = new Vector2[polylineWorld.Count];
             for (int i = 0; i < px.Length; i++)
                 px[i] = (polylineWorld[i] - OriginWorld) / MetresPerPixel;
@@ -143,6 +188,7 @@ namespace HenlosMinimap
         /// <summary>Forgets the boundary polygons, so they can be drawn again for a new composition.</summary>
         internal void ClearBoundary()
         {
+            EnsureComposeBuffers();
             _polygons.Clear();
             for (int i = 0; i < _lineDist.Length; i++) _lineDist[i] = FarFromLine;
         }
@@ -186,6 +232,9 @@ namespace HenlosMinimap
         {
             if (rowsPerStep < 1)
                 rowsPerStep = 1;
+            EnsureSamples();
+            EnsureComposeBuffers();
+            _composed = false;
             int done = 0;
             for (int y = 0; y < Rows; y++)
             {
@@ -194,7 +243,7 @@ namespace HenlosMinimap
                     int i = y * Width + x;
                     byte l = Majority(x, y);
                     _clean[i] = l;
-                    _class[i] = l == NoTerrain ? l : WaterAt(x, y, Height[i], style, l);
+                    _class[i] = l == NoTerrain ? l : WaterAt(x, y, _height[i], style, l);
                 }
                 if (++done == rowsPerStep)
                 {
@@ -226,6 +275,11 @@ namespace HenlosMinimap
                     yield return true;
                 }
             }
+            _composed = true;
+            _composedInto = output;
+            _composedHillshade = style.Hillshade;
+            _composedBoundary = style.Boundary;
+            _composedNight = style.Night;
             if (done > 0)
                 yield return true;
         }
@@ -273,7 +327,7 @@ namespace HenlosMinimap
         /// <summary>The most common ground type in the 3 x 3 around a pixel; a tie keeps the pixel's own.</summary>
         private byte Majority(int x, int y)
         {
-            byte own = Layer[y * Width + x];
+            byte own = _layer[y * Width + x];
             if (own == NoTerrain)
                 return own; // unsampled ground stays out of bounds; it is not speckle
             int x0 = Mathf.Max(0, x - 1), x1 = Mathf.Min(Width - 1, x + 1);
@@ -282,7 +336,7 @@ namespace HenlosMinimap
             for (int ny = y0; ny <= y1; ny++)
             for (int nx = x0; nx <= x1; nx++)
             {
-                byte l = Layer[ny * Width + nx];
+                byte l = _layer[ny * Width + nx];
                 if (l == NoTerrain) continue;
                 cells++;
                 if (l == own) ownCount++;
@@ -295,12 +349,12 @@ namespace HenlosMinimap
             for (int ny = y0; ny <= y1; ny++)
             for (int nx = x0; nx <= x1; nx++)
             {
-                byte l = Layer[ny * Width + nx];
+                byte l = _layer[ny * Width + nx];
                 if (l == NoTerrain || l == own || l == best) continue;
                 int count = 0;
                 for (int my = y0; my <= y1; my++)
                 for (int mx = x0; mx <= x1; mx++)
-                    if (Layer[my * Width + mx] == l) count++;
+                    if (_layer[my * Width + mx] == l) count++;
                 if (count > bestCount) { bestCount = count; best = l; }
             }
             return best;
@@ -309,15 +363,107 @@ namespace HenlosMinimap
         /// <summary>Marks the pixels of row <paramref name="y"/> whose row neighbours within the blend reach match them.</summary>
         private void MarkRowSame(int y)
         {
-            int r = _blendReach, row = y * Width;
+            int row = y * Width;
             for (int x = 0; x < Width; x++)
+                _rowSame[row + x] = RowSameAt(x, row);
+        }
+
+        private byte RowSameAt(int x, int row)
+        {
+            int r = _blendReach;
+            short key = _class[row + x];
+            for (int d = -r; d <= r; d++)
+                if (_class[row + Mathf.Clamp(x + d, 0, Width - 1)] != key)
+                    return 0;
+            return 1;
+        }
+
+        /// <summary>
+        /// Whether a new water level can be drawn by patching <paramref name="output"/>: it is the picture this raster
+        /// last composed in full, with the same look (shading, edge shadow, night).
+        /// </summary>
+        internal bool CanRecolourInPlace(MapStyle style, Color32[] output) =>
+            _composed && output != null && ReferenceEquals(output, _composedInto) && style.Hillshade == _composedHillshade &&
+            style.Boundary == _composedBoundary && style.Night == _composedNight;
+
+        /// <summary>
+        /// Draws a new water level by patching the shown picture: only pixels that turn to or from water change, and
+        /// the pixels within the blend reach of them (a pixel's colour depends on nothing further; hill shading only
+        /// on heights). Marks the changed 32 px blocks in <see cref="DirtyBlocks"/>. Returns how many pixels turned,
+        /// or -1 if cancelled (then the next recolour must be a full one).
+        /// </summary>
+        internal int RecolourInPlace(MapStyle style, Color32[] output, Func<bool> cancelled)
+        {
+            int w = Width, h = Rows, r = _blendReach;
+            _composed = false; // until this finishes, the picture and the raster don't agree
+            _changed.Clear();
+            for (int y = 0; y < h; y++)
             {
-                short key = _class[row + x];
-                byte same = 1;
-                for (int d = -r; d <= r; d++)
-                    if (_class[row + Mathf.Clamp(x + d, 0, Width - 1)] != key) { same = 0; break; }
-                _rowSame[row + x] = same;
+                if (cancelled != null && (y & 63) == 0 && cancelled())
+                    return -1;
+                int row = y * w;
+                for (int x = 0; x < w; x++)
+                {
+                    int i = row + x;
+                    byte l = _clean[i];
+                    if (l == NoTerrain)
+                        continue;
+                    short c = WaterAt(x, y, _height[i], style, l);
+                    if (c != _class[i])
+                    {
+                        _class[i] = c;
+                        _changed.Add(i);
+                    }
+                }
             }
+
+            if (_dirty == null || _dirty.Length != w * h)
+            {
+                _dirty = new byte[w * h];
+                _dirtyRows = new bool[h];
+            }
+            int blocks = MipChain.BlocksAcross(w) * MipChain.BlocksAcross(h);
+            if (DirtyBlocks == null || DirtyBlocks.Length != blocks)
+                DirtyBlocks = new bool[blocks];
+            foreach (int i in _changed)
+            {
+                int y = i / w, x = i - y * w, row = y * w;
+                for (int d = -r; d <= r; d++)
+                {
+                    int xx = x + d;
+                    if (xx >= 0 && xx < w)
+                        _rowSame[row + xx] = RowSameAt(xx, row);
+                }
+                int x0 = Math.Max(0, x - r), x1 = Math.Min(w - 1, x + r), y0 = Math.Max(0, y - r), y1 = Math.Min(h - 1, y + r);
+                for (int yy = y0; yy <= y1; yy++)
+                {
+                    _dirtyRows[yy] = true;
+                    int rr = yy * w;
+                    for (int xx = x0; xx <= x1; xx++)
+                        _dirty[rr + xx] = 1;
+                }
+                MipChain.MarkDirty(DirtyBlocks, w, x0, y0, x1, y1);
+            }
+
+            var inside = new bool[w];
+            var ctx = new Context(style);
+            for (int y = 0; y < h; y++)
+            {
+                if (!_dirtyRows[y])
+                    continue;
+                _dirtyRows[y] = false;
+                FillInside(y, inside);
+                int row = y * w;
+                for (int x = 0; x < w; x++)
+                {
+                    if (_dirty[row + x] == 0)
+                        continue;
+                    _dirty[row + x] = 0;
+                    output[row + x] = Pixel(x, y, inside[x], ref ctx);
+                }
+            }
+            _composed = true;
+            return _changed.Count;
         }
 
         /// <summary>True when everything within the blend reach shows the same as this pixel: no blending needed.</summary>
@@ -438,7 +584,7 @@ namespace HenlosMinimap
         {
             x = Mathf.Clamp(x, 0, Width - 1);
             y = Mathf.Clamp(y, 0, Rows - 1);
-            return Height[y * Width + x];
+            return _height[y * Width + x];
         }
 
         /// <summary>Marks which pixels of row <paramref name="y"/> are inside the boundary polygons (even-odd).</summary>

@@ -9,23 +9,25 @@ namespace HenlosMinimap.Dev
     {
         private static void TileTests()
         {
-            // Detail level: one map pixel per screen pixel at the closest zoom, as a power of two.
-            Check(Near(TileGrid.Level(100f, 860f), 0.125f), "100 m over 860 px: 0.125 m per pixel");
-            Check(Near(TileGrid.Level(160f, 317f), 0.5f), "160 m over 317 px: 0.5 m per pixel");
-            Check(Near(TileGrid.Level(120f, 860f), 0.125f) && Near(TileGrid.Level(85f, 860f), 0.125f),
+            // Detail level: two map pixels per screen pixel at the closest zoom, as a power of two.
+            Check(Near(TileGrid.Level(100f, 860f), 0.0625f), "100 m over 860 px: 0.0625 m per pixel");
+            Check(Near(TileGrid.Level(160f, 317f), 0.25f), "160 m over 317 px: 0.25 m per pixel");
+            Check(Near(TileGrid.Level(120f, 860f), 0.0625f) && Near(TileGrid.Level(85f, 860f), 0.0625f),
                 "nearby zooms share a level, so zooming a step doesn't rebuild every tile");
             Check(Near(TileGrid.Level(60f, 4000f), TileGrid.FinestLevel), "never finer than the finest level");
             Check(Near(TileGrid.Level(100f, 0f), 0f), "no view size yet: no level");
 
-            // Shown only when the whole-hole map is visibly stretched and the tiles are really finer.
+            // Shown only when the whole-hole map has under two map pixels per screen pixel and the tiles are really finer.
+            Check(Near(TileGrid.FinestLevel, 1f / 32f), "the finest tiles are 1/32 m per pixel");
+            Check(!TileGrid.ShouldShow(0.25f, 0.0625f, 160f, 317f), "a map built for this zoom needs no tiles at that zoom");
             Check(TileGrid.ShouldShow(0.49f, 0.125f, 107f, 860f), "a 0.49 m map at 107 m over 860 px is stretched: tiles");
             Check(!TileGrid.ShouldShow(0.49f, 0.125f, 600f, 860f), "zoomed out: the whole-hole map is sharp enough");
             Check(!TileGrid.ShouldShow(0.5f, 0.5f, 107f, 860f), "tiles no finer than the map: none");
             Check(!TileGrid.ShouldShow(0.5f, 0f, 107f, 860f), "no level: none");
-            // 0.49 m at 320 m over 860 px is 1.3 screen pixels per map pixel: between the two thresholds.
-            Check(TileGrid.ShouldShow(0.49f, 0.125f, 320f, 860f, true) && !TileGrid.ShouldShow(0.49f, 0.125f, 320f, 860f, false),
+            // 0.49 m at 620 m over 860 px is 0.68 screen pixels per map pixel (1.36 against the 2x target): between the thresholds.
+            Check(TileGrid.ShouldShow(0.49f, 0.125f, 620f, 860f, true) && !TileGrid.ShouldShow(0.49f, 0.125f, 620f, 860f, false),
                 "between the on and off points tiles stay as they were, so easing zoom doesn't flicker them");
-            Check(!TileGrid.ShouldShow(0.49f, 0.125f, 400f, 860f, true), "well below the off point they go");
+            Check(!TileGrid.ShouldShow(0.49f, 0.125f, 800f, 860f, true), "well below the off point they go");
 
             // Layout: tiles of 256 px on a grid starting at the whole-hole map's corner.
             var grid = new TileGrid(new Rect(100f, 200f, 1000f, 700f), 0.25f);

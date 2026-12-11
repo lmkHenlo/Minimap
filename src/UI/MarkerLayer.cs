@@ -21,6 +21,7 @@ namespace HenlosMinimap
         };
         private static readonly Color32 CheckpointGrey = new Color32(196, 198, 204, 255);
         private static readonly Color32 CheckpointGreen = new Color32(96, 224, 124, 255);
+        private static readonly Color32 JumpPadAmber = new Color32(255, 188, 28, 255); // the pad's plate in game
 
         private readonly Image[] _images = new Image[ViewState.Capacity];
         private readonly RectTransform[] _rects = new RectTransform[ViewState.Capacity];
@@ -152,6 +153,9 @@ namespace HenlosMinimap
                 case MarkerKind.ItemBox: return BoxColours[Mathf.Min(m.Variant, (byte)(BoxColours.Length - 1))];
                 case MarkerKind.Checkpoint: return CheckpointGrey;
                 case MarkerKind.CheckpointActive: return CheckpointGreen;
+                case MarkerKind.JumpPad:
+                case MarkerKind.JumpPadUp:
+                    return JumpPadAmber;
                 case MarkerKind.Teammate:
                 case MarkerKind.OtherBall:
                     return m.TeamColour == 1 ? TeamRed : m.TeamColour == 2 ? TeamBlue : m.Kind == MarkerKind.Teammate ? NoTeamGreen : Neutral;

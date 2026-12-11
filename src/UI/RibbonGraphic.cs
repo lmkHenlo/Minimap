@@ -35,13 +35,14 @@ namespace HenlosMinimap
         private bool _builtOver;
         private bool _builtShowCharge;
 
-        internal void Refresh(RibbonModel model, FanModel fan, bool fanVisible, MapFrame frame, float now, bool showFlag)
+        internal void Refresh(RibbonModel model, FanModel fan, bool fanVisible, MapFrame frame, float now, bool showFlag, bool showLine)
         {
             _model = model;
             _fan = fan;
             _frame = frame;
-            _state = model.State(now);
-            _showFan = _state == RibbonState.None && fanVisible && fan != null && fan.Complete;
+            RibbonState state = model.State(now);
+            _state = ShotDisplay.Drawn(state, showLine);
+            _showFan = ShotDisplay.FanShown(state, fanVisible, fan != null && fan.Complete);
             _showCharge = _state == RibbonState.Live && model.ChargeVisible(now);
             _showFlag = showFlag;
 

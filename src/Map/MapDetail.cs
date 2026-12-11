@@ -3,15 +3,18 @@ using UnityEngine;
 namespace HenlosMinimap
 {
     /// <summary>
-    /// How finely a hole's map is baked. Automatic detail gives one map pixel per screen pixel at the closest zoom
-    /// (the zoom setting; auto-zoom only zooms out), so the map is sharp up close; mipmaps keep it smooth further out.
+    /// How finely a hole's map is baked. Automatic detail gives <see cref="Supersample"/> map pixels per screen pixel
+    /// at the closest zoom (the zoom setting; auto-zoom only zooms out), so the map is crisp up close; mipmaps keep it
+    /// smooth further out.
     /// </summary>
     internal static class MapDetail
     {
-        internal const float Finest = 0.2f;
+        /// <summary>Map pixels per screen pixel that automatic detail aims for (also used by the detail tiles).</summary>
+        internal const float Supersample = 2f;
+        internal const float Finest = 0.1f;
         internal const float Coarsest = 2f;
         internal const float Fallback = 0.75f;
-        internal const int MaxSide = 2048;
+        internal const int MaxSide = 4096;
         /// <summary>Automatic detail is rounded to this many metres, so small changes to the minimap don't rebuild it.</summary>
         private const float Step = 0.05f;
 
@@ -25,7 +28,7 @@ namespace HenlosMinimap
                 return Mathf.Clamp(overrideMpp, Finest, Coarsest);
             if (mapHeightPx <= 0f || zoomMetres <= 0f)
                 return Fallback;
-            float mpp = Mathf.Round(zoomMetres / mapHeightPx / Step) * Step;
+            float mpp = Mathf.Round(zoomMetres / mapHeightPx / Supersample / Step) * Step;
             return Mathf.Clamp(mpp, Finest, Coarsest);
         }
 

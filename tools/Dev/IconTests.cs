@@ -39,21 +39,25 @@ namespace HenlosMinimap.Dev
             Check(face.a == 255 && face.r == face.g && face.g == face.b && face.r > 170 && face.r < 200,
                   $"crate: right face is a 72% grey, so it shades whatever the tint is ({face})");
 
-            Ink("jump pad: white pad", Icon.JumpPad, 0f, 0.5f, 'w');
-            Ink("jump pad: black chevron tip", Icon.JumpPad, 0f, -0.25f, 'k');
-            Ink("jump pad: chevron as thin as the rim", Icon.JumpPad, 0f, -0.35f, 'w');
-            Ink("jump pad: black rim", Icon.JumpPad, 0.8f, 0f, 'k');
-            Ink("jump pad: nothing outside", Icon.JumpPad, 0.95f, 0f, ' ');
+            Ink("jump pad: plate", Icon.JumpPad, 0f, 0.5f, 'w');
+            Ink("jump pad: black chevron tip", Icon.JumpPad, 0f, -0.15f, 'k');
+            Ink("jump pad: chevron as thin as the rim", Icon.JumpPad, 0f, -0.25f, 'w');
+            Ink("jump pad: black rim", Icon.JumpPad, 0.7f, 0.3f, 'k');
+            Ink("jump pad: square back corner, like the game's pad", Icon.JumpPad, 0.7f, 0.7f, 'k');
+            Ink("jump pad: pointed front (empty beside the point)", Icon.JumpPad, 0.6f, -0.7f, ' ');
+            Ink("jump pad: nothing outside", Icon.JumpPad, 0.85f, 0f, ' ');
 
-            Ink("straight-up pad: white centre", Icon.JumpPadUp, 0f, 0f, 'w');
-            Ink("straight-up pad: black ring", Icon.JumpPadUp, 0.375f, 0f, 'k');
-            Ink("straight-up pad: white between ring and rim", Icon.JumpPadUp, 0.6f, 0f, 'w');
-            Ink("straight-up pad: black rim", Icon.JumpPadUp, 0.8f, 0f, 'k');
+            Ink("straight-up pad: plate centre", Icon.JumpPadUp, 0f, 0f, 'w');
+            Ink("straight-up pad: black ring", Icon.JumpPadUp, 0.24f, 0f, 'k');
+            Ink("straight-up pad: plate between ring and rim", Icon.JumpPadUp, 0.45f, 0f, 'w');
+            Ink("straight-up pad: black rim", Icon.JumpPadUp, 0.7f, 0f, 'k');
+            Ink("straight-up pad: a rounded square, no point", Icon.JumpPadUp, 0.7f, 0.7f, 'k');
+            Ink("straight-up pad: nothing outside", Icon.JumpPadUp, 0.9f, 0f, ' ');
 
-            // Colours: flag and pads black and white, boxes matched to the game.
+            // Colours: the flag black and white; boxes and pads matched to the game.
             Colour("flag is white", MarkerKind.Flag, 0, 255, 255, 255);
-            Colour("jump pad is white", MarkerKind.JumpPad, 0, 255, 255, 255);
-            Colour("straight-up pad is white", MarkerKind.JumpPadUp, 0, 255, 255, 255);
+            Colour("jump pad is the game's amber", MarkerKind.JumpPad, 0, 255, 188, 28);
+            Colour("straight-up pad is the game's amber", MarkerKind.JumpPadUp, 0, 255, 188, 28);
             Colour("regular box is blue-violet", MarkerKind.ItemBox, 0, 166, 130, 250);
             Colour("mobility box is salmon orange", MarkerKind.ItemBox, 1, 242, 146, 108);
             Colour("jump box is yellow-orange", MarkerKind.ItemBox, 2, 255, 198, 70);

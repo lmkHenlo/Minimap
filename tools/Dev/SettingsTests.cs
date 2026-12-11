@@ -32,8 +32,8 @@ namespace HenlosMinimap.Dev
             Check(Settings.ShowItemBoxes.Value && Settings.ShowCheckpoints.Value, "item boxes and checkpoints show by default");
             Check(Settings.ShowJumpPads.Value, "jump pads show by default");
             Check(Settings.EdgePointers.Value, "edge pointers on");
-            Check(Settings.ShowRibbon.Value, "ribbon on");
-            Check(Settings.ShowReachFan.Value, "reach fan on by default");
+            Check(!Settings.ShowRibbon.Value, "shot line off by default");
+            Check(!Settings.ShowReachFan.Value, "reach fan off by default");
             Check(Settings.ShowFlagTick.Value, "flag tick on");
             Check(Settings.FanDirections.Value == 32, "32 fan directions");
             Check(Settings.ShowDistanceToPin.Value && Settings.ShowWind.Value && Settings.ShowCarry.Value, "info strip fields on");

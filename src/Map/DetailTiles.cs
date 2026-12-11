@@ -16,7 +16,8 @@ namespace HenlosMinimap
         private const int Capacity = 96;
         /// <summary>Extra room round the view, so tiles are ready a little before they scroll in.</summary>
         private const float Margin = 1.15f;
-        private const float WaterStep = 0.25f;
+        /// <summary>Tiles redraw only every 25 cm of water (each is costly); the whole-hole map follows finer steps.</summary>
+        internal const float WaterStep = 0.25f;
 
         internal sealed class Tile
         {
@@ -175,7 +176,7 @@ namespace HenlosMinimap
             Color32[] pixels = _grid.Crop(job.Output);
             tex.SetPixels32(pixels);
             tex.Apply(true, false);
-            SaveInBackground(MapCache.TilePath(_holeKey, _jobTile, _jobWater), pixels, _grid.TilePx);
+            MapCache.SaveInBackground(MapCache.TilePath(_holeKey, _jobTile, _jobWater), pixels, _grid.TilePx, _grid.TilePx);
             Store(_jobTile, tex, _jobWater, job.Raster.Layer, job.Raster.Height, replaces);
         }
 
@@ -233,24 +234,6 @@ namespace HenlosMinimap
             _job = null;
             _steps = null;
             _jobReplaces = null;
-        }
-
-        /// <summary>PNG encoding takes a few milliseconds, so it and the file write happen off the main thread.</summary>
-        private static void SaveInBackground(string path, Color32[] pixels, int size)
-        {
-            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
-            {
-                try
-                {
-                    byte[] png = ImageConversion.EncodeArrayToPNG(pixels, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, (uint)size, (uint)size);
-                    Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    File.WriteAllBytes(path, png);
-                }
-                catch (System.Exception e)
-                {
-                    Plugin.Log.LogWarning($"Could not save a map tile: {e.Message}");
-                }
-            });
         }
 
         /// <summary>Marks a saved tile as recently used, so tidying deletes the oldest-used tiles first.</summary>

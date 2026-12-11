@@ -25,7 +25,47 @@ Detail tiles are 256 px (260 with their border), so one is about 1/60th of a 204
 spread over the frame budget. A view filling an 860 px tall minimap at 0.125 m/px wants about 30-40 tiles; they are
 built nearest first and saved, and PNG saving happens off the main thread.
 
+## Double resolution (two map pixels per screen pixel, up to 4096 px)
+
+The whole-hole map and the detail tiles now aim for two map pixels per screen pixel at the closest zoom, and the map
+limit went from 2048 to 4096 px a side. Four times the pixels: composing a synthetic 4096 px hole took 5.35 s against
+1.24 s at 2048 px (tools/Dev debug build, `render out.rgb 4096`), and terrain sampling grows the same way, so expect
+first-visit builds of about 4x the times above (up to ~40 s at MapBudgetMs = 2). A 4096 px map is 64 MB of pixels
+(about 85 MB on the GPU with mipmaps) plus a few hundred MB of working arrays while it builds. Watch the log for
+`Slow step: building or loading the hole map` when a big map finishes or loads from the cache.
+
 ## Frame time (Task 10)
 
 | Scenario | Mod off: avg / 1% low (ms) | Mod on: avg / 1% low (ms) |
 |---|---|---|
+
+## Load stutter
+
+The mod logs `Slow step: <what> took N ms.` for any of its steps over 8 ms, and `Long frame: N ms, of which the
+minimap used M ms.` for any frame over 50 ms (at most 60 lines a session). A long frame where the minimap used
+little points at the game; a slow step names the part of the mod to look at.
+
+- Map (first in-game log, Dec 11): finishing a new map took 55-184 ms in one frame (making the texture, CPU
+  mipmaps and PNG encoding on the main thread; 184 ms for Gatehouse, 2167x3753), and on a lava hole every 0.25 m
+  of rising lava cost an 18 ms step (allocating a 32 MB buffer, redrawing the boundary) plus a 58 ms upload.
+  Starting a build allocated ~14 bytes per pixel on the main thread (25-55 ms). Now: arrays are made, the
+  boundary drawn, colours composed and mipmaps built on a worker; the main thread samples terrain (budgeted) and
+  only uploads finished pixels and mipmaps; recolours reuse the last picture's arrays; the PNG is saved in the
+  background. In tools/Dev a 2048 x 2048 recolour's worst main-thread step went from 13.7 ms to under 4 ms, and
+  creating a 4096 x 4096 raster from 77 ms to under 2 ms. Water that rises mid-build is applied afterwards
+  instead of being dropped. Still to measure in game: the upload itself, and loading a big map from the cache.
+- Saved maps (second log, Dec 11): reading one cost one main-thread step of 63.7 ms (Driving Range, 2554x2479)
+  and 30.3 ms (Gatehouse, 1301x2252): Unity's LoadImage decodes PNGs only on the main thread. Now the mod's own
+  PNG decoder (8-bit RGB/RGBA, every row filter) reads, decodes and mipmaps them on a worker; the main thread
+  only uploads (about 13 ms for the biggest map, as after a build). If a worker can't decode (for example no
+  zlib in the runtime), the log says `Saved maps will be read on the main thread (...)` and the old way is used.
+- Following the water (log e338e10a, Dec 11): uploads were fine (0.2-1.2 ms), but every 5 cm step recoloured
+  the whole map on the worker: 374 ms on Zig Zag (769x1384), about 655 ms on No Man's Land (1743x2035), so the
+  map could only follow about 1.3 times a second. Now a level change redraws only the shoreline: pixels that turn
+  to or from water plus the blend reach around them (nothing else can change; hill shading depends only on
+  heights), and the mipmaps are patched only in the 32 px blocks touched. The result is bit-for-bit what a full
+  recolour draws (checked in tools/Dev for rising, falling and pool levels, mipmaps included). In tools/Dev, a
+  5 cm step on a 1600 x 1600 map took 61 ms instead of 1159 ms. The first recolour on a hole after building or
+  loading its map is still a full one. Still to measure in game: the `(N shoreline-only)` colouring average.
+- Icons: drawing the icon set took about 174 ms in one go on the main thread (measured in tools/Dev, .NET 8). They
+  are now drawn on a worker thread and uploaded a few frames later; the minimap's markers appear a moment after it.

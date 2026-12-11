@@ -31,7 +31,7 @@ namespace HenlosMinimap
         internal const int DefaultTilePx = 256;
         /// <summary>Extra pixels built round each tile: everything composing its edge pixels reads.</summary>
         internal readonly int Apron;
-        internal const float FinestLevel = 0.0625f;
+        internal const float FinestLevel = 0.03125f;
         /// <summary>Tiles show when a whole-hole map pixel would cover more than this many screen pixels...</summary>
         private const float StretchLimit = 1.5f;
         /// <summary>...and, once showing, go only when it covers fewer than this, so easing zoom can't flicker them.</summary>
@@ -61,7 +61,7 @@ namespace HenlosMinimap
         }
 
         /// <summary>
-        /// The tiles' detail: about one map pixel per screen pixel at the closest zoom (<paramref name="closestMetres"/>
+        /// The tiles' detail: about <see cref="MapDetail.Supersample"/> map pixels per screen pixel at the closest zoom (<paramref name="closestMetres"/>
         /// shown over <paramref name="viewPx"/> screen pixels), rounded to a power of two so a zoom step rarely
         /// changes it. 0 when the view has no size yet.
         /// </summary>
@@ -69,13 +69,14 @@ namespace HenlosMinimap
         {
             if (closestMetres <= 0f || viewPx <= 0f)
                 return 0f;
-            float level = Mathf.Pow(2f, Mathf.Round(Mathf.Log(closestMetres / viewPx, 2f)));
+            float level = Mathf.Pow(2f, Mathf.Round(Mathf.Log(closestMetres / viewPx / MapDetail.Supersample, 2f)));
             return Mathf.Max(level, FinestLevel);
         }
 
         /// <summary>
         /// Whether tiles at <paramref name="level"/> should show over a whole-hole map of <paramref name="baseMpp"/>
-        /// at the current zoom: only when that map is visibly stretched and the tiles are really finer.
+        /// at the current zoom: only when that map has noticeably fewer than <see cref="MapDetail.Supersample"/> map pixels
+        /// per screen pixel and the tiles are really finer.
         /// </summary>
         internal static bool ShouldShow(float baseMpp, float level, float metresAcrossNow, float viewPx, bool wasShown = false)
         {
@@ -83,7 +84,7 @@ namespace HenlosMinimap
                 return false;
             if (level * StretchLimit > baseMpp)
                 return false;
-            return baseMpp * viewPx / metresAcrossNow > (wasShown ? StretchOff : StretchLimit);
+            return baseMpp * viewPx / metresAcrossNow * MapDetail.Supersample > (wasShown ? StretchOff : StretchLimit);
         }
 
         internal Rect TileRect(TileKey key) =>

@@ -119,6 +119,7 @@ namespace HenlosMinimap
 
         internal void Tick(float dt, System.Action<ViewState> addOthers)
         {
+            Sprites.Tick();
             UpdateZoom(dt);
             ViewInputs inputs = ReadGame(dt);
             ViewModel.Build(inputs, _state, addOthers);
@@ -130,7 +131,8 @@ namespace HenlosMinimap
                 return;
             }
             UpdateMap();
-            _ribbon.Refresh(EstimateReader.Model, Fan?.Model, Fan != null && Fan.Visible, _state.Frame, Time.unscaledTime, Settings.ShowFlagTick.Value);
+            _ribbon.Refresh(EstimateReader.Model, Fan?.Model, Fan != null && Fan.Visible, _state.Frame, Time.unscaledTime, Settings.ShowFlagTick.Value,
+                            Settings.ShowRibbon.Value);
             _markers.Apply(_state, Time.unscaledTime);
         }
 

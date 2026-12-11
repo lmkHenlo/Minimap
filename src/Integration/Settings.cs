@@ -43,6 +43,7 @@ namespace HenlosMinimap
 
         internal static ConfigEntry<float> MapDetailOverride;
         internal static ConfigEntry<float> MapBudgetMs;
+        internal static ConfigEntry<float> WaterStepMetres;
         internal static ConfigEntry<bool> ClearMapCache;
         internal static ConfigEntry<string> DebugDumpKey;
 
@@ -78,8 +79,8 @@ namespace HenlosMinimap
             ShowJumpPads = cfg.Bind("Markers", "ShowJumpPads", true, "Show jump pads, pointing the way they launch you (a ring for pads that launch straight up).");
             EdgePointers = cfg.Bind("Markers", "EdgePointers", true, "Keep the flag, your ball and teammates on the map's edge when they are off the map.");
 
-            ShowRibbon = cfg.Bind("ShotRange", "ShowRibbon", true, "Show where your shot lands at each power while you are lined up at your ball.");
-            ShowReachFan = cfg.Bind("ShotRange", "ShowReachFan", true, "Show the area your ball can reach when you are away from it.");
+            ShowRibbon = cfg.Bind("ShotRange", "ShowRibbon", false, "Show the shot line: where your shot lands at each power while you are lined up at your ball. CARRY under the map works either way.");
+            ShowReachFan = cfg.Bind("ShotRange", "ShowReachFan", false, "Show the reach area: how far your ball can go in every direction, while you are away from it.");
             ShowFlagTick = cfg.Bind("ShotRange", "ShowFlagTick", true, "Mark the power that reaches the flag on the shot line.");
             FanDirections = cfg.Bind("ShotRange", "FanDirections", 32, new ConfigDescription("How many directions the reach area is worked out in.", new AcceptableValueRange<int>(8, 64)));
 
@@ -88,8 +89,9 @@ namespace HenlosMinimap
             ShowCarry = cfg.Bind("InfoStrip", "ShowCarry", true, "Show the predicted carry of the shot you are charging under the map.");
             Units = cfg.Bind("InfoStrip", "Units", DistanceUnit.Metres, "Units for distances.");
 
-            MapDetailOverride = cfg.Bind("Advanced", "MapDetailOverride", 0f, new ConfigDescription("Map detail in metres of ground per map pixel. 0 = automatic: as sharp as the minimap's size and zoom need (maps are at most 2048 px a side). Set 0.2-2 to fix it; smaller is sharper but slower to build.", new AcceptableValueRange<float>(0f, 2f)));
+            MapDetailOverride = cfg.Bind("Advanced", "MapDetailOverride", 0f, new ConfigDescription("Map detail in metres of ground per map pixel. 0 = automatic: as sharp as the minimap's size and zoom need (maps are at most 4096 px a side). Set 0.1-2 to fix it; smaller is sharper but slower to build.", new AcceptableValueRange<float>(0f, 2f)));
             MapBudgetMs = cfg.Bind("Advanced", "MapBudgetMs", 2f, new ConfigDescription("Milliseconds per frame spent building a new hole's map.", new AcceptableValueRange<float>(0.5f, 8f)));
+            WaterStepMetres = cfg.Bind("Advanced", "WaterStepMetres", 0.05f, new ConfigDescription("How far rising or falling water and lava move, in metres, before the map is recoloured. Smaller follows the shoreline more closely but recolours more often (each recolour is a short upload on the main thread).", new AcceptableValueRange<float>(0.01f, 1f)));
             ClearMapCache = cfg.Bind("Advanced", "ClearMapCache", false, "Set to true to delete the saved hole maps. It turns itself off again.");
             DebugDumpKey = cfg.Bind("Advanced", "DebugDumpKey", "", "Key that saves the current map to a PNG and logs shot checks, for troubleshooting. Empty means no key.");
         }

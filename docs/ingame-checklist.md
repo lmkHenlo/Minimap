@@ -9,7 +9,8 @@ Install for testing: build with `pwsh ./build.ps1 -BepInExCore "<r2modman profil
 ## Task 1: Loads
 
 - [ ] `LogOutput.log` shows `Henlo's Minimap 0.1.0 loaded.` and no `Not found in this version of the game` lines.
-- [ ] `BepInEx/config/com.henlosminimap.cfg` exists with the defaults (EditLayoutKey = F2, Units = Metres, ShowReachFan = true).
+- [ ] `BepInEx/config/com.henlosminimap.cfg` exists with the defaults (EditLayoutKey = F2, Units = Metres, ShowRibbon = false, ShowReachFan = false).
+- [ ] With the defaults, no shot line or reach area appears, the map does not zoom out while lined up, and CARRY (or ROLL) still shows under the map while lined up. Switch `ShowRibbon` and `ShowReachFan` on for the shot line and reach area checks below.
 
 ## Task 4: Hole map bake
 
@@ -33,14 +34,15 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] Moving across the hole: new tiles appear ahead without hitches; frame time stays steady while tiles are built (record in `docs/perf.md`).
 - [ ] On a lava or rising-water hole, tiles keep showing while the level rises and are replaced with the new level shortly after.
 - [ ] Revisiting a hole: tiles in view appear almost at once (loaded from `BepInEx/cache/HenlosMinimap/tiles/`).
-- [ ] The log's `Building the map ... at N m/px` matches about (ZoomMeters / minimap height in screen pixels), rounded to 0.05, unless the hole is too big for 2048 px.
+- [ ] The log's `Building the map ... at N m/px` matches about (ZoomMeters / minimap height in screen pixels / 2), rounded to 0.05, unless the hole is too big for 4096 px. Record first-visit build times in `docs/perf.md`: about 4x the old ones is expected.
+- [ ] At the default zoom, the map looks crisper than before (thin paths and shorelines clean, no shimmer when turning), and no detail tiles are needed unless you zoom in past the setting.
 
 ## Task 5: Minimap view
 
 On three different holes, with `RotateWithCamera` on and then off:
 
 - [ ] Walk to the cup and to the tee: the flag (white disc) and tee (tee peg) markers meet the local arrow at the real spots, within 2 m.
-- [ ] Every icon is crisp with a clean black outline at 1080p and 1440p, at the default size and the largest minimap; the white flag and white jump pads are easy to tell apart.
+- [ ] Every icon is crisp with a clean black outline at 1080p and 1440p, at the default size and the largest minimap; straight-up pads and jump item boxes (both amber) are easy to tell apart.
 - [ ] There is no dark frame round the minimap: the map runs to its square edges.
 - [ ] In edit mode (F2) a thin square yellow outline shows round the map's edge, with no yellow tint over the map itself, on every hole and at every zoom.
 - [ ] Spin the camera: with rotation on, the map turns and the arrow stays pointing up, and there is no N badge; with rotation off, the map stays north-up and the arrow turns.
@@ -55,7 +57,7 @@ On three different holes, with `RotateWithCamera` on and then off:
 - [ ] Taking a box dims its marker; it brightens back as the box refills, and is full again when the box reappears. Check this as a host and as a client.
 - [ ] Checkpoints show as diamonds; after you pass one it turns green and the others stay grey. While spectating, the green one follows the player you watch.
 - [ ] Boxes and checkpoints only show when on the map (no edge pointers), and draw under players, balls and the flag.
-- [ ] Jump pads show as white round markers with a thin black chevron pointing the way the pad launches you (check against a few pads by using them); pads that launch straight up show a ring instead.
+- [ ] Jump pads show as amber five-sided plates, the point and a thin chevron aimed the way the pad launches you (check against a few pads by using them); pads that launch straight up show a rounded square with a ring. The amber matches the pads in game.
 - [ ] `ShowItemBoxes`, `ShowCheckpoints` and `ShowJumpPads` off hide them.
 
 ## Task 6: Other players
@@ -100,7 +102,17 @@ With `DebugDumpKey` set:
 - [ ] Opening the pause menu hides the minimap and its strip; closing it brings them back.
 - [ ] The wind reads like the game's own (`29 km/h`); with Units = Yards it reads in mph.
 - [ ] While spectating after finishing a hole, PIN shows the distance from the player being watched (not a huge number).
-- [ ] The strip under the map shows PIN, the wind arrow and speed, and CARRY (or ROLL for putts) while lined up; at the bottom edge of the screen it moves above the map.
+- [ ] The strip under the map shows PIN, the wind badge and speed, and CARRY (or ROLL for putts) while lined up; at the bottom edge of the screen it moves above the map.
+- [ ] On a lava or rising-water hole (Gatehouse): the map recolours as the level rises with no `Slow step` over 8 ms and no visible hitch; the map's water stays in step with the game's.
+- [ ] Rising lava: the map's lava edge creeps smoothly (no jumps of several pixels) and keeps up with the game within a fraction of a second. When you leave the hole, the log says `Followed the water on ...: N recolours; upload X ms on average, Y ms at most`; note X and Y in `docs/perf.md` (under about 5 ms expected for 1-3 MP maps).
+- [ ] Lava hole (Gatehouse), first visit: once the lava rises, the log says `Saved the terrain samples for Gatehouse...` once. Second visit: `map from cache (Gatehouse, ..., with samples)`, and the map follows the lava as it rises, with no `Slow step`.
+- [ ] Rising lava, shoreline-only: when you leave the hole, the log says `Followed the water on ...: N recolours (M shoreline-only)` with M = N - 1 or close to it, and the colouring average far below the earlier 374 ms (Zig Zag) and 655 ms (No Man's Land). The lava edge looks the same as before (soft shoreline, hill shading intact), with no blocky patches or seams where it has crept.
+- [ ] A hole saved before this build (no samples): when its level first moves, the log says `The water level moved on ...: rebuilding its saved map to follow it.`; the old map stays on screen until the new one replaces it.
+- [ ] Second visit to a hole: the log says `map from cache (...)` without "read on the main thread", the map is the right way up and matches the first visit, and no `Slow step` over about 15 ms comes from loading it. If the log says `Saved maps will be read on the main thread`, send the reason it gives.
+- [ ] Loading into a match: no freeze when the minimap first appears (its icons may pop in a moment later). Send the log lines starting `Slow step:` or `Long frame:` from the first minute.
+- [ ] The log says `Info strip: using the game's HUD font and wind badge.` once in a match, and the strip's text is in the game's rounded HUD font, readable over sand, snow and bright grass.
+- [ ] The wind badge looks like the game's (top left): same background, arrow and outline, and its colours change with the game's as the wind picks up or the hole changes. With map rotation on, its arrow points the same way as the game's.
+- [ ] Calm wind: the badge shows just its background and the text reads CALM.
 - [ ] `Units = Yards` shows `yd` everywhere.
 - [ ] Changing settings in ReConfig updates the minimap straight away.
 

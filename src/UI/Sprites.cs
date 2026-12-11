@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
+using System.Threading;
 using UnityEngine;
 
 namespace HenlosMinimap
 {
     /// <summary>The icons drawn from the chosen icon sheet (see <see cref="Sprites.IconPixel"/>).</summary>
-    internal enum Icon { You, Player, Flag, Tee, Crate, JumpPad, JumpPadUp }
+    internal enum Icon { You, Player, Flag, Tee, Crate, JumpPad, JumpPadUp, WindDisc, WindArrow, WindArrowOutline }
 
     /// <summary>The minimap's sprites, drawn in code once (no asset bundle). White with black outlines, so they can be tinted.</summary>
     internal static class Sprites
@@ -23,10 +25,16 @@ namespace HenlosMinimap
         internal static Sprite ItemBox { get; private set; }
         /// <summary>A checkpoint: a diamond.</summary>
         internal static Sprite Diamond { get; private set; }
-        /// <summary>A jump pad: a round pad with a chevron pointing up (rotated to the launch direction).</summary>
+        /// <summary>A jump pad: the game's five-sided plate, pointed and chevroned up (rotated to the launch direction).</summary>
         internal static Sprite JumpPad { get; private set; }
-        /// <summary>A jump pad that launches straight up: a round pad with a ring.</summary>
+        /// <summary>A jump pad that launches straight up: a rounded square plate with a ring.</summary>
         internal static Sprite JumpPadUp { get; private set; }
+        /// <summary>The wind badge drawn in code, for when the game's own badge can't be borrowed: a disc...</summary>
+        internal static Sprite WindDisc { get; private set; }
+        /// <summary>...a block arrow pointing up...</summary>
+        internal static Sprite WindArrow { get; private set; }
+        /// <summary>...and the arrow's outline, drawn behind it.</summary>
+        internal static Sprite WindArrowOutline { get; private set; }
         internal static Sprite Rounded { get; private set; }
         /// <summary>The outline of <see cref="Rounded"/>, 3 px wide, for 9-slicing.</summary>
         internal static Sprite RoundedOutline { get; private set; }
@@ -52,9 +60,13 @@ namespace HenlosMinimap
             Diamond = Make(32, DiamondPixel);
             JumpPad = MakeIcon(Icon.JumpPad);
             JumpPadUp = MakeIcon(Icon.JumpPadUp);
+            WindDisc = MakeIcon(Icon.WindDisc);
+            WindArrow = MakeIcon(Icon.WindArrow);
+            WindArrowOutline = MakeIcon(Icon.WindArrowOutline);
             Rounded = MakeRounded(64, 16f);
             RoundedOutline = MakeRounded(64, 3f, 3f); // square corners, to match the map's edge
             Font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            DrawIconsInBackground();
         }
 
         // The icon sheet's shapes, in its units: x right, y down, the sprite spans -1.2..1.2.
@@ -70,6 +82,13 @@ namespace HenlosMinimap
         {
             new Vector2(0f, -0.92f), new Vector2(0.8f, -0.5f), new Vector2(0.8f, 0.5f), new Vector2(0f, 0.92f), new Vector2(-0.8f, 0.5f), new Vector2(-0.8f, -0.5f),
         };
+        private static readonly Vector2[] WindArrowShape =
+        {
+            new Vector2(0f, -0.8f), new Vector2(0.62f, -0.05f), new Vector2(0.26f, -0.05f), new Vector2(0.26f, 0.75f),
+            new Vector2(-0.26f, 0.75f), new Vector2(-0.26f, -0.05f), new Vector2(-0.62f, -0.05f),
+        };
+        private static readonly Vector2[] PadShape = PadOutline(1f);
+        private static readonly Vector2[] PadInner = PadOutline(0.83f);
         private static readonly Vector2[] CrateRight = { new Vector2(0.8f, -0.5f), new Vector2(0f, -0.08f), new Vector2(0f, 0.92f), new Vector2(0.8f, 0.5f) };
 
         /// <summary>The colour of <paramref name="icon"/> at (<paramref name="x"/>, <paramref name="y"/>) in the sheet's units.</summary>
@@ -103,19 +122,39 @@ namespace HenlosMinimap
                     return edges <= 0.06f ? Outline : c;
                 }
                 case Icon.JumpPad:
+                {
+                    // The game's five-sided pad: a plate pointed at the launch end, with a thin chevron.
+                    if (!InPolygon(p, PadShape)) return Clear;
+                    if (!InPolygon(p, PadInner)) return Outline;
+                    bool chevron = Mathf.Min(SegDist(p, new Vector2(-0.34f, 0.25f), new Vector2(0f, -0.15f)),
+                                             SegDist(p, new Vector2(0f, -0.15f), new Vector2(0.34f, 0.25f))) <= 0.07f;
+                    return chevron ? Outline : White;
+                }
                 case Icon.JumpPadUp:
                 {
-                    if (d > 0.875f) return Clear;
-                    if (d > 0.72f) return Outline;
-                    // The chevron and the ring are drawn as thin as the pad's rim (0.155) and the sheet's ring (0.19).
-                    bool mark = icon == Icon.JumpPad
-                        ? Mathf.Min(SegDist(p, new Vector2(-0.4375f, 0.25f), new Vector2(0f, -0.25f)), SegDist(p, new Vector2(0f, -0.25f), new Vector2(0.4375f, 0.25f))) <= 0.0775f
-                        : Mathf.Abs(d - 0.375f) <= 0.095f;
-                    return mark ? Outline : White;
+                    // Straight-up pads launch no way in particular, so they lose the point: a rounded square with a ring.
+                    if (RoundedBoxDistance(p, 0.78f, 0.2f) > 0f) return Clear;
+                    if (RoundedBoxDistance(p, 0.64f, 0.14f) > 0f) return Outline;
+                    return Mathf.Abs(d - 0.24f) <= 0.065f ? Outline : White;
                 }
+                case Icon.WindDisc:
+                    return d <= 1.12f ? White : Clear;
+                case Icon.WindArrow:
+                    return InPolygon(p, WindArrowShape) ? White : Clear;
+                case Icon.WindArrowOutline:
+                    return InPolygon(p, WindArrowShape) || PolygonDistance(p, WindArrowShape) <= 0.14f ? White : Clear;
                 default:
                     return Clear;
             }
+        }
+
+        /// <summary>The jump pad's five sides, scaled by <paramref name="k"/> about the plate's middle (y = -0.05).</summary>
+        private static Vector2[] PadOutline(float k)
+        {
+            Vector2[] pts = { new Vector2(0f, -0.92f), new Vector2(0.76f, -0.36f), new Vector2(0.76f, 0.78f), new Vector2(-0.76f, 0.78f), new Vector2(-0.76f, -0.36f) };
+            for (int i = 0; i < pts.Length; i++)
+                pts[i] = new Vector2(pts[i].x * k, (pts[i].y + 0.05f) * k - 0.05f);
+            return pts;
         }
 
         /// <summary>A shape drawn over <paramref name="under"/>: outlined along its edge, filled inside.</summary>
@@ -184,13 +223,17 @@ namespace HenlosMinimap
         }
 
         /// <summary>Draws a sprite with 4x4 supersampling for smooth edges.</summary>
-        private static Sprite Make(int size, Func<float, float, Color32> pixel, bool mipmaps = false)
+        private static Sprite Make(int size, Func<float, float, Color32> pixel)
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipmaps)
-            {
-                filterMode = mipmaps ? FilterMode.Trilinear : FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp,
-            };
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(Supersample(size, pixel));
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>A shape's pixels with 4x4 supersampling; <paramref name="pixel"/> takes pixel coordinates.</summary>
+        private static Color32[] Supersample(int size, Func<float, float, Color32> pixel)
+        {
             var pixels = new Color32[size * size];
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
@@ -205,20 +248,82 @@ namespace HenlosMinimap
                 pixels[y * size + x] = a == 0 ? new Color32(0, 0, 0, 0)
                     : new Color32((byte)(r / a), (byte)(g / a), (byte)(b / a), (byte)(a / 16));
             }
-            tex.SetPixels32(pixels);
-            tex.Apply(mipmaps, true);
-            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            return pixels;
         }
 
+        private const int IconSize = 64;
+        private static readonly List<(Icon Icon, Texture2D Texture)> PendingIcons = new List<(Icon, Texture2D)>();
+        private static Color32[][] _iconPixels;
+        private static int _iconsDrawn;
+        private static Exception _iconError;
+
         /// <summary>
-        /// Draws an icon from the sheet at 64 px with mipmaps, so it stays smooth at marker sizes (12-22 px, more on
-        /// big screens). The texture's y runs up, the sheet's down.
+        /// An icon from the sheet at 64 px with mipmaps, so it stays smooth at marker sizes (12-22 px, more on big
+        /// screens). Drawing all of them takes a few hundred ms, so the sprite starts clear and its pixels are drawn
+        /// on a worker thread, then uploaded by <see cref="Tick"/> (a few frames later).
         /// </summary>
         private static Sprite MakeIcon(Icon icon)
         {
-            const int size = 64;
-            return Make(size, (x, y) => IconPixel(icon, x / size * 2.4f - 1.2f, 1.2f - y / size * 2.4f), true);
+            var tex = new Texture2D(IconSize, IconSize, TextureFormat.RGBA32, true)
+            {
+                filterMode = FilterMode.Trilinear,
+                wrapMode = TextureWrapMode.Clamp,
+            };
+            tex.SetPixels32(new Color32[IconSize * IconSize]);
+            tex.Apply(true, false);
+            PendingIcons.Add((icon, tex));
+            return Sprite.Create(tex, new Rect(0, 0, IconSize, IconSize), new Vector2(0.5f, 0.5f), 100f);
         }
+
+        private static void DrawIconsInBackground()
+        {
+            Icon[] icons = new Icon[PendingIcons.Count];
+            for (int i = 0; i < icons.Length; i++)
+                icons[i] = PendingIcons[i].Icon;
+            _iconPixels = new Color32[icons.Length][];
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    for (int i = 0; i < icons.Length; i++)
+                    {
+                        _iconPixels[i] = IconPixels(icons[i], IconSize);
+                        Interlocked.Increment(ref _iconsDrawn);
+                    }
+                }
+                catch (Exception e)
+                {
+                    _iconError = e;
+                }
+            });
+        }
+
+        /// <summary>Uploads icons the worker has finished. Call every frame; does nothing once all are up.</summary>
+        internal static void Tick()
+        {
+            if (_iconError != null)
+            {
+                Plugin.Log.LogError($"The minimap's icons could not be drawn: {_iconError}");
+                _iconError = null;
+                PendingIcons.Clear();
+            }
+            int drawn = Volatile.Read(ref _iconsDrawn);
+            for (int i = 0; i < PendingIcons.Count && i < drawn; i++)
+            {
+                Texture2D tex = PendingIcons[i].Texture;
+                if (tex == null || _iconPixels[i] == null)
+                    continue;
+                tex.SetPixels32(_iconPixels[i]);
+                tex.Apply(true, true);
+                _iconPixels[i] = null;
+            }
+            if (PendingIcons.Count > 0 && drawn >= PendingIcons.Count)
+                PendingIcons.Clear();
+        }
+
+        /// <summary>An icon's pixels, <paramref name="size"/> square, 4x4 supersampled; row 0 is the bottom (y up).</summary>
+        internal static Color32[] IconPixels(Icon icon, int size) =>
+            Supersample(size, (x, y) => IconPixel(icon, x / size * 2.4f - 1.2f, 1.2f - y / size * 2.4f));
 
         /// <summary>
         /// How much of pixel (x, y) a rounded square of <paramref name="size"/> covers; with <paramref name="outline"/>

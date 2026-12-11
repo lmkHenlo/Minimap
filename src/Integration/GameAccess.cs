@@ -46,6 +46,7 @@ namespace HenlosMinimap
         internal const string PoolsFeature = "pools of water and lava on the map";
         internal const string PlacesFeature = "item boxes and checkpoints on the map";
         internal const string JumpPadsFeature = "jump pads on the map";
+        internal const string HudStyleFeature = "matching the game's HUD font and wind badge";
 
         /// <summary>The members looked up by name or used across a game update boundary.</summary>
         internal static readonly Need[] Needs =
@@ -79,6 +80,10 @@ namespace HenlosMinimap
             new Need("Checkpoint", "isVisuallyActive", Kind.Field, PlacesFeature, "System.Boolean"),
             new Need("JumpPad", "playerJump", Kind.Field, JumpPadsFeature, "Brimstone.Level.JumpPadSpawner/JumpSettings"),
             new Need("PauseMenu", "IsPaused", Kind.Property, HudFadeFeature),
+            new Need("WindInfoUi", "windSpeedLabel", Kind.Field, HudStyleFeature, "TMPro.TextMeshProUGUI"),
+            new Need("WindInfoUi", "background", Kind.Field, HudStyleFeature, "UnityEngine.UI.Image"),
+            new Need("WindInfoUi", "arrow", Kind.Field, HudStyleFeature, "UnityEngine.UI.Image"),
+            new Need("WindInfoUi", "arrowOutline", Kind.Field, HudStyleFeature, "UnityEngine.UI.Image"),
             new Need("PlayerInput", "Update", Kind.Method, InputBlockFeature),
         };
 
@@ -98,6 +103,8 @@ namespace HenlosMinimap
         private static AccessTools.FieldRef<ItemSpawnerVisuals, ItemSpawnerVisualType> _visualType;
         private static AccessTools.FieldRef<Checkpoint, bool> _checkpointLit;
         private static AccessTools.FieldRef<JumpPad, Brimstone.Level.JumpPadSpawner.JumpSettings> _playerJump;
+        private static AccessTools.FieldRef<WindInfoUi, TMPro.TextMeshProUGUI> _windLabel;
+        private static AccessTools.FieldRef<WindInfoUi, UnityEngine.UI.Image> _windBackground, _windArrow, _windArrowOutline;
 
         internal static bool FeatureWorks(string feature) => !_brokenFeatures.Contains(feature);
 
@@ -150,6 +157,22 @@ namespace HenlosMinimap
             {
                 try { _playerJump = AccessTools.FieldRefAccess<JumpPad, Brimstone.Level.JumpPadSpawner.JumpSettings>("playerJump"); }
                 catch (Exception e) { _missing.Add($"JumpPad.playerJump could not be read ({e.GetType().Name})"); }
+            }
+
+            if (FeatureWorks(HudStyleFeature))
+            {
+                try
+                {
+                    _windLabel = AccessTools.FieldRefAccess<WindInfoUi, TMPro.TextMeshProUGUI>("windSpeedLabel");
+                    _windBackground = AccessTools.FieldRefAccess<WindInfoUi, UnityEngine.UI.Image>("background");
+                    _windArrow = AccessTools.FieldRefAccess<WindInfoUi, UnityEngine.UI.Image>("arrow");
+                    _windArrowOutline = AccessTools.FieldRefAccess<WindInfoUi, UnityEngine.UI.Image>("arrowOutline");
+                }
+                catch (Exception e)
+                {
+                    _missing.Add($"the game's wind badge could not be read ({e.GetType().Name})");
+                    _brokenFeatures.Add(HudStyleFeature);
+                }
             }
 
             ShotEstimateReady = FeatureWorks(ShotFeature) && _estimated != null && _flagSpeed != null;
@@ -223,6 +246,20 @@ namespace HenlosMinimap
         {
             float pitch = _playerJump != null ? _playerJump(pad).pitch : 45f;
             return JumpPadInfo.From(pad.transform.forward, pitch);
+        }
+
+        /// <summary>The game's wind readout parts, or false when any is missing (the strip then uses its own style).</summary>
+        internal static bool TryWindParts(WindInfoUi ui, out TMPro.TextMeshProUGUI label, out UnityEngine.UI.Image background,
+                                          out UnityEngine.UI.Image arrow, out UnityEngine.UI.Image outline)
+        {
+            label = null; background = arrow = outline = null;
+            if (ui == null || _windLabel == null || !FeatureWorks(HudStyleFeature))
+                return false;
+            label = _windLabel(ui);
+            background = _windBackground(ui);
+            arrow = _windArrow(ui);
+            outline = _windArrowOutline(ui);
+            return label != null && background != null && arrow != null && outline != null;
         }
 
         /// <summary>Whether the game's pause menu is open; false when it can't be read.</summary>
