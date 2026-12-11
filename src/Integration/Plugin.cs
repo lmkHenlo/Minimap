@@ -88,6 +88,8 @@ namespace HenlosMinimap
                     _fan.ParityCheck();
                 }
             }
+            if (GameAccess.ShotEstimateReady)
+                EstimateReader.Sync();
             if (GameAccess.ReachFanReady)
                 _fan.Update();
             if (_view != null && Keys.Pressed(Settings.ToggleKey.Value))

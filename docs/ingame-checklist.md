@@ -73,3 +73,10 @@ With `DebugDumpKey` set:
 - [ ] The strip under the map shows PIN, the wind arrow and speed, and CARRY (or ROLL for putts) while lined up; at the bottom edge of the screen it moves above the map.
 - [ ] `Units = Yards` shows `yd` everywhere.
 - [ ] Changing settings in ReConfig updates the minimap straight away.
+
+## After the final review
+
+- [ ] Line up, then let go of aim and walk away without swinging: the shot line turns grey and disappears within half a second, the map zooms back, CARRY leaves the strip, and the reach area appears around your ball.
+- [ ] Join someone else's lobby as a client (not the host): other players and their balls appear on the map.
+- [ ] Quit to the menu during a hole's overview (while its map is building). Later, play that hole again: the map is complete, with no grey band.
+- [ ] Hit a shot: the reach area hides while the ball flies and comes back around the ball where it stops.

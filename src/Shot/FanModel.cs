@@ -85,6 +85,10 @@ namespace HenlosMinimap
             Version++;
         }
 
+        /// <summary>Only around a ball that is resting where the fan was worked out (within 0.25 m).</summary>
+        internal bool ShowsFor(Vector2 ballWorld, bool stationary) =>
+            Complete && stationary && (ballWorld - BallWorld).sqrMagnitude < 0.25f * 0.25f;
+
         internal Vector2 OutlinePoint(int i) => _outline[i];
 
         internal Color32 WedgeColour(int i) => _colours[i];

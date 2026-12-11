@@ -16,21 +16,22 @@ namespace HenlosMinimap
             PlayerInfo local = GameManager.LocalPlayerInfo;
             LocalTeam = local != null ? local.GetEffectiveTeam() : Team.None;
 
-            Dictionary<int, PlayerInfo> remote = GameManager.RemotePlayerPerConnectionId;
+            // RemotePlayers is filled on every peer (RemotePlayerPerConnectionId only on the host).
+            List<PlayerInfo> remote = GameManager.RemotePlayers;
             int count = 0;
             if (remote != null)
             {
-                foreach (KeyValuePair<int, PlayerInfo> entry in remote)
+                for (int i = 0; i < remote.Count; i++)
                 {
-                    PlayerInfo p = entry.Value;
+                    PlayerInfo p = remote[i];
                     if (p == null)
                         continue;
                     if (count == _frame.Length)
                         System.Array.Resize(ref _frame, _frame.Length * 2);
                     ref PlayerSnapshot s = ref _frame[count++];
                     Transform t = p.transform;
-                    s.Id = entry.Key;
-                    s.InstanceId = p.GetInstanceID();
+                    s.Id = p.GetInstanceID();
+                    s.InstanceId = s.Id;
                     s.Pos = t.position;
                     s.YawDeg = t.eulerAngles.y;
                     s.Team = p.GetEffectiveTeam();

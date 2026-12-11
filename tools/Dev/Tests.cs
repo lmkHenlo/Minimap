@@ -19,6 +19,7 @@ namespace HenlosMinimap.Dev
             RibbonTests();
             FanTests();
             LayoutTests();
+            ReviewFixTests();
 
             Console.WriteLine($"{_passed} passed, {_failed} failed");
             return _failed == 0 ? 0 : 1;

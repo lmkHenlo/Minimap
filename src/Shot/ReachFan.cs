@@ -29,9 +29,22 @@ namespace HenlosMinimap
         private readonly Stopwatch _timer = new Stopwatch();
 
         /// <summary>Shown when switched on, complete, for this hole, and the shot line is not.</summary>
-        internal bool Visible =>
-            !_disabled && Settings.ShowReachFan.Value && Model.Complete && Model.Key.Generation == HoleContext.Generation &&
-            EstimateReader.Model.State(Time.unscaledTime) == RibbonState.None;
+        internal bool Visible
+        {
+            get
+            {
+                if (_disabled || !Settings.ShowReachFan.Value || !Model.Complete || Model.Key.Generation != HoleContext.Generation)
+                    return false;
+                if (EstimateReader.Model.State(Time.unscaledTime) != RibbonState.None)
+                    return false;
+                PlayerGolfer golfer = GameManager.LocalPlayerAsGolfer;
+                GolfBall ball = golfer != null ? golfer.OwnBall : null;
+                if (ball == null)
+                    return false;
+                Vector3 p = ball.transform.position;
+                return Model.ShowsFor(new Vector2(p.x, p.z), ball.IsStationary);
+            }
+        }
 
         internal void Update()
         {

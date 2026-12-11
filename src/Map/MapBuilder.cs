@@ -58,7 +58,8 @@ namespace HenlosMinimap
             // Recolour the samples we already have; no resampling, and no caching (the key has no water level).
             if (_job != null || _lastRaster == null || _lastRasterGeneration != HoleContext.Generation)
                 return;
-            StartJob(new BakeJob(HoleContext.Generation, _lastRaster, null, CurrentStyle(), HoleContext.Polygons), null);
+            int generation = HoleContext.Generation;
+            StartJob(new BakeJob(generation, _lastRaster, null, CurrentStyle(), HoleContext.Polygons, () => StillValid(generation)), null);
         }
 
         internal static void Tick()
@@ -77,7 +78,7 @@ namespace HenlosMinimap
 
             if (_job == null)
                 return;
-            if (_job.Generation != HoleContext.Generation)
+            if (_job.Generation != HoleContext.Generation || HoleContext.Hole == null || TerrainManager.TerrainSize == Vector2.zero)
             {
                 CancelJob();
                 return;
@@ -134,16 +135,21 @@ namespace HenlosMinimap
                 Object.Destroy(cached);
 
             var raster = new MapRaster(w, h, mpp, bounds.min);
+            int generation = HoleContext.Generation;
             _lastRaster = raster;
             _lastRasterGeneration = HoleContext.Generation;
-            var job = new BakeJob(HoleContext.Generation, raster, (x, y) =>
+            var job = new BakeJob(generation, raster, (x, y) =>
             {
                 Vector2 p = raster.PixelCentreWorld(x, y);
                 return TerrainSampler.Sample(p.x, p.y);
-            }, style, HoleContext.Polygons);
+            }, style, HoleContext.Polygons, () => StillValid(generation));
             StartJob(job, key);
             Plugin.Log.LogInfo($"Building the map for {HoleContext.SceneName} ({w}x{h} at {mpp:0.##} m/px)...");
         }
+
+        /// <summary>The hole the bake is for is still the live hole and its terrain is still loaded.</summary>
+        private static bool StillValid(int generation) =>
+            generation == HoleContext.Generation && HoleContext.Hole != null && TerrainManager.TerrainSize != Vector2.zero;
 
         private static void StartJob(BakeJob job, string cacheKey)
         {
@@ -159,7 +165,8 @@ namespace HenlosMinimap
             BakeJob job = _job;
             _job = null;
             _steps = null;
-            if (!job.Completed)
+            // Never show or cache a map for a hole that is no longer the live one.
+            if (!job.Completed || !StillValid(job.Generation))
                 return;
             MapRaster r = job.Raster;
             var tex = new Texture2D(r.Width, r.Rows, TextureFormat.RGBA32, false);

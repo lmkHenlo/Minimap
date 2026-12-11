@@ -18,6 +18,7 @@ namespace HenlosMinimap
         private readonly Func<int, int, (byte layer, float height)> _sample;
         private readonly MapStyle _style;
         private readonly IReadOnlyList<IReadOnlyList<Vector2>> _polygons;
+        private readonly Func<bool> _stillValid;
 
         internal bool Cancelled { get; private set; }
         internal bool Completed { get; private set; }
@@ -25,8 +26,9 @@ namespace HenlosMinimap
         internal Color32[] Output { get; private set; }
 
         internal BakeJob(int generation, MapRaster raster, Func<int, int, (byte layer, float height)> sample,
-                         MapStyle style, IReadOnlyList<IReadOnlyList<Vector2>> polygons)
+                         MapStyle style, IReadOnlyList<IReadOnlyList<Vector2>> polygons, Func<bool> stillValid = null)
         {
+            _stillValid = stillValid;
             Generation = generation;
             Raster = raster;
             _sample = sample;
@@ -35,6 +37,14 @@ namespace HenlosMinimap
         }
 
         internal void Cancel() => Cancelled = true;
+
+        /// <summary>Cancels when the hole or its terrain has gone (checked once per row and per step).</summary>
+        private bool Gone()
+        {
+            if (!Cancelled && _stillValid != null && !_stillValid())
+                Cancelled = true;
+            return Cancelled;
+        }
 
         /// <summary>
         /// Each step runs until <paramref name="budget"/> (restarted by the caller every frame) passes
@@ -46,7 +56,7 @@ namespace HenlosMinimap
             // A null sampler reuses the raster's samples (a new water level only needs new colours).
             for (int y = 0; _sample != null && y < Raster.Rows; y++)
             {
-                if (Cancelled) yield break;
+                if (Gone()) yield break;
                 for (int x = 0; x < w; x++)
                 {
                     (byte layer, float height) = _sample(x, y);
@@ -59,7 +69,7 @@ namespace HenlosMinimap
                     yield return true;
             }
 
-            if (Cancelled) yield break;
+            if (Gone()) yield break;
             Raster.ClearBoundary();
             if (_polygons != null)
                 foreach (IReadOnlyList<Vector2> polygon in _polygons)
@@ -68,11 +78,11 @@ namespace HenlosMinimap
             var output = new Color32[w * Raster.Rows];
             foreach (bool _ in Raster.ComposeSteps(_style, output, ComposeRowsPerStep))
             {
-                if (Cancelled) yield break;
+                if (Gone()) yield break;
                 if (budget.Elapsed.TotalMilliseconds >= budgetMs)
                     yield return true;
             }
-            if (Cancelled) yield break;
+            if (Gone()) yield break;
             Output = output;
             Completed = true;
         }

@@ -41,8 +41,10 @@ namespace HenlosMinimap
 
         internal static void Tick()
         {
-            GolfHole hole = GolfHoleManager.MainHole;
-            if (hole != Hole)
+            // A hole destroyed by a scene unload counts as no hole (Unity's == treats destroyed objects as null).
+            GolfHole live = GolfHoleManager.MainHole;
+            GolfHole hole = live != null ? live : null;
+            if (!ReferenceEquals(hole, Hole) || (!ReferenceEquals(Hole, null) && Hole == null))
             {
                 Hole = hole;
                 Generation++;
@@ -52,6 +54,9 @@ namespace HenlosMinimap
             }
             if (Hole == null)
                 return;
+
+            if (Tee == null)
+                Tee = ReadTee();
 
             if (!BoundsReady)
             {
@@ -88,12 +93,7 @@ namespace HenlosMinimap
 
             Cup = Hole.transform.position;
             SceneName = Hole.gameObject.scene.name;
-            foreach (GolfTeeingPlatform platform in GolfTeeManager.ActiveTeeingPlaforms)
-            {
-                if (platform == null) continue;
-                Tee = platform.transform.position;
-                break;
-            }
+            Tee = ReadTee();
             IsNight = ReadIsNight();
             WaterHeight = MainOutOfBoundsHazard.Height;
             WaterType = MainOutOfBoundsHazard.Type;
@@ -103,6 +103,18 @@ namespace HenlosMinimap
                 BoundsReady = true;
                 BoundsWorld = ComputeBounds();
             }
+        }
+
+        /// <summary>The first active tee platform, if any (platforms can register after the hole does).</summary>
+        private static Vector3? ReadTee()
+        {
+            HashSet<GolfTeeingPlatform> platforms = GolfTeeManager.ActiveTeeingPlaforms;
+            if (platforms == null)
+                return null;
+            foreach (GolfTeeingPlatform platform in platforms)
+                if (platform != null)
+                    return platform.transform.position;
+            return null;
         }
 
         private static bool ReadIsNight()

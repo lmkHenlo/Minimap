@@ -36,12 +36,21 @@ namespace HenlosMinimap
                     Buffer[i] = s;
                 }
                 Vector3 b = ball.transform.position;
-                Model.Replace(Buffer, golfer.SwingPitch <= 0f, new Vector2(b.x, b.z), GameAccess.FlagRequiredSpeed(), Time.unscaledTime);
+                Model.Replace(Buffer, golfer.SwingPitch <= 0f, new Vector2(b.x, b.z), GameAccess.FlagRequiredSpeed(), Time.unscaledTime,
+                              HoleContext.Generation);
             }
             catch (Exception e)
             {
                 Disable(e);
             }
+        }
+
+        /// <summary>Every frame: retire the line when aiming has ended, it is switched off, or the hole changed.</summary>
+        internal static void Sync()
+        {
+            PlayerGolfer golfer = GameManager.LocalPlayerAsGolfer;
+            bool aiming = golfer != null && golfer.IsAimingSwing;
+            Model.Sync(aiming, !_disabled && Settings.ShowRibbon.Value, HoleContext.Generation, Time.unscaledTime);
         }
 
         internal static void OnHide()

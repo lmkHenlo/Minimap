@@ -80,8 +80,12 @@ namespace HenlosMinimap
         internal ref readonly ShotSample Sample(int i) => ref _samples[i];
         internal RibbonSegment Segment(int i) => _segments[i];
 
-        internal void Replace(ShotSample[] src, bool isPutt, Vector2 ballWorld, float flagSpeed, float now)
+        /// <summary>The hole the current line belongs to (HoleContext.Generation when it was copied).</summary>
+        internal int Generation { get; private set; }
+
+        internal void Replace(ShotSample[] src, bool isPutt, Vector2 ballWorld, float flagSpeed, float now, int generation = 0)
         {
+            Generation = generation;
             System.Array.Copy(src, _samples, SampleCount);
             IsPutt = isPutt;
             BallWorld = ballWorld;
@@ -111,6 +115,24 @@ namespace HenlosMinimap
         {
             if (_hasData && _hiddenAt < 0f)
                 _hiddenAt = now;
+        }
+
+        /// <summary>
+        /// Called every frame. The game only hides the power bar's bands while the player is aiming, so the line
+        /// is also retired here: when aiming ends, when the line is switched off, or (at once) on a new hole.
+        /// </summary>
+        internal void Sync(bool aiming, bool enabled, int generation, float now)
+        {
+            if (!_hasData)
+                return;
+            if (generation != Generation)
+            {
+                _hasData = false;
+                Version++;
+                return;
+            }
+            if (!aiming || !enabled)
+                MarkHidden(now);
         }
 
         internal void SetCharge(float normalizedPower, float now = float.NaN)
