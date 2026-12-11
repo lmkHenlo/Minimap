@@ -31,7 +31,7 @@ namespace HenlosMinimap.Dev
             var poly = new List<Vector2> { new Vector2(20, 10), new Vector2(236, 40), new Vector2(246, 240), new Vector2(60, 230), new Vector2(10, 120), new Vector2(20, 10) };
             for (int k = 0; k < poly.Count; k++) poly[k] *= s;
             r.DrawBoundary(poly);
-            var style = new MapStyle { WaterHeight = 3f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Outlines = true, Boundary = true, Night = false };
+            var style = new MapStyle { WaterHeight = 3f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Boundary = true, Night = false };
             var output = new Color32[size * size];
             var sw = Stopwatch.StartNew();
             int steps = 0, firstPhase = (size + 63) / 64;

@@ -11,7 +11,7 @@ namespace HenlosMinimap.Dev
         private static BakeJob SyntheticJob(int size)
         {
             var raster = new MapRaster(size, size, 1f, Vector2.zero);
-            var style = new MapStyle { WaterHeight = 1f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Outlines = true, Boundary = true };
+            var style = new MapStyle { WaterHeight = 1f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Boundary = true };
             var square = new List<Vector2> { new Vector2(10, 10), new Vector2(size - 10, 10), new Vector2(size - 10, size - 10), new Vector2(10, size - 10), new Vector2(10, 10) };
             return new BakeJob(1, raster, (x, y) => ((byte)((x / 16 + y / 16) % 3), Mathf.Sin(x * 0.1f) * 3f + y * 0.01f), style, new List<IReadOnlyList<Vector2>> { square });
         }
@@ -59,7 +59,7 @@ namespace HenlosMinimap.Dev
             BakeJob first = SyntheticJob(64);
             foreach (bool _ in first.Steps(new Stopwatch(), 1000f)) { }
             var square64 = new List<Vector2> { new Vector2(10, 10), new Vector2(54, 10), new Vector2(54, 54), new Vector2(10, 54), new Vector2(10, 10) };
-            var sameStyle = new MapStyle { WaterHeight = 1f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Outlines = true, Boundary = true };
+            var sameStyle = new MapStyle { WaterHeight = 1f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Boundary = true };
             var again = new BakeJob(1, first.Raster, null, sameStyle, new List<IReadOnlyList<Vector2>> { square64 });
             foreach (bool _ in again.Steps(new Stopwatch(), 1000f)) { }
             bool identical = again.Completed;

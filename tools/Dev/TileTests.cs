@@ -22,6 +22,10 @@ namespace HenlosMinimap.Dev
             Check(!TileGrid.ShouldShow(0.49f, 0.125f, 600f, 860f), "zoomed out: the whole-hole map is sharp enough");
             Check(!TileGrid.ShouldShow(0.5f, 0.5f, 107f, 860f), "tiles no finer than the map: none");
             Check(!TileGrid.ShouldShow(0.5f, 0f, 107f, 860f), "no level: none");
+            // 0.49 m at 320 m over 860 px is 1.3 screen pixels per map pixel: between the two thresholds.
+            Check(TileGrid.ShouldShow(0.49f, 0.125f, 320f, 860f, true) && !TileGrid.ShouldShow(0.49f, 0.125f, 320f, 860f, false),
+                "between the on and off points tiles stay as they were, so easing zoom doesn't flicker them");
+            Check(!TileGrid.ShouldShow(0.49f, 0.125f, 400f, 860f, true), "well below the off point they go");
 
             // Layout: tiles of 256 px on a grid starting at the whole-hole map's corner.
             var grid = new TileGrid(new Rect(100f, 200f, 1000f, 700f), 0.25f);
@@ -30,9 +34,11 @@ namespace HenlosMinimap.Dev
             Rect t = grid.TileRect(new TileKey(2, 1));
             Check(Near(t.xMin, 228f) && Near(t.yMin, 264f) && Near(t.width, 64f), "tile (2, 1) covers 228..292 x 264..328");
             MapRaster tr = grid.NewRaster(new TileKey(2, 1));
-            Check(tr.Width == 256 + 2 * TileGrid.Apron && tr.Rows == tr.Width, "a tile's raster has a border for edge work");
-            Check(Near(tr.OriginWorld.x, 228f - TileGrid.Apron * 0.25f) && Near(tr.OriginWorld.y, 264f - TileGrid.Apron * 0.25f),
+            Check(tr.Width == 256 + 2 * grid.Apron && tr.Rows == tr.Width, "a tile's raster has a border for edge work");
+            Check(Near(tr.OriginWorld.x, 228f - grid.Apron * 0.25f) && Near(tr.OriginWorld.y, 264f - grid.Apron * 0.25f),
                 "the border sits outside the tile");
+            Check(grid.Apron * 0.25f >= MapRaster.ReachMetres && new TileGrid(new Rect(0f, 0f, 100f, 100f), TileGrid.FinestLevel).Apron * TileGrid.FinestLevel >= MapRaster.ReachMetres,
+                "the border covers everything an edge pixel looks at (blends and shading are measured in metres)");
 
             // Which tiles to build: those the view's circle touches, nearest first, inside the map.
             var big = new TileGrid(new Rect(0f, 0f, 1024f, 1024f), 1f);
@@ -62,7 +68,7 @@ namespace HenlosMinimap.Dev
             var field = new Rect(origin.x, origin.y, 4 * 16 * mpp, 3 * 16 * mpp);
             var small = new TileGrid(field, mpp, 16);
             var polygon = new List<IReadOnlyList<Vector2>> { new List<Vector2> { origin + new Vector2(3f, 2f), origin + new Vector2(29f, 5f), origin + new Vector2(25f, 22f), origin + new Vector2(4f, 20f), origin + new Vector2(3f, 2f) } };
-            var style = new MapStyle { WaterHeight = 4.2f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Outlines = true, Boundary = true };
+            var style = new MapStyle { WaterHeight = 4.2f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Boundary = true };
             var whole = new MapRaster(4 * 16, 3 * 16, mpp, origin);
             BakeJob wholeJob = BakeAll(new BakeJob(0, whole, (x, y) => Ground(whole.PixelCentreWorld(x, y)), style, polygon));
             int worst = 0;

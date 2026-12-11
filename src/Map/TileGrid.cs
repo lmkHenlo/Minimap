@@ -29,10 +29,13 @@ namespace HenlosMinimap
     internal sealed class TileGrid
     {
         internal const int DefaultTilePx = 256;
-        internal const int Apron = 2;
+        /// <summary>Extra pixels built round each tile: everything composing its edge pixels reads.</summary>
+        internal readonly int Apron;
         internal const float FinestLevel = 0.0625f;
-        /// <summary>Tiles show when a whole-hole map pixel would cover more than this many screen pixels.</summary>
+        /// <summary>Tiles show when a whole-hole map pixel would cover more than this many screen pixels...</summary>
         private const float StretchLimit = 1.5f;
+        /// <summary>...and, once showing, go only when it covers fewer than this, so easing zoom can't flicker them.</summary>
+        private const float StretchOff = 1.2f;
 
         internal readonly Rect Extent;
         internal readonly float MetresPerPixel;
@@ -52,6 +55,7 @@ namespace HenlosMinimap
             MetresPerPixel = metresPerPixel;
             TilePx = tilePx;
             TileMetres = tilePx * metresPerPixel;
+            Apron = MapRaster.ReachPixels(metresPerPixel) + 1;
             Columns = Mathf.Max(1, Mathf.CeilToInt(extent.width / TileMetres - 1e-4f));
             Rows = Mathf.Max(1, Mathf.CeilToInt(extent.height / TileMetres - 1e-4f));
         }
@@ -73,13 +77,13 @@ namespace HenlosMinimap
         /// Whether tiles at <paramref name="level"/> should show over a whole-hole map of <paramref name="baseMpp"/>
         /// at the current zoom: only when that map is visibly stretched and the tiles are really finer.
         /// </summary>
-        internal static bool ShouldShow(float baseMpp, float level, float metresAcrossNow, float viewPx)
+        internal static bool ShouldShow(float baseMpp, float level, float metresAcrossNow, float viewPx, bool wasShown = false)
         {
             if (level <= 0f || baseMpp <= 0f || metresAcrossNow <= 0f || viewPx <= 0f)
                 return false;
             if (level * StretchLimit > baseMpp)
                 return false;
-            return baseMpp * viewPx / metresAcrossNow > StretchLimit;
+            return baseMpp * viewPx / metresAcrossNow > (wasShown ? StretchOff : StretchLimit);
         }
 
         internal Rect TileRect(TileKey key) =>

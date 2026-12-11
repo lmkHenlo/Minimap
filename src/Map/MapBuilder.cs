@@ -13,7 +13,7 @@ namespace HenlosMinimap
     internal static class MapBuilder
     {
         /// <summary>Bumped whenever the map looks different for the same samples, so old saved maps are not reused.</summary>
-        private const int StyleVersion = 2; // 2: smooth edges
+        private const int StyleVersion = 3; // 2: smooth edges; 3: metre-scale blends, no outlines, edge shadow, new palette
 
         internal static Texture2D Current { get; private set; }
         /// <summary>World x/z rectangle covered by <see cref="Current"/>.</summary>
@@ -104,7 +104,6 @@ namespace HenlosMinimap
             WaterHeight = HoleContext.WaterHeight,
             WaterType = HoleContext.WaterType,
             Hillshade = Settings.Hillshade.Value,
-            Outlines = true,
             Boundary = Settings.ShowBoundary.Value,
             Night = HoleContext.IsNight,
         };
