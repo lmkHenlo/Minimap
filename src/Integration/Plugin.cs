@@ -153,7 +153,7 @@ namespace HenlosMinimap
             if (watched != null)
                 options.SpectatedId = watched.GetInstanceID();
             // Opponents fade with distance from whoever the map follows (you, or the player you watch).
-            var local = new Vector3(state.Frame.CentreWorld.x, 0f, state.Frame.CentreWorld.y);
+            var local = new Vector3(state.FollowedWorld.x, 0f, state.FollowedWorld.y);
             // Item boxes and checkpoints first, so players and balls draw over them.
             ViewModel.AddPlaces(state, _places.Places, new PlaceOptions
             {
