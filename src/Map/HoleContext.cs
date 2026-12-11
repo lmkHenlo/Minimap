@@ -12,8 +12,7 @@ namespace HenlosMinimap
         private const int PointsPerCurve = 16;
         private const float BoundsMargin = 30f;
         private const float FallbackHalfSize = 400f;
-        private const float WaterCheckSeconds = 0.5f;
-        private const float WaterChangeMetres = 0.25f;
+        internal const float WaterCheckSeconds = 0.1f;
         private const float BoundsWaitSeconds = 3f;
 
         internal static GolfHole Hole { get; private set; }
@@ -76,10 +75,11 @@ namespace HenlosMinimap
             {
                 _nextWaterCheck = Time.unscaledTime + WaterCheckSeconds;
                 float h = MainOutOfBoundsHazard.Height;
-                bool poolsChanged = PoolCount() != _pools.Count;
+                float step = Settings.WaterStepMetres.Value;
+                bool poolsChanged = PoolCount() != _pools.Count || PoolLevelsMoved(step);
                 if (poolsChanged)
                     ReadPools();
-                if (Mathf.Abs(h - WaterHeight) > WaterChangeMetres || poolsChanged)
+                if (LevelMoved(WaterHeight, h, step) || poolsChanged)
                 {
                     WaterHeight = h;
                     WaterType = MainOutOfBoundsHazard.Type;
@@ -113,6 +113,23 @@ namespace HenlosMinimap
                 BoundsReady = true;
                 BoundsWorld = ComputeBounds();
             }
+        }
+
+        /// <summary>Whether a level has moved a whole step from the one the map shows (up or down).</summary>
+        internal static bool LevelMoved(float shown, float now, float step) => Mathf.Abs(now - shown) > step;
+
+        /// <summary>Whether any pool's level has moved a step from the one the map shows (pools can rise too).</summary>
+        private static bool PoolLevelsMoved(float step)
+        {
+            if (!GameAccess.FeatureWorks(GameAccess.PoolsFeature) || _pools.Count == 0)
+                return false;
+            NativeList<BoundsManager.SecondaryOutOfBoundsHazardInstance> list = BoundsManager.SecondaryOutOfBoundsHazardInstances;
+            if (!list.IsCreated || list.Length != _pools.Count)
+                return false;
+            for (int i = 0; i < list.Length; i++)
+                if (LevelMoved(_pools[i].Height, list[i].worldHeight, step))
+                    return true;
+            return false;
         }
 
         private static int PoolCount()

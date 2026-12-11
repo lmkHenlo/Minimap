@@ -16,7 +16,8 @@ namespace HenlosMinimap
         private const int Capacity = 96;
         /// <summary>Extra room round the view, so tiles are ready a little before they scroll in.</summary>
         private const float Margin = 1.15f;
-        private const float WaterStep = 0.25f;
+        /// <summary>Tiles redraw only every 25 cm of water (each is costly); the whole-hole map follows finer steps.</summary>
+        internal const float WaterStep = 0.25f;
 
         internal sealed class Tile
         {

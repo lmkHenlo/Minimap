@@ -37,6 +37,9 @@ namespace HenlosMinimap
         private static bool _waterMoved;
         /// <summary>This hole's samples are on disk (saved, or loaded from there).</summary>
         private static bool _samplesSaved;
+        /// <summary>How following the water went on this hole, logged when the hole changes.</summary>
+        private static readonly RecolourStats Recolours = new RecolourStats();
+        private static string _statsScene;
         /// <summary>A saved map being read on a worker.</summary>
         private static MapLoad _load;
         /// <summary>Set if this runtime can't decode saved maps on a worker; they are then read the old way.</summary>
@@ -52,12 +55,14 @@ namespace HenlosMinimap
         {
             HoleContext.Changed -= OnHoleChanged;
             HoleContext.WaterChanged -= OnWaterChanged;
+            LogRecolours();
             CancelJob();
             ReplaceCurrent(null, default);
         }
 
         private static void OnHoleChanged()
         {
+            LogRecolours();
             CancelJob();
             ReplaceCurrent(null, default);
             _lastRaster = null;
@@ -319,7 +324,14 @@ namespace HenlosMinimap
             if (!job.Completed || !StillValid(job.Generation))
                 return;
             MapRaster r = job.Raster;
+            float colourMs = (float)Total.Elapsed.TotalMilliseconds;
+            var upload = Stopwatch.StartNew();
             Texture2D tex = Upload(job.Output, job.Mips, r.Width, r.Rows);
+            if (!_saveWhenDone)
+            {
+                _statsScene = HoleContext.SceneName;
+                Recolours.Add((float)upload.Elapsed.TotalMilliseconds, colourMs);
+            }
             var rect = new Rect(r.OriginWorld.x, r.OriginWorld.y, r.Width * r.MetresPerPixel, r.Rows * r.MetresPerPixel);
             ReplaceCurrent(tex, rect);
             if (_saveWhenDone)
@@ -335,6 +347,14 @@ namespace HenlosMinimap
                 _spare = new BakeBuffers(job.Output, job.Mips);
             }
             SaveSamplesIfWanted(r);
+        }
+
+        private static void LogRecolours()
+        {
+            string line = Recolours.Summary(_statsScene);
+            if (line != null)
+                Plugin.Log.LogInfo(line);
+            Recolours.Reset();
         }
 
         /// <summary>
