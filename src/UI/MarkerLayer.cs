@@ -7,22 +7,20 @@ namespace HenlosMinimap
     internal sealed class MarkerLayer
     {
         private static readonly Color32 White = new Color32(255, 255, 255, 255);
-        private static readonly Color32 FlagYellow = new Color32(255, 212, 40, 255);
         private static readonly Color32 TeeGrey = new Color32(190, 190, 196, 255);
         private static readonly Color32 Neutral = new Color32(205, 205, 210, 255);
         private static readonly Color32 TeamRed = new Color32(232, 72, 62, 255);
         private static readonly Color32 TeamBlue = new Color32(62, 142, 236, 255);
         private static readonly Color32 NoTeamGreen = new Color32(96, 204, 124, 255);
-        // Item boxes by type: regular, mobility, jump.
+        // Item boxes by type, matched to the game: regular (the bluer side of its purple), mobility, jump.
         private static readonly Color32[] BoxColours =
         {
-            new Color32(178, 116, 255, 255),
-            new Color32(255, 152, 48, 255),
-            new Color32(64, 200, 255, 255),
+            new Color32(166, 130, 250, 255),
+            new Color32(242, 146, 108, 255),
+            new Color32(255, 198, 70, 255),
         };
         private static readonly Color32 CheckpointGrey = new Color32(196, 198, 204, 255);
         private static readonly Color32 CheckpointGreen = new Color32(96, 224, 124, 255);
-        private static readonly Color32 JumpPadPink = new Color32(255, 96, 172, 255);
 
         private readonly Image[] _images = new Image[ViewState.Capacity];
         private readonly RectTransform[] _rects = new RectTransform[ViewState.Capacity];
@@ -79,14 +77,17 @@ namespace HenlosMinimap
             }
         }
 
-        private static int SpriteId(MarkerKind kind)
+        internal static int SpriteId(MarkerKind kind)
         {
             switch (kind)
             {
                 case MarkerKind.LocalArrow:
+                    return 0;
                 case MarkerKind.Teammate:
                 case MarkerKind.Opponent:
-                    return 0;
+                    return 8;
+                case MarkerKind.Tee:
+                    return 9;
                 case MarkerKind.Flag:
                     return 1;
                 case MarkerKind.OwnBall:
@@ -116,6 +117,8 @@ namespace HenlosMinimap
                 case 5: return Sprites.Diamond;
                 case 6: return Sprites.JumpPad;
                 case 7: return Sprites.JumpPadUp;
+                case 8: return Sprites.Player;
+                case 9: return Sprites.Tee;
                 default: return Sprites.Dot;
             }
         }
@@ -126,33 +129,29 @@ namespace HenlosMinimap
             {
                 case MarkerKind.LocalArrow: return 22f;
                 case MarkerKind.Flag: return 20f;
-                case MarkerKind.Teammate: return 17f;
-                case MarkerKind.Opponent: return 13f;
+                case MarkerKind.Teammate: return 16f;
+                case MarkerKind.Opponent: return 14f;
                 case MarkerKind.OwnBall: return 13f;
-                case MarkerKind.Tee: return 9f;
-                case MarkerKind.ItemBox: return 12f;
+                case MarkerKind.Tee: return 15f;
+                case MarkerKind.ItemBox: return 16f;
                 case MarkerKind.Checkpoint: return 11f;
                 case MarkerKind.CheckpointActive: return 14f;
                 case MarkerKind.JumpPad:
                 case MarkerKind.JumpPadUp:
-                    return 13f;
+                    return 17f;
                 default: return 7f;
             }
         }
 
-        private static Color32 ColourOf(in MarkerState m)
+        internal static Color32 ColourOf(in MarkerState m)
         {
             switch (m.Kind)
             {
-                case MarkerKind.Flag: return FlagYellow;
                 case MarkerKind.Tee: return TeeGrey;
                 case MarkerKind.Opponent: return Neutral;
                 case MarkerKind.ItemBox: return BoxColours[Mathf.Min(m.Variant, (byte)(BoxColours.Length - 1))];
                 case MarkerKind.Checkpoint: return CheckpointGrey;
                 case MarkerKind.CheckpointActive: return CheckpointGreen;
-                case MarkerKind.JumpPad:
-                case MarkerKind.JumpPadUp:
-                    return JumpPadPink;
                 case MarkerKind.Teammate:
                 case MarkerKind.OtherBall:
                     return m.TeamColour == 1 ? TeamRed : m.TeamColour == 2 ? TeamBlue : m.Kind == MarkerKind.Teammate ? NoTeamGreen : Neutral;

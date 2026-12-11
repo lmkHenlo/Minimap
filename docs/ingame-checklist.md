@@ -39,7 +39,8 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 
 On three different holes, with `RotateWithCamera` on and then off:
 
-- [ ] Walk to the cup and to the tee: the flag and tee markers meet the local arrow at the real spots, within 2 m.
+- [ ] Walk to the cup and to the tee: the flag (white disc) and tee (tee peg) markers meet the local arrow at the real spots, within 2 m.
+- [ ] Every icon is crisp with a clean black outline at 1080p and 1440p, at the default size and the largest minimap; the white flag and white jump pads are easy to tell apart.
 - [ ] There is no dark frame round the minimap: the map runs to its square edges.
 - [ ] In edit mode (F2) a thin square yellow outline shows round the map's edge, with no yellow tint over the map itself, on every hole and at every zoom.
 - [ ] Spin the camera: with rotation on, the map turns and the arrow stays pointing up, and there is no N badge; with rotation off, the map stays north-up and the arrow turns.
@@ -50,11 +51,11 @@ On three different holes, with `RotateWithCamera` on and then off:
 
 ## Item boxes and checkpoints
 
-- [ ] Item boxes show as small boxes where they are on the hole: purple for regular, orange for mobility boxes, cyan for jump boxes (check each colour matches the game's box).
+- [ ] Item boxes show as small crates where they are on the hole: blue-violet for regular, salmon-orange for mobility boxes, yellow-orange for jump boxes (check each colour matches the game's box).
 - [ ] Taking a box dims its marker; it brightens back as the box refills, and is full again when the box reappears. Check this as a host and as a client.
 - [ ] Checkpoints show as diamonds; after you pass one it turns green and the others stay grey. While spectating, the green one follows the player you watch.
 - [ ] Boxes and checkpoints only show when on the map (no edge pointers), and draw under players, balls and the flag.
-- [ ] Jump pads show as pink round markers with a chevron pointing the way the pad launches you (check against a few pads by using them); pads that launch straight up show a ring instead.
+- [ ] Jump pads show as white round markers with a thin black chevron pointing the way the pad launches you (check against a few pads by using them); pads that launch straight up show a ring instead.
 - [ ] `ShowItemBoxes`, `ShowCheckpoints` and `ShowJumpPads` off hide them.
 
 ## Task 6: Other players
@@ -65,7 +66,7 @@ In a session with at least one other player:
 - [ ] When they leave, their marker disappears at once.
 - [ ] When they rejoin, a new marker appears where they are, with no glide across the map.
 - [ ] Respawning: the marker jumps to the new spot. Spectating or hidden players have no marker.
-- [ ] Team match: teammates show as red or blue arrows and stay on the rim when far away; opponents are smaller neutral arrows that fade with distance.
+- [ ] Team match: teammates show as red or blue triangles and stay on the rim when far away; opponents are smaller grey triangles that fade with distance.
 - [ ] `TeammatesOnly` and `ShowOtherBalls` do what they say.
 
 ## Task 7: Shot line

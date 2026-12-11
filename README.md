@@ -20,10 +20,10 @@ Henlo's Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only
 The minimap shows:
 
 - **The hole.** A flat, stylised map of the current hole: fairway, green, rough, sand, paths, roads, ice and snow, plus water or lava at its current level, with hill shading and the edge of the playable area. Each hole's map is built from the game's own terrain data the first time you play it, a little each frame, and saved so it loads at once next time.
-- **You.** A white arrow that points where you are looking.
-- **Other players.** Teammates appear as red or blue arrows and stay on the map's edge when far away. Opponents appear as smaller arrows that fade with distance. Other players' balls can be switched on.
+- **You.** A white notched arrow that points where you are looking.
+- **Other players.** Teammates appear as red or blue triangles and stay on the map's edge when far away. Opponents appear as smaller grey triangles that fade with distance. Other players' balls can be switched on.
 - **Your ball.** A ring that pulses while the ball is moving, and stays on the map's edge when it is off the map.
-- **The flag and tee.**
+- **The flag and tee.** The hole is a white disc with a flag on it; the tee is a tee peg.
 - **The shot line.** While you are lined up at your ball, a line shows where the ball lands at every power from none to full, coloured by the ground it lands on. Water, lava and out of bounds have their own colours. The line comes from the same prediction the game uses for the coloured bands on its power bar, so it updates at once when you change club, pitch, aim or form. While you charge, a dot shows where the current power lands, and a tick marks the power that reaches the flag.
 - **The reach area.** When you are away from your ball and it has stopped, a shaded area shows how far it can go at full power in every direction, tinted by where it would land.
 - **An info strip.** It shows the distance to the pin, the wind's direction and speed, and the carry (or, for putts, the roll) of the shot you are lining up.
@@ -72,9 +72,9 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | Markers | TeammatesOnly | false | In team matches, show only teammates. |
 | Markers | ShowOtherBalls | false | Show other players' balls. |
 | Markers | ShowOwnBall | true | Show your ball. |
-| Markers | ShowItemBoxes | true | Show item boxes: purple regular, orange mobility, cyan jump; dimmed while refilling. |
+| Markers | ShowItemBoxes | true | Show item boxes as small crates in the game's colours: blue-violet regular, salmon-orange mobility, yellow-orange jump; dimmed while refilling. |
 | Markers | ShowCheckpoints | true | Show checkpoints; yours is green. |
-| Markers | ShowJumpPads | true | Show jump pads (pink), pointing the way they launch you; a ring for pads that launch straight up. |
+| Markers | ShowJumpPads | true | Show jump pads (white with a black chevron), pointing the way they launch you; a ring for pads that launch straight up. |
 | Markers | EdgePointers | true | Keep the flag, your ball and teammates on the edge when they are off the map. |
 | ShotRange | ShowRibbon | true | Show the shot line while lined up. |
 | ShotRange | ShowReachFan | true | Show the reach area when away from your ball. |

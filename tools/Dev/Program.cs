@@ -33,8 +33,10 @@ namespace HenlosMinimap.Dev
                     return Members(args[1], args[2]);
                 case "render":
                     return Tests.Render(args.Length > 1 ? args[1] : "render.rgb", args.Length > 2 ? int.Parse(args[2]) : 256);
+                case "icons":
+                    return Tests.RenderIcons(args.Length > 1 ? args[1] : "icons.rgba");
                 default:
-                    Console.Error.WriteLine("Unknown task. Use: test | check <Managed dir> | render <out.rgb> [size]");
+                    Console.Error.WriteLine("Unknown task. Use: test | check <Managed dir> | render <out.rgb> [size] | icons <out.rgba>");
                     return 2;
             }
         }
