@@ -3,8 +3,8 @@ using HenlosMinimap;
 
 // The version comes from Plugin.Version, so it's written in one place only.
 [assembly: AssemblyTitle(Plugin.Name)]
-[assembly: AssemblyDescription("A minimap for Super Battle Golf: the whole hole, every player, your ball, the pin distance, " +
-                               "the wind and where your shot will land.")]
+[assembly: AssemblyDescription("See the whole hole at a glance: a Super Battle Golf minimap with every player, your ball " +
+                               "and where your shot lands.")]
 [assembly: AssemblyProduct(Plugin.Name)]
 [assembly: AssemblyCompany("lmkHenlo")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 lmkHenlo")]

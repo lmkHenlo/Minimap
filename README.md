@@ -1,11 +1,13 @@
-# Henlo's Minimap
+# Henlo's Minimap _(HenlosMinimap)_
 
 [![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](https://github.com/lmkHenlo/HenlosMinimap/blob/main/LICENSE)
 
-See the whole hole at a glance: a minimap for Super Battle Golf with every player, your ball, the pin distance, the wind and where your shot will land. Drag it anywhere. Runs only on your game and works in any lobby.
+See the whole hole at a glance: a Super Battle Golf minimap with every player, your ball and where your shot lands.
 
-Henlo's Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only on your own game. It sends nothing over the network, and it works in any lobby, whether or not anyone else has it.
+Henlo's Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only on your own game. It sends nothing over the network, and it works in any lobby, whether or not anyone else has it. Drag it anywhere, resize it, or hold a key for a full map of the hole.
+
+The repository and DLL are called `HenlosMinimap`. On Thunderstore the package is `Henlos_Minimap`, because Thunderstore package names may only use letters, numbers and underscores.
 
 ## Table of Contents
 
@@ -19,6 +21,10 @@ Henlo's Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only
 - [License](#license)
 
 ## Background
+
+Knowing where the green, your teammates and your ball are, without swinging the camera around, makes a hole much easier to read. This mod adds a small rotating minimap, in the style of the minimaps found in open-world and racing games, that reads everything from the game itself.
+
+It is a [BepInEx 5](https://github.com/BepInEx/BepInEx) plugin and patches the game with HarmonyX, which ships with BepInEx. The hole map is built from the game's own terrain data, and the shot line uses the game's own shot prediction.
 
 The minimap shows:
 
@@ -35,11 +41,29 @@ By default the map turns with the camera, so the way you look is always up. It c
 
 ## Install
 
-With r2modman or Thunderstore Mod Manager, install **Henlos_Minimap**. It needs BepInExPack 5.
+With r2modman or Thunderstore Mod Manager, install **Henlos_Minimap**. The mod manager installs BepInExPack 5 with it.
 
-To install by hand, put `HenlosMinimap.dll` in `BepInEx/plugins/HenlosMinimap/`.
+To install by hand, put the DLL here in your game folder:
+
+```text
+BepInEx/plugins/HenlosMinimap/HenlosMinimap.dll
+```
+
+### Dependencies
+
+- [BepInExPack 5](https://thunderstore.io/c/super-battle-golf/p/BepInEx/BepInExPack/) (5.4.2305 or later). Install it first when installing by hand.
 
 ## Usage
+
+Start a round and the minimap appears at the middle of the left edge. To switch on the shot line and open the full map with a tap instead of a hold, set these in `BepInEx/config/com.henlosminimap.cfg`:
+
+```ini
+[ShotRange]
+ShowRibbon = true
+
+[General]
+FullMapMode = Toggle
+```
 
 - **F7** turns layout editing on and off. While editing:
   - the cursor is free and your golfer stops, as in the game's own menus, so clicks and keys don't reach the game;
@@ -117,6 +141,10 @@ saved in `BepInEx/cache/HenlosMinimap/tiles/`, which is kept under 256 MB by del
 
 [@lmkHenlo](https://github.com/lmkHenlo)
 
+## Contributing
+
+Ask questions and report bugs in [GitHub Issues](https://github.com/lmkHenlo/HenlosMinimap/issues). Pull requests are welcome. Before opening one, make sure the unit tests pass and the member check below finds everything. The mod must stay client-only: it may never send anything over the network.
+
 ### Building
 
 - Install the game and BepInEx 5.
@@ -131,10 +159,6 @@ saved in `BepInEx/cache/HenlosMinimap/tiles/`, which is kept under 256 MB by del
 - `dotnet run --project tools/Dev -- test` runs the unit tests. They need no game.
 - `dotnet run --project tools/Dev -- check "<game>\Super Battle Golf_Data\Managed"` confirms that the game still has every member the mod declares and, once the plugin is built (`bin/Release`), every game member the built plugin uses. Run it after each game update.
 - `docs/ingame-checklist.md` lists the checks that need the game. Timing lines in the log need `Advanced > LogTimings = true`.
-
-## Contributing
-
-Issues and pull requests are welcome on [GitHub](https://github.com/lmkHenlo/HenlosMinimap).
 
 ## License
 

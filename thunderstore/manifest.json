@@ -2,7 +2,7 @@
   "name": "Henlos_Minimap",
   "version_number": "0.1.0",
   "website_url": "https://github.com/lmkHenlo/HenlosMinimap",
-  "description": "See the whole hole at a glance: a minimap for Super Battle Golf with every player, your ball, the pin distance, the wind and where your shot will land. Drag it anywhere. Runs only on your game and works in any lobby.",
+  "description": "See the whole hole at a glance: a Super Battle Golf minimap with every player, your ball and where your shot lands.",
   "dependencies": [
     "BepInEx-BepInExPack-5.4.2305"
   ]
