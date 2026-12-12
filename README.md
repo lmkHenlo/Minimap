@@ -1,5 +1,8 @@
 # Henlo's Minimap
 
+[![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](https://github.com/lmkHenlo/HenlosMinimap/blob/main/LICENSE)
+
 See the whole hole at a glance: a minimap for Super Battle Golf with every player, your ball, the pin distance, the wind and where your shot will land. Drag it anywhere. Runs only on your game and works in any lobby.
 
 Henlo's Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only on your own game. It sends nothing over the network, and it works in any lobby, whether or not anyone else has it.

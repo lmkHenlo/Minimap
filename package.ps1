@@ -1,6 +1,6 @@
 <#
   Builds the Thunderstore package: HenlosMinimap-<version>.zip with manifest.json, icon.png, README.md,
-  CHANGELOG.md and HenlosMinimap.dll at the top level (r2modman puts the DLL in BepInEx/plugins/<package>/).
+  CHANGELOG.md, LICENSE and HenlosMinimap.dll at the top level (r2modman puts the DLL in BepInEx/plugins/<package>/).
 
   Build the DLL first (pwsh ./build.ps1 ...), then:
     pwsh ./package.ps1
@@ -22,7 +22,7 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) ("henlosminimap-package-" + [Guid]
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 try {
     Copy-Item (Join-Path $PSScriptRoot "thunderstore/manifest.json"), (Join-Path $PSScriptRoot "thunderstore/icon.png"),
-              (Join-Path $PSScriptRoot "README.md"), (Join-Path $PSScriptRoot "CHANGELOG.md"), $dll -Destination $stage
+              (Join-Path $PSScriptRoot "README.md"), (Join-Path $PSScriptRoot "CHANGELOG.md"), (Join-Path $PSScriptRoot "LICENSE"), $dll -Destination $stage
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
     $zip = Join-Path $OutDir "HenlosMinimap-$($manifest.version_number).zip"
     if (Test-Path $zip) { Remove-Item $zip }
