@@ -1,6 +1,6 @@
 using System;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Per-frame steps: one that throws is turned off for the session, reported once, and the rest still run.</summary>
     internal static partial class Tests

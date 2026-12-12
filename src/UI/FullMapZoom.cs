@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// How far the full map is zoomed in: 1 is the whole hole. The mouse wheel steps it, the right stick moves it

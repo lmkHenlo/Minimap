@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>How a hole's map is drawn.</summary>
     internal struct MapStyle

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>Where the full map (held, or tapped open) looks and how big its panel is (canvas units).</summary>
     internal struct FullMapView

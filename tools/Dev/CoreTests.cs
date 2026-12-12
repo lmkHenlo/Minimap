@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>World-to-map transform, distance text and rim clamping.</summary>
     internal static partial class Tests

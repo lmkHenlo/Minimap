@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The hold-to-show full map: tee straight below the pin, the whole hole in a large centred panel.</summary>
     internal static partial class Tests

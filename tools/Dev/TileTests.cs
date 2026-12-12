@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Sharp detail tiles over the whole-hole map when zoomed in close.</summary>
     internal static partial class Tests

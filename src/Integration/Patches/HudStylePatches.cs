@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Patches
+namespace Minimap.Patches
 {
     /// <summary>Read-only: the game's wind readout tells the info strip it exists as it starts.</summary>
     internal static class HudStylePatches

@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     internal static partial class Tests
     {

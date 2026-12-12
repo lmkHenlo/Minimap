@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Lists the hole's item box spawners, checkpoints and jump pads, and reads their state each frame into

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Spectating: the map follows the player you watch, shows their ball, and never draws them twice.</summary>
     internal static partial class Tests

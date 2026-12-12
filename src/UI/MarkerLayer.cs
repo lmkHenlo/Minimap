@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>A fixed pool of marker images, positioned from a <see cref="ViewState"/> each frame.</summary>
     internal sealed class MarkerLayer

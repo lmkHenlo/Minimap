@@ -4,7 +4,7 @@ using System.IO;
 using BepInEx;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Makes the current hole's map: from the cache when it has been built before, otherwise baked a little
@@ -485,7 +485,7 @@ namespace HenlosMinimap
             CurrentWorldRect = rect;
         }
 
-        /// <summary>Writes the current map to BepInEx/HenlosMinimap_dump_&lt;scene&gt;.png.</summary>
+        /// <summary>Writes the current map to BepInEx/Minimap_dump_&lt;scene&gt;.png.</summary>
         internal static void Dump()
         {
             if (Current == null)
@@ -493,7 +493,7 @@ namespace HenlosMinimap
                 Plugin.Log.LogInfo(Building ? "The map is still being built." : "There is no map to save.");
                 return;
             }
-            string path = Path.Combine(Paths.BepInExRootPath, $"HenlosMinimap_dump_{HoleContext.SceneName}.png");
+            string path = Path.Combine(Paths.BepInExRootPath, $"Minimap_dump_{HoleContext.SceneName}.png");
             byte[] png = _shownPixels != null
                 ? ImageConversion.EncodeArrayToPNG(_shownPixels, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB, (uint)_shownWidth, (uint)_shownHeight)
                 : (Current as Texture2D)?.EncodeToPNG();

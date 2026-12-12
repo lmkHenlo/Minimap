@@ -1,7 +1,7 @@
 using System.Linq;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The info strip in the game's HUD style: badge layout, fallback badge shapes, wind text, game members.</summary>
     internal static partial class Tests

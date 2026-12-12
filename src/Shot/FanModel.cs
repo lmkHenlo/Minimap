@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>Everything that changes the reach fan. A new key means recompute; small wobbles round away.</summary>
     internal readonly struct FanKey : IEquatable<FanKey>

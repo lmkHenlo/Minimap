@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>
     /// The icon set from the chosen sheet: each icon checked in the sheet's units (x right, y down, the sprite spans

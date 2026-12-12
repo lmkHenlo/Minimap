@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The minimap hides while the game is paused; wind is shown with its unit.</summary>
     internal static partial class Tests

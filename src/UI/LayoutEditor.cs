@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Layout editing (F7 by default): frees the cursor, pauses the game's player input, and lets the mouse

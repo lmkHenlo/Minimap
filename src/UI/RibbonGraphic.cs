@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// The shot line as one UI mesh: a dark edge, the ground-coloured line, the flag tick and the charge dot.

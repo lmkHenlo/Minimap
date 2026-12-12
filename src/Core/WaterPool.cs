@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// A separate pool of water, fog or lava with its own surface height (the game's secondary out-of-bounds hazard):

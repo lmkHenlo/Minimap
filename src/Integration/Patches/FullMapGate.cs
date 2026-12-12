@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Patches
+namespace Minimap.Patches
 {
     /// <summary>
     /// While the full map is up, the mouse wheel and right stick zoom it, so the game's swing pitch (on the wheel)

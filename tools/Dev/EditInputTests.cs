@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The game's menu input mode while the layout is edited: kept on, and turned off only by whoever turned it on.</summary>
     internal static partial class Tests

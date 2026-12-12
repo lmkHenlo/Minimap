@@ -1,4 +1,4 @@
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>How the full map's key and button work.</summary>
     internal enum FullMapMode

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>The icons drawn from the chosen icon sheet (see <see cref="Sprites.IconPixel"/>).</summary>
     internal enum Icon { You, Player, Flag, Tee, Crate, JumpPad, JumpPadUp, WindDisc, WindArrow, WindArrowOutline }

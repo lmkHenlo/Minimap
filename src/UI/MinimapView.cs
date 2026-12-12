@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// The minimap on screen: its own overlay canvas, a dark rounded frame, the hole map turned and scaled to
@@ -46,7 +46,7 @@ namespace HenlosMinimap
         internal MinimapView()
         {
             Sprites.Create();
-            _root = new GameObject("HenlosMinimap", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(CanvasGroup));
+            _root = new GameObject("Minimap", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(CanvasGroup));
             Object.DontDestroyOnLoad(_root);
             try
             {

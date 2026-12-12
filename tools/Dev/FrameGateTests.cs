@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Gates the game's input patches read: on only while the code that sets them keeps running.</summary>
     internal static partial class Tests

@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Threading;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// One hole's map (or one detail tile). Only terrain sampling needs the game, so only it runs on the main

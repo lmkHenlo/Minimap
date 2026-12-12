@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Other players: smoothing, snapping, leaving and rejoining, and how they appear on the map.</summary>
     internal static partial class Tests

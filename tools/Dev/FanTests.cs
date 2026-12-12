@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The reach fan's model: when to recompute, the outline, completeness, and out-of-level landings.</summary>
     internal static partial class Tests

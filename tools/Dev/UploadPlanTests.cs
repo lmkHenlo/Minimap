@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>
     /// The map goes to the GPU in bands of 32 rows a few MB per frame (log Dec 11: a 25-36 MB upload cost one

@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>A terrain sampler that throws (most likely after a game update) ends the job with an error, not an exception every frame.</summary>
     internal static partial class Tests

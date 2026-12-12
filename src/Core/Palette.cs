@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Map colours, in a muted dark key so markers stand out. Night holes use the

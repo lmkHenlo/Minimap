@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Smooth, anti-aliased map edges: speckle removed, curved edges without steps, soft lines.</summary>
     internal static partial class Tests

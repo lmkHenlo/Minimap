@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Where the minimap sits. The anchor is its bottom-left corner as a fraction of the screen; its height is a

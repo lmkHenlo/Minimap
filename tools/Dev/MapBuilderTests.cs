@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The per-hole bake: it keeps to its frame budget, can be cancelled, and is cached by the right key.</summary>
     internal static partial class Tests

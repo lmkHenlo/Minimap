@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>
     /// Stutter from the map (seen in game: 55-184 ms when a big map finished, 58 ms each time lava rose): only

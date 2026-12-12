@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>One predicted landing, copied from the game's estimate.</summary>
     internal struct ShotSample

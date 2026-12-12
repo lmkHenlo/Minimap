@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Pools: separate water or lava areas with their own surface height (the game's secondary hazards).</summary>
     internal static partial class Tests

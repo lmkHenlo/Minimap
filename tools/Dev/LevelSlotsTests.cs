@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Detail tiles are kept for the last two levels, so switching between the minimap and the full map's close zoom doesn't throw them away.</summary>
     internal static partial class Tests

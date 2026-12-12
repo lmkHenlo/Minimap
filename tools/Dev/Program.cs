@@ -4,10 +4,10 @@ using System.IO;
 using System.Linq;
 using Mono.Cecil;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>
-    /// Developer checks for Henlo's Minimap.
+    /// Developer checks for Minimap.
     ///   test                 run the unit tests (no game needed)
     ///   check &lt;Managed dir&gt;  confirm the game still has every member the plugin depends on
     /// </summary>
@@ -26,7 +26,7 @@ namespace HenlosMinimap.Dev
                         Console.Error.WriteLine("check needs the game's Managed folder.");
                         return 2;
                     }
-                    return Check(args[1], args.Length > 2 ? args[2] : Path.Combine("bin", "Release", "HenlosMinimap.dll"));
+                    return Check(args[1], args.Length > 2 ? args[2] : Path.Combine("bin", "Release", "Minimap.dll"));
                 case "il":
                     return Il(args[1], args[2], args[3], args.Length > 4 ? args[4] : "GameAssembly.dll");
                 case "calls":

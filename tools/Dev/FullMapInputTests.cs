@@ -1,6 +1,6 @@
 using UnityEngine.InputSystem.LowLevel;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The full map's key and gamepad button: held, or tapped to open and close.</summary>
     internal static partial class Tests

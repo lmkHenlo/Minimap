@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// The objects of one kind that exist now, kept as the game creates and destroys them (see

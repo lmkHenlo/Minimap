@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Team marker colours: red and blue by default, each replaceable by a hex code in the settings.</summary>
     internal static partial class Tests

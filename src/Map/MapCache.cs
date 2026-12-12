@@ -6,12 +6,12 @@ using System.Text;
 using BepInEx;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>Finished hole maps saved as PNGs, so each hole is built only once.</summary>
     internal static class MapCache
     {
-        internal static string Folder => Path.Combine(Paths.CachePath, "HenlosMinimap");
+        internal static string Folder => Path.Combine(Paths.CachePath, "lmkHenlo-Minimap");
 
         /// <summary>A hex SHA-1 of everything that changes the image; the cup is rounded to 0.1 m.</summary>
         internal static string Key(string sceneName, string gameVersion, Vector3 cup, float metresPerPixel, int styleVersion)

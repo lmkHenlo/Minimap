@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The watched player's aim line: dashes from their ball the way they aim, to the map's edge.</summary>
     internal static partial class Tests

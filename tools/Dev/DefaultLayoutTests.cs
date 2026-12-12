@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>On a fresh install the minimap sits where the game's own HUD never is.</summary>
     internal static partial class Tests

@@ -3,7 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Decodes the PNGs the mod saves (8-bit RGB or RGBA, not interlaced) without Unity, so saved maps can be read

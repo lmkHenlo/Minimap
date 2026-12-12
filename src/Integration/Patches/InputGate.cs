@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Patches
+namespace Minimap.Patches
 {
     /// <summary>
     /// The fallback for EditInput: when the game's menu input mode can't be used while editing the layout, the

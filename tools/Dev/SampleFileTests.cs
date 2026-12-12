@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>
     /// Saved maps follow rising water or lava: a hole whose level moves keeps its terrain samples next to its saved

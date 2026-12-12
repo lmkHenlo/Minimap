@@ -1,7 +1,7 @@
 using System.Globalization;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>How distances are shown.</summary>
     public enum DistanceUnit

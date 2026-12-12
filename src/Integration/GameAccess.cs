@@ -5,7 +5,7 @@ using HarmonyLib;
 using Unity.Collections;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Every game member the mod depends on, checked once at startup. A missing member turns off only the

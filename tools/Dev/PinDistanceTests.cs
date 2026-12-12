@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The PIN distance is measured from where the map is centred: you, or the player you spectate.</summary>
     internal static partial class Tests

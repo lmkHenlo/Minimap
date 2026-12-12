@@ -1,7 +1,7 @@
 using System.Globalization;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>The marker colours for the red and blue teams: the defaults, or hex codes from the settings.</summary>
     internal static class TeamColours

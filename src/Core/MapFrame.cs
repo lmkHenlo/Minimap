@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Where the world sits on the minimap. Map pixels are measured from the centre of the map rect, +y up.

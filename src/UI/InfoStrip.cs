@@ -2,7 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// The line under the minimap: distance to the pin, the wind, and the carry of the shot being charged. Drawn in the

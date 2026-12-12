@@ -1,6 +1,6 @@
 using System;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The unit tests: every area's method is called from <see cref="Run"/>.</summary>
     internal static partial class Tests

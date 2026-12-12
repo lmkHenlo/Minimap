@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>Reads the game's terrain: the dominant ground type and the height at a point.</summary>
     internal static class TerrainSampler

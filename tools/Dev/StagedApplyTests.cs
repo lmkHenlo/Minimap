@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>A new HUD style reaches the strip's parts one per frame, so no single frame pays for all of them.</summary>
     internal static partial class Tests

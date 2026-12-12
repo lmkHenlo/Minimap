@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The map follows rising water and lava in fine steps; detail tiles keep a coarse step (each is costly).</summary>
     internal static partial class Tests

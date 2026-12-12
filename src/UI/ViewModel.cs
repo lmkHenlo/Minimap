@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>Marker kinds, from top of the visual hierarchy to bottom.</summary>
     internal enum MarkerKind : byte

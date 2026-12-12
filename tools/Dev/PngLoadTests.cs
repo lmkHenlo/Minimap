@@ -5,7 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>
     /// Saved maps load without stalling the game (seen in game: 64 ms for a 2554 x 2479 map, decoded by LoadImage on

@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Patches
+namespace Minimap.Patches
 {
     /// <summary>
     /// Read-only postfixes on the game's power bar. SetTerrainLayers runs right after the game completes its

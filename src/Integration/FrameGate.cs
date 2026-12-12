@@ -1,4 +1,4 @@
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// A flag read by the mod's patches on the game's input, set every frame by the code that decides it. It is on

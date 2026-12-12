@@ -4,19 +4,19 @@ These checks need the game. Tick them in a play session before a release. Checks
 (`Slow step`, `Long frame`, `Map uploaded`, `Followed the water`) need `Advanced > LogTimings = true`.
 
 Install for testing: build with `pwsh ./build.ps1 -BepInExCore "<r2modman profile>\BepInEx\core"`, then copy
-`bin\HenlosMinimap.dll` to `<r2modman profile>\BepInEx\plugins\HenlosMinimap\`.
+`bin\Minimap.dll` to `<r2modman profile>\BepInEx\plugins\lmkHenlo-Minimap\`.
 
 ## Task 1: Loads
 
-- [ ] `LogOutput.log` shows `Henlo's Minimap 0.1.0 loaded.` and no `Not found in this version of the game` lines.
-- [ ] `BepInEx/config/com.henlosminimap.cfg` exists with the defaults (EditLayoutKey = F7, Units = Metres, ShowRibbon = false, ShowReachFan = false).
+- [ ] `LogOutput.log` shows `Minimap 0.1.0 loaded.` and no `Not found in this version of the game` lines.
+- [ ] `BepInEx/config/com.lmkhenlo.minimap.cfg` exists with the defaults (EditLayoutKey = F7, Units = Metres, ShowRibbon = false, ShowReachFan = false).
 - [ ] With the defaults, no shot line or reach area appears, the map does not zoom out while lined up, and CARRY (or ROLL) still shows under the map while lined up. Switch `ShowRibbon` and `ShowReachFan` on for the shot line and reach area checks below.
 
 ## Task 4: Hole map bake
 
 Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 
-- [ ] Play every hole of every course once. Press the dump key on each: every `BepInEx/HenlosMinimap_dump_<scene>.png` shows recognisable fairway, green, sand, water and the boundary.
+- [ ] Play every hole of every course once. Press the dump key on each: every `BepInEx/Minimap_dump_<scene>.png` shows recognisable fairway, green, sand, water and the boundary.
 - [ ] The log shows `Map built in N s` per hole, and every first-visit bake finishes before tee-off. Record the times in `docs/perf.md`.
 - [ ] A second visit to a hole logs `map from cache`.
 - [ ] Quitting to the menu while a map is building logs no exception.
@@ -36,7 +36,7 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] With the large, close-zoomed minimap, open and close the full map and zoom it in several times: each `Detail tiles ... at N m/px` line shows once per level on a hole (not on every switch), and switching back shows the tiles at once without a hitch.
 - [ ] Moving across the hole: new tiles appear ahead without hitches; frame time stays steady while tiles are built (record in `docs/perf.md`).
 - [ ] On a lava or rising-water hole, tiles keep showing while the level rises and are replaced with the new level shortly after.
-- [ ] Revisiting a hole: tiles in view appear almost at once (loaded from `BepInEx/cache/HenlosMinimap/tiles/`).
+- [ ] Revisiting a hole: tiles in view appear almost at once (loaded from `BepInEx/cache/lmkHenlo-Minimap/tiles/`).
 - [ ] The log's `Building the map ... at N m/px` matches about (ZoomMeters / minimap height in screen pixels / 2), rounded to 0.05, unless the hole is too big for 4096 px. Record first-visit build times in `docs/perf.md`: about 4x the old ones is expected.
 - [ ] At the default zoom, the map looks crisper than before (thin paths and shorelines clean, no shimmer when turning), and no detail tiles are needed unless you zoom in past the setting.
 
@@ -101,7 +101,7 @@ With `DebugDumpKey` set:
 - [ ] Hold a movement key (e.g. W), press F7 while still holding it, then let go: the golfer stops and stays still until editing ends. Same with the left stick on a gamepad.
 - [ ] Open the pause menu, then press F7 and F7 again: the pause menu still works (closes, buttons respond) and movement comes back only when it closes.
 - [ ] Right-click on the map shows "Reset position"; clicking it puts the map back at the middle of the left edge.
-- [ ] A fresh install (delete `com.henlosminimap.cfg`) starts the map at the middle of the left edge, clear of the progress bar, control prompts, swing power meter and swing-stance speed. Also open the text chat, the quick-chat menu and talk on voice chat, and check none of them sit under the map.
+- [ ] A fresh install (delete `com.lmkhenlo.minimap.cfg`) starts the map at the middle of the left edge, clear of the progress bar, control prompts, swing power meter and swing-stance speed. Also open the text chat, the quick-chat menu and talk on voice chat, and check none of them sit under the map.
 - [ ] F7 again locks the cursor and play carries on normally.
 - [ ] The position and size are the same after restarting the game and after changing resolution.
 - [ ] Opening the pause menu hides the minimap and its strip; closing it brings them back.

@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Dev aid: composes a synthetic hole (curves, speckle, water, slanted boundary) to raw RGB for eyeballing and timing.</summary>
     internal static partial class Tests

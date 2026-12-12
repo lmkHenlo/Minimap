@@ -1,5 +1,5 @@
 <#
-  Builds HenlosMinimap.dll without the .NET SDK, using the C# compiler that ships with PowerShell 7.
+  Builds Minimap.dll without the .NET SDK, using the C# compiler that ships with PowerShell 7.
   This is the exact process used to build the released DLL.
 
   Requirements: PowerShell 7 (pwsh), the game, and BepInEx 5's core folder (BepInEx.dll + 0Harmony.dll).
@@ -41,10 +41,10 @@ $opts = [Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions]::new([Microsoft
 $opts = $opts.WithOptimizationLevel([Microsoft.CodeAnalysis.OptimizationLevel]::Release).
               WithNullableContextOptions([Microsoft.CodeAnalysis.NullableContextOptions]::Disable).
               WithDeterministic($true)
-$comp = [Microsoft.CodeAnalysis.CSharp.CSharpCompilation]::Create('HenlosMinimap', $trees, $refs, $opts)
+$comp = [Microsoft.CodeAnalysis.CSharp.CSharpCompilation]::Create('Minimap', $trees, $refs, $opts)
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-$out = Join-Path $OutDir 'HenlosMinimap.dll'
+$out = Join-Path $OutDir 'Minimap.dll'
 $fs = [IO.File]::Create($out)
 try { $res = $comp.Emit($fs) } finally { $fs.Dispose() }
 

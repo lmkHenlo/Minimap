@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The map compositor: palette, water, outlines, hillshade, boundary, and stepping.</summary>
     internal static partial class Tests

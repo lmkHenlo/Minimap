@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>Another player as read from the game this frame.</summary>
     internal struct PlayerSnapshot

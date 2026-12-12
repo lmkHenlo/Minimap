@@ -1,4 +1,4 @@
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>Hands out one part a frame to update after a style change, so no single frame pays for all of them.</summary>
     internal sealed class StagedApply

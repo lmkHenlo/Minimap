@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The edit-mode outline: a rim only, never a film over the map.</summary>
     internal static partial class Tests

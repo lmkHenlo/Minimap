@@ -4,7 +4,7 @@ using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Splines;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>The hole being played: cup, tee, playable outline, water level. Watches for hole changes.</summary>
     internal static class HoleContext

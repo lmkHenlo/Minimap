@@ -1,7 +1,7 @@
 {
-  "name": "Henlos_Minimap",
+  "name": "Minimap",
   "version_number": "0.1.0",
-  "website_url": "https://github.com/lmkHenlo/HenlosMinimap",
+  "website_url": "https://github.com/lmkHenlo/Minimap",
   "description": "See the whole hole at a glance: a Super Battle Golf minimap with every player, your ball and where your shot lands.",
   "dependencies": [
     "BepInEx-BepInExPack-5.4.2305"

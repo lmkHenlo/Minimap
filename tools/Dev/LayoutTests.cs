@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Moving, snapping and resizing the minimap, and keeping it on screen.</summary>
     internal static partial class Tests

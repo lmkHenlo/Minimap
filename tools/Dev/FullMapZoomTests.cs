@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Zooming the full map toward you, kept inside the hole, back to the whole hole each time it opens.</summary>
     internal static partial class Tests

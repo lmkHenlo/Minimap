@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Draws the whole-hole map and any detail tiles into one opaque picture the size of the minimap, turned and

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// One value per detail level, keeping the <c>keep</c> most recently used levels and freeing older ones, so

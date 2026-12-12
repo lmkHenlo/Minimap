@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>Fits a part of the game's wind badge into the strip's smaller badge, keeping its size and place.</summary>
     internal static class BadgeLayout

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Which way a jump pad launches you on the ground. The game launches along the pad's forward, tilted up by the

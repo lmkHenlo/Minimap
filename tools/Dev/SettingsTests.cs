@@ -1,14 +1,14 @@
 using System.IO;
 using BepInEx.Configuration;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Every setting exists with the default the design gives it.</summary>
     internal static partial class Tests
     {
         private static void SettingsTests()
         {
-            string path = Path.Combine(Path.GetTempPath(), "henlosminimap-test-" + System.Guid.NewGuid().ToString("N") + ".cfg");
+            string path = Path.Combine(Path.GetTempPath(), "minimap-test-" + System.Guid.NewGuid().ToString("N") + ".cfg");
             var cfg = new ConfigFile(path, false);
             Settings.Bind(cfg);
 

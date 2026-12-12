@@ -1,4 +1,4 @@
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>How following the water went on one hole: recolours, their main-thread uploads and colouring times.</summary>
     internal sealed class RecolourStats

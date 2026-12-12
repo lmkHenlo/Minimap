@@ -1,5 +1,5 @@
 using System.Reflection;
-using HenlosMinimap;
+using Minimap;
 
 // The version comes from Plugin.Version, so it's written in one place only.
 [assembly: AssemblyTitle(Plugin.Name)]

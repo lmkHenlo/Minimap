@@ -2,7 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// The game's HUD look, borrowed from its wind readout (<c>WindInfoUi</c>): the font, text material and colour of

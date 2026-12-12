@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The shot line and reach area are optional, and CARRY/ROLL works without the line.</summary>
     internal static partial class Tests

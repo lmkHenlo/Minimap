@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>Reads the other players from the game each frame into a <see cref="PlayerTable"/>.</summary>
     internal sealed class PlayerTracker

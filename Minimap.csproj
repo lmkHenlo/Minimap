@@ -2,8 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <AssemblyName>HenlosMinimap</AssemblyName>
-    <RootNamespace>HenlosMinimap</RootNamespace>
+    <AssemblyName>Minimap</AssemblyName>
+    <RootNamespace>Minimap</RootNamespace>
     <LangVersion>9.0</LangVersion>
     <Nullable>disable</Nullable>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
@@ -46,7 +46,7 @@
 
   <Target Name="CheckPaths" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(ManagedDir)\GameAssembly.dll')"
-           Text="GameAssembly.dll not found in '$(ManagedDir)'. Set GameDir / GameDataDir in HenlosMinimap.csproj." />
+           Text="GameAssembly.dll not found in '$(ManagedDir)'. Set GameDir / GameDataDir in Minimap.csproj." />
     <Error Condition="!Exists('$(BepInExDir)\core\BepInEx.dll')"
            Text="BepInEx not found in '$(BepInExDir)'. Install BepInEx 5 (x64) into the game folder and run the game once, or set BepInExDir." />
   </Target>

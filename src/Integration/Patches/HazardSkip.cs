@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Patches
+namespace Minimap.Patches
 {
     /// <summary>
     /// The game's terrain height lookup checks every level hazard (on holes such as Frozen Bay) even when told to

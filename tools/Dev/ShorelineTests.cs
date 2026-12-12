@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>
     /// Rising water recolours only the shoreline (seen in game: 374-656 ms of colouring per 5 cm step, redrawing the

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>
     /// The game can return a height that is not a number for a few points (seen on Seaside Cliff, by the green):

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>What the minimap shows for a given game state, before any UI exists.</summary>
     internal static partial class Tests

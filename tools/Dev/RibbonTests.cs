@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The shot ribbon's model: segments, charge and flag positions, and going stale.</summary>
     internal static partial class Tests

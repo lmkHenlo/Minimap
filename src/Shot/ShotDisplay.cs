@@ -1,4 +1,4 @@
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// When the shot line and the reach area are drawn. Both are optional (off by default); CARRY/ROLL under the map

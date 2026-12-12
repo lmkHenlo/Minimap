@@ -1,13 +1,11 @@
-# Henlo's Minimap _(HenlosMinimap)_
+# Minimap
 
 [![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](https://github.com/lmkHenlo/HenlosMinimap/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](https://github.com/lmkHenlo/Minimap/blob/main/LICENSE)
 
 See the whole hole at a glance: a Super Battle Golf minimap with every player, your ball and where your shot lands.
 
-Henlo's Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only on your own game. It sends nothing over the network, and it works in any lobby, whether or not anyone else has it. Drag it anywhere, resize it, or hold a key for a full map of the hole.
-
-The repository and DLL are called `HenlosMinimap`. On Thunderstore the package is `Henlos_Minimap`, because Thunderstore package names may only use letters, numbers and underscores.
+Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only on your own game. It sends nothing over the network, and it works in any lobby, whether or not anyone else has it. Drag it anywhere, resize it, or hold a key for a full map of the hole.
 
 ## Table of Contents
 
@@ -41,12 +39,12 @@ By default the map turns with the camera, so the way you look is always up. It c
 
 ## Install
 
-With r2modman or Thunderstore Mod Manager, install **Henlos_Minimap**. The mod manager installs BepInExPack 5 with it.
+With r2modman or Thunderstore Mod Manager, install **Minimap** by lmkHenlo. The mod manager installs BepInExPack 5 with it.
 
 To install by hand, put the DLL here in your game folder:
 
 ```text
-BepInEx/plugins/HenlosMinimap/HenlosMinimap.dll
+BepInEx/plugins/lmkHenlo-Minimap/Minimap.dll
 ```
 
 ### Dependencies
@@ -55,7 +53,7 @@ BepInEx/plugins/HenlosMinimap/HenlosMinimap.dll
 
 ## Usage
 
-Start a round and the minimap appears at the middle of the left edge. To switch on the shot line and open the full map with a tap instead of a hold, set these in `BepInEx/config/com.henlosminimap.cfg`:
+Start a round and the minimap appears at the middle of the left edge. To switch on the shot line and open the full map with a tap instead of a hold, set these in `BepInEx/config/com.lmkhenlo.minimap.cfg`:
 
 ```ini
 [ShotRange]
@@ -81,7 +79,7 @@ FullMapMode = Toggle
 
 ## Configuration
 
-Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed in-game with any BepInEx config editor.
+Settings are in `BepInEx/config/com.lmkhenlo.minimap.cfg`. They can also be changed in-game with any BepInEx config editor.
 
 | Section | Setting | Default | What it does |
 |---|---|---|---|
@@ -124,9 +122,9 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | Advanced | DebugDumpKey | (none) | Key that saves the current map as a PNG and logs a shot-line check. |
 | Advanced | LogTimings | false | Write timing lines to the log (slow steps, long frames, map uploads, following the water), for troubleshooting stutter. |
 
-Saved maps are kept in `BepInEx/cache/HenlosMinimap/`. When the minimap is large or zoomed in close, sharp detail
+Saved maps are kept in `BepInEx/cache/lmkHenlo-Minimap/`. When the minimap is large or zoomed in close, sharp detail
 tiles are built for the area in view over the whole-hole map (nearest first, after the whole-hole map is done); they are
-saved in `BepInEx/cache/HenlosMinimap/tiles/`, which is kept under 256 MB by deleting the least recently used tiles.
+saved in `BepInEx/cache/lmkHenlo-Minimap/tiles/`, which is kept under 256 MB by deleting the least recently used tiles.
 
 ## Limitations
 
@@ -143,14 +141,14 @@ saved in `BepInEx/cache/HenlosMinimap/tiles/`, which is kept under 256 MB by del
 
 ## Contributing
 
-Ask questions and report bugs in [GitHub Issues](https://github.com/lmkHenlo/HenlosMinimap/issues). Pull requests are welcome. Before opening one, make sure the unit tests pass and the member check below finds everything. The mod must stay client-only: it may never send anything over the network.
+Ask questions and report bugs in [GitHub Issues](https://github.com/lmkHenlo/Minimap/issues). Pull requests are welcome. Before opening one, make sure the unit tests pass and the member check below finds everything. The mod must stay client-only: it may never send anything over the network.
 
 ### Building
 
 - Install the game and BepInEx 5.
 - Build with PowerShell 7: `pwsh ./build.ps1 -BepInExCore "<r2modman profile>\BepInEx\core"`. The DLL is written to `bin/`.
 - Package for Thunderstore with `pwsh ./package.ps1` (after building). The zip is written to `dist/`.
-- Alternatively, build with the .NET SDK: `dotnet build HenlosMinimap.csproj -c Release -p:GameDir="<game folder>" -p:BepInExDir="<BepInEx folder>"`.
+- Alternatively, build with the .NET SDK: `dotnet build Minimap.csproj -c Release -p:GameDir="<game folder>" -p:BepInExDir="<BepInEx folder>"`.
 
 ### Checks
 
@@ -162,4 +160,4 @@ Ask questions and report bugs in [GitHub Issues](https://github.com/lmkHenlo/Hen
 
 ## License
 
-[MIT](https://github.com/lmkHenlo/HenlosMinimap/blob/main/LICENSE) © 2026 lmkHenlo
+[MIT](https://github.com/lmkHenlo/Minimap/blob/main/LICENSE) © 2026 lmkHenlo

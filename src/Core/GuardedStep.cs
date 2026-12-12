@@ -1,6 +1,6 @@
 using System;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// One of the plugin's per-frame steps. If it throws (for example a game member it reads was renamed in an

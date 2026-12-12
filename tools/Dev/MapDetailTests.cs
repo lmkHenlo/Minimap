@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>How finely the map is baked: matched to the closest zoom, or a fixed override.</summary>
     internal static partial class Tests

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Keys named in the settings (for example "F7", "M" or "Digit1"), read from the Input System's keyboard, and gamepad

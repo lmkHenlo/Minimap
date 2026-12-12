@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Puts a map on the GPU a few MB per frame instead of all at once (a 25-36 MB upload cost one 8-14 ms frame).
@@ -150,7 +150,7 @@ namespace HenlosMinimap
                 anisoLevel = 1,
                 mipMapBias = -0.25f,
                 hideFlags = HideFlags.HideAndDontSave,
-                name = "Henlo's Minimap map",
+                name = "Minimap map",
             };
             rt.Create();
             return rt;

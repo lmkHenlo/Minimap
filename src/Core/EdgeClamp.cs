@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>Keeps markers that are off the map on its rim, pointing towards them.</summary>
     internal static class EdgeClamp

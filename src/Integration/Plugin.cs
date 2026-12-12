@@ -3,13 +3,13 @@ using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     [BepInPlugin(Guid, Name, Version)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "com.henlosminimap";
-        public const string Name = "Henlo's Minimap";
+        public const string Guid = "com.lmkhenlo.minimap";
+        public const string Name = "Minimap";
         /// <summary>The only place the version is written; AssemblyInfo.cs uses it.</summary>
         public const string Version = "0.1.0";
 

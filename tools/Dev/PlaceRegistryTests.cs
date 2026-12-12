@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>The lists the game's own Awake and OnDestroy keep for item boxes, checkpoints and jump pads.</summary>
     internal static partial class Tests

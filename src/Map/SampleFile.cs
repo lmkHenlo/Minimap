@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// A hole's terrain samples saved next to its map (same name, .samples), so a later visit can recolour the saved

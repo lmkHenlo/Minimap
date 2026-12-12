@@ -1,4 +1,4 @@
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Keeps the game's menu input mode on while the layout is edited, and turns it off afterwards only when this mod

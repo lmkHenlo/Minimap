@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Patches
+namespace Minimap.Patches
 {
     /// <summary>Read-only: item boxes, checkpoints and jump pads report themselves as the game creates and destroys them.</summary>
     internal static class PlacePatches

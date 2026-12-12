@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// How finely a hole's map is baked. Automatic detail gives <see cref="Supersample"/> map pixels per screen pixel

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>A detail tile's place in its grid: column and row from the whole-hole map's south-west corner.</summary>
     internal readonly struct TileKey : System.IEquatable<TileKey>

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Diagnostics;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>
     /// Finds stutter: logs any of the mod's steps that takes over <see cref="StepMs"/>, and any frame over

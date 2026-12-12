@@ -1,4 +1,4 @@
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>
     /// F35: the full map builds sharp tiles only once zoomed in far enough for them to cover the view, and tile

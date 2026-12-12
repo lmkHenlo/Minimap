@@ -19,7 +19,7 @@ Filled in from in-game sessions (see `docs/ingame-checklist.md`).
 Smooth edges add composing work on top of terrain sampling. On a synthetic 2048x2048 hole (Release build, .NET 8, not
 the game's Mono), composing took 205 ms before and 295 ms after; the speckle clean-up is about 75 ms of that. Most
 pixels are inside one ground type and take the old fast path; only edge pixels are sub-sampled (4 x 4).
-`dotnet tools/Dev/bin/Release/net8.0/HenlosMinimap.Dev.dll render out.rgb 2048` reproduces this.
+`dotnet tools/Dev/bin/Release/net8.0/Minimap.Dev.dll render out.rgb 2048` reproduces this.
 
 Detail tiles are 256 px (260 with their border), so one is about 1/60th of a 2048 px map: roughly 0.1 s of work,
 spread over the frame budget. A view filling an 860 px tall minimap at 0.125 m/px wants about 30-40 tiles; they are

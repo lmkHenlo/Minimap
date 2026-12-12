@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace HenlosMinimap
+namespace Minimap
 {
     /// <summary>A rectangle of one mip level to copy to the GPU (pixels; level 0 is the full map, y up as stored).</summary>
     internal struct UploadBand

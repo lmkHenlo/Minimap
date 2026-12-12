@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Spectating follows the player you watch, with their ball and, while they line up, a dashed line the way they aim (direction only; shown when the shot line is on).
 - Opponents hidden by a smoke bomb are never shown unless you are spectating them; teammates stay on the map.
 - Layout editing on F7: move, resize, zoom with the mouse wheel, and reset. Your golfer stops and the game's controls are paused while editing, as in the game's own menus.
-- Settings in `BepInEx/config/com.henlosminimap.cfg`, editable in-game with any BepInEx config editor. `Advanced > LogTimings` writes timing lines to the log for troubleshooting stutter.
+- Settings in `BepInEx/config/com.lmkhenlo.minimap.cfg`, editable in-game with any BepInEx config editor. `Advanced > LogTimings` writes timing lines to the log for troubleshooting stutter.
 
-[Unreleased]: https://github.com/lmkHenlo/HenlosMinimap/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/lmkHenlo/HenlosMinimap/releases/tag/v0.1.0
+[Unreleased]: https://github.com/lmkHenlo/Minimap/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/lmkHenlo/Minimap/releases/tag/v0.1.0

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace HenlosMinimap.Dev
+namespace Minimap.Dev
 {
     /// <summary>Load stutter: icons drawn off the main thread, and slow steps reported in the log.</summary>
     internal static partial class Tests
