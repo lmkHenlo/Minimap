@@ -123,7 +123,8 @@ With `DebugDumpKey` set:
 
 ## Full map, spectating, smoke bomb, load hitch (Dec 11)
 
-- [ ] Hold C on a hole: a large map appears in the middle of the screen with the whole playable area, the tee straight below the flag; the minimap and its strip are gone while it is up. Let go: the minimap is back where it was. C does nothing else in the game.
+- [ ] Hold C on a hole: a large map appears on the left of the screen, 2% in from the edge and clear of your golfer, with the whole playable area, the tee straight below the flag; the minimap and its strip are gone while it is up. Let go: the minimap is back where it was. C does nothing else in the game.
+- [ ] `FullMapPosition = Centre` puts the full map in the middle and `Right` on the right; both take effect at once, even while it is open.
 - [ ] Full map: your arrow is where you are and points where the camera looks; other players, balls, item boxes and jump pads are where they should be. It also opens with the minimap hidden by its toggle key, and not while editing the layout (F7).
 - [ ] Spectate a player: the minimap centres on them (the white arrow, pointing the way they face), their ball is shown, PIN is their distance, and they aren't drawn a second time. Switch to another player: the map jumps to them. Watching the hole overview: the map follows the camera, no arrow.
 - [ ] An opponent uses a smoke bomb: their marker disappears while they are invisible and comes back after. A teammate who uses one in a team game stays on the map. Spectating a smoke-bombed player still shows them.

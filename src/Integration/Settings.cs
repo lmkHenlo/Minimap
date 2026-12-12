@@ -10,6 +10,7 @@ namespace Minimap
         internal static ConfigEntry<string> FullMapKey;
         internal static ConfigEntry<string> FullMapButton;
         internal static ConfigEntry<FullMapMode> FullMapMode;
+        internal static ConfigEntry<FullMapPosition> FullMapPosition;
         internal static ConfigEntry<string> EditLayoutKey;
 
         internal static ConfigEntry<float> AnchorX;
@@ -64,6 +65,7 @@ namespace Minimap
             FullMapKey = cfg.Bind("General", "FullMapKey", "C", "Hold this key to show the whole hole on a large map, turned so the tee is straight below the pin. Empty means no key.");
             FullMapButton = cfg.Bind("General", "FullMapButton", "LeftStickPress", "Gamepad button for the full map: LeftStickPress, RightStickPress, or an Input System button name (South, East, West, North, Select, Start, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, DpadUp, DpadDown, DpadLeft, DpadRight). Empty means no button. The game uses most buttons; LeftStickPress is free on foot (it honks in a golf cart).");
             FullMapMode = cfg.Bind("General", "FullMapMode", Minimap.FullMapMode.Hold, "Hold: the full map shows while the key or button is held. Toggle: a press opens it and the next press closes it.");
+            FullMapPosition = cfg.Bind("General", "FullMapPosition", Minimap.FullMapPosition.Left, "Where the full map sits: Left (clear of your golfer in the middle of the screen), Centre or Right.");
             EditLayoutKey = cfg.Bind("General", "EditLayoutKey", "F7", "Key that turns layout editing on and off, which frees the cursor to move and resize the minimap.");
 
             AnchorX = cfg.Bind("Layout", "AnchorX", 0.02f, new ConfigDescription("Left edge of the minimap, as a fraction of the screen width.", new AcceptableValueRange<float>(0f, 1f)));

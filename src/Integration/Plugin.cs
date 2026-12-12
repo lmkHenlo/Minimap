@@ -437,7 +437,7 @@ namespace Minimap
             float stick = pad != null ? pad.rightStick.ReadValue().y : 0f;
             _fullMapZoom.Update(true, notches, stick, Time.unscaledDeltaTime, _fullMap.MetresAcross);
             _view.FullMap = FullMap.Zoomed(_fullMap, _fullMapZoom.Zoom, _view.State.FollowedWorld);
-            _view.SetLayout(new Rect((canvas - _fullMap.PanelSize) * 0.5f, _fullMap.PanelSize));
+            _view.SetLayout(FullMap.PanelRect(_fullMap.PanelSize, canvas, Settings.FullMapPosition.Value));
             _lastSize = Vector2.zero;
         }
 

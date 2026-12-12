@@ -72,7 +72,7 @@ FullMapMode = Toggle
 
   When you let go, the map snaps to the screen edges and to a 1% grid. Press F7 again to play on.
 - **ToggleKey** (no key by default) hides and shows the minimap.
-- **Hold C** (`FullMapKey`), or **L3** on a gamepad (`FullMapButton`), for a full map of the whole hole in the middle of the screen, turned so the tee is straight below the pin. Let go to return to the minimap. Set `FullMapMode = Toggle` to tap once to open and again to close instead. While it is up, the mouse wheel (or the right stick up and down) zooms toward you, down to 40 m across; it opens at the whole hole each time. The wheel does not change your swing pitch while the full map is up, and on a gamepad the right stick does not turn the camera.
+- **Hold C** (`FullMapKey`), or **L3** on a gamepad (`FullMapButton`), for a full map of the whole hole on the left of the screen (`FullMapPosition` can put it in the middle or on the right), turned so the tee is straight below the pin. Let go to return to the minimap. Set `FullMapMode = Toggle` to tap once to open and again to close instead. While it is up, the mouse wheel (or the right stick up and down) zooms toward you, down to 40 m across; it opens at the whole hole each time. The wheel does not change your swing pitch while the full map is up, and on a gamepad the right stick does not turn the camera.
 - **Spectating**: the map follows the player you watch (the arrow), with their ball. Watching the hole instead, it follows the camera. While they line up a shot, a dashed line runs from their ball the way they aim (direction only: the game does not share other players' shot distances). It shows when your shot line (`ShowRibbon`) is on.
 - Opponents hidden by a smoke bomb are never shown unless you are spectating them. Teammates stay on the map while smoke-bombed.
 - The minimap fades out with the game's HUD.
@@ -87,6 +87,7 @@ Settings are in `BepInEx/config/com.lmkhenlo.minimap.cfg`. They can also be chan
 | General | ToggleKey | (none) | Key that hides or shows the minimap, for example `M`. |
 | General | FullMapKey | C | Hold to show the full map of the hole (tee below the pin). Empty means no key. |
 | General | FullMapButton | LeftStickPress | Gamepad button for the full map: LeftStickPress, RightStickPress, or an Input System button name (South, Select, DpadUp...). Empty means no button. |
+| General | FullMapPosition | Left | Where the full map sits: `Left` (clear of your golfer in the middle of the screen), `Centre` or `Right`. |
 | General | FullMapMode | Hold | Hold: shown while held. Toggle: a press opens, the next press closes. |
 | General | EditLayoutKey | F7 | Key for layout editing. (The game uses F1 and F2 for vote-kick votes.) |
 | Layout | AnchorX, AnchorY | 0.02, 0.32 | Bottom-left corner, as fractions of the screen (default: middle of the left edge, clear of the game's HUD). |

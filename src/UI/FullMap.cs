@@ -13,6 +13,14 @@ namespace Minimap
         internal Vector2 PanelSize;
     }
 
+    /// <summary>Where the full map's panel sits across the screen.</summary>
+    internal enum FullMapPosition
+    {
+        Left,
+        Centre,
+        Right,
+    }
+
     /// <summary>Fits the whole hole into a large panel, turned so the tee sits straight below the pin.</summary>
     internal static class FullMap
     {
@@ -20,6 +28,19 @@ namespace Minimap
         internal const float MaxWidthFraction = 0.92f;
         private const float MarginFraction = 0.04f;
         private const float MinMetres = 20f;
+        /// <summary>Gap between the panel and the screen's side when it sits on the left or right (as for the minimap).</summary>
+        private const float SideMarginFraction = 0.02f;
+
+        /// <summary>The panel's rectangle in canvas units from the bottom-left: centred top to bottom, across as <paramref name="position"/> says.</summary>
+        internal static Rect PanelRect(Vector2 panel, Vector2 canvas, FullMapPosition position)
+        {
+            float margin = SideMarginFraction * canvas.x;
+            float x = position == FullMapPosition.Left ? margin
+                    : position == FullMapPosition.Right ? canvas.x - margin - panel.x
+                    : 0.5f * (canvas.x - panel.x);
+            x = Mathf.Clamp(x, 0f, Mathf.Max(0f, canvas.x - panel.x));
+            return new Rect(new Vector2(x, 0.5f * (canvas.y - panel.y)), panel);
+        }
 
         internal static FullMapView Fit(Vector2? tee, Vector2 cup, IReadOnlyList<IReadOnlyList<Vector2>> polygons, Rect mapRect, Vector2 canvas)
         {

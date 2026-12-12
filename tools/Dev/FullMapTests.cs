@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Minimap.Dev
 {
-    /// <summary>The hold-to-show full map: tee straight below the pin, the whole hole in a large centred panel.</summary>
+    /// <summary>The hold-to-show full map: tee straight below the pin, the whole hole in a large panel, on the left by default.</summary>
     internal static partial class Tests
     {
         private static void FullMapTests()
@@ -37,6 +37,18 @@ namespace Minimap.Dev
             // No tee: north up, fitted to the map's rectangle.
             FullMapView n = FullMap.Fit(null, new Vector2(150f, 60f), null, new Rect(0f, 0f, 200f, 100f), canvas);
             Check(Mathf.Abs(n.YawDeg) < 0.001f && Vector2.Distance(n.CentreWorld, new Vector2(100f, 50f)) < 0.5f, "no tee: north up, centred on the map");
+
+            // Where the panel sits: on the left edge by default, else centred or on the right; always centred top to bottom.
+            var panel = new Vector2(600f, 900f);
+            Rect left = FullMap.PanelRect(panel, canvas, FullMapPosition.Left);
+            Rect mid = FullMap.PanelRect(panel, canvas, FullMapPosition.Centre);
+            Rect right = FullMap.PanelRect(panel, canvas, FullMapPosition.Right);
+            Check(Mathf.Abs(left.xMin - 0.02f * canvas.x) < 0.01f, $"Left: 2% in from the left edge ({left.xMin})");
+            Check(Mathf.Abs(mid.center.x - 0.5f * canvas.x) < 0.01f, $"Centre: in the middle ({mid.center.x})");
+            Check(Mathf.Abs(right.xMax - 0.98f * canvas.x) < 0.01f, $"Right: 2% in from the right edge ({right.xMax})");
+            Check(left.size == panel && Mathf.Abs(left.center.y - 0.5f * canvas.y) < 0.01f && Mathf.Abs(right.center.y - 0.5f * canvas.y) < 0.01f, "the panel keeps its size and is centred top to bottom");
+            Rect huge = FullMap.PanelRect(new Vector2(0.92f * canvas.x, 500f), canvas, FullMapPosition.Left);
+            Check(huge.xMin >= 0f && huge.xMax <= canvas.x, $"a panel as wide as allowed stays on screen ({huge.xMin:0}..{huge.xMax:0})");
 
             // The view model on the full map: fixed frame, the arrow where you are (not the centre), PIN from you.
             var state = new ViewState();
