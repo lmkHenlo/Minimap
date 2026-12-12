@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A frameless GTA V-style minimap that turns with the camera (or stays north-up), starts at the middle of the left edge clear of the game's HUD, fades with the game's HUD and hides while the game is paused.
+- A frameless minimap that turns with the camera (or stays north-up), starts at the middle of the left edge clear of the game's HUD, fades with the game's HUD and hides while the game is paused.
 - A stylised map of each hole built from the game's terrain data: fairway, green, rough, sand, paths, roads, ice, snow, and water or lava at its current level (separate pools included), with hill shading and a soft shadow inside the playable area's edge. Each hole is built a little per frame the first time you play it and saved, so later visits load it at once. On a large minimap or a close zoom, sharp detail tiles are laid over the area in view.
 - Saved maps follow rising and falling water and lava, redrawing only the shoreline as the level moves.
 - Markers for you, teammates (team-coloured), opponents (fading with distance), your ball, other players' balls (optional), the flag, the tee, item boxes (in the game's colours for each type, dimmed while refilling), checkpoints (yours in green) and jump pads (pointing the way they launch you). The flag, your ball and teammates stay on the map's edge when they are off it.

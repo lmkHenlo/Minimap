@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HenlosMinimap
 {
     /// <summary>
-    /// Map colours, in a muted dark key so markers stand out (the GTA V minimap's look). Night holes use the
+    /// Map colours, in a muted dark key so markers stand out. Night holes use the
     /// same colours 35% darker.
     /// </summary>
     internal static class Palette

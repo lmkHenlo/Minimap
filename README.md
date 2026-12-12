@@ -1,6 +1,6 @@
 # Henlo's Minimap
 
-A draggable, GTA V-style minimap for Super Battle Golf: the hole, the players, your ball, and where your shot can land.
+See the whole hole at a glance: a minimap for Super Battle Golf with every player, your ball, the pin distance, the wind and where your shot will land. Drag it anywhere. Runs only on your game and works in any lobby.
 
 Henlo's Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only on your own game. It sends nothing over the network, and it works in any lobby, whether or not anyone else has it.
 
@@ -28,7 +28,7 @@ The minimap shows:
 - **The reach area (optional, off by default: `ShowReachFan`).** When you are away from your ball and it has stopped, a shaded area shows how far it can go at full power in every direction, tinted by where it would land.
 - **An info strip.** It shows the distance to the pin, the wind's direction and speed, and the carry (or, for putts, the roll) of the shot you are lining up. It uses the game's own HUD font, and the wind is a small copy of the game's wind badge (same colours, turned to match the map).
 
-By default the map turns with the camera, so the way you look is always up, like GTA V's minimap. It can be switched to north-up. With the shot line switched on, the map zooms out while you are lined up so the whole line fits, then eases back.
+By default the map turns with the camera, so the way you look is always up. It can be switched to north-up. With the shot line switched on, the map zooms out while you are lined up so the whole line fits, then eases back.
 
 ## Install
 
