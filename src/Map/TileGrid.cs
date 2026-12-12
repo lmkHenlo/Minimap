@@ -74,6 +74,22 @@ namespace HenlosMinimap
         }
 
         /// <summary>
+        /// The full map's tiles are built at its closest zoom's detail. They are worth building only once the view
+        /// is zoomed in far enough that they cover it: when it needs at most 1.5x as many as are kept (the nearest
+        /// ones are built), or twice as many to stay on once shown, so zooming across the line doesn't flicker.
+        /// Further out, the whole-hole map shows; building there was the frame-rate drop of F35.
+        /// </summary>
+        internal static bool FullMapFits(int tilesNeeded, int limit, bool wasShown) =>
+            tilesNeeded <= (wasShown ? limit * 2 : limit * 3 / 2);
+
+        /// <summary>
+        /// Time per frame for building tiles: a quarter of the frame (smoothed), capped by the MapBudgetMs setting and
+        /// at least 0.25 ms (or the setting, if smaller), so a high frame rate loses about a fifth, not a third or more.
+        /// </summary>
+        internal static float TileBudgetMs(float settingMs, float frameMs) =>
+            Mathf.Min(settingMs, Mathf.Max(0.25f, 0.25f * frameMs));
+
+        /// <summary>
         /// Whether tiles at <paramref name="level"/> should show over a whole-hole map of <paramref name="baseMpp"/>
         /// at the current zoom: only when that map has noticeably fewer than <see cref="MapDetail.Supersample"/> map pixels
         /// per screen pixel and the tiles are really finer.

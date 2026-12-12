@@ -65,17 +65,22 @@ namespace HenlosMinimap
         private static bool _show;
         private static Vector2 _centre;
         private static float _radius, _level;
+        private static bool _fullMap, _fullMapFitting;
+        private static float _frameMs;
+        private const int WantedLimit = Capacity * 3 / 4;
 
         /// <summary>
         /// Called by the view every frame: the world point at the map's centre, the radius (metres) that covers the
-        /// whole map, the detail level wanted, and whether tiles should show at all at the current zoom.
+        /// whole map, the detail level wanted, whether tiles should show at all at the current zoom, and whether
+        /// this is the full map (whose tiles wait until the view is zoomed in far enough, see TileGrid.FullMapFits).
         /// </summary>
-        internal static void Request(Vector2 centre, float radius, float level, bool show)
+        internal static void Request(Vector2 centre, float radius, float level, bool show, bool fullMap = false)
         {
             _centre = centre;
             _radius = radius * Margin;
             _level = level;
             _show = show;
+            _fullMap = fullMap;
         }
 
         internal static void Shutdown()
@@ -90,6 +95,8 @@ namespace HenlosMinimap
         /// <summary>Builds tiles within this frame's budget. Runs only once the whole-hole map is finished.</summary>
         internal static void Tick()
         {
+            float dt = Time.unscaledDeltaTime * 1000f;
+            _frameMs = _frameMs <= 0f ? dt : Mathf.Lerp(_frameMs, dt, 0.1f);
             Shown.Clear();
             if (!_show || HoleContext.Hole == null || MapBuilder.Current == null)
                 return;
@@ -103,8 +110,16 @@ namespace HenlosMinimap
 
             int water = WaterKey();
             Grid.Wanted(_centre, _radius, Wanted);
-            if (Wanted.Count > Capacity * 3 / 4)
-                Wanted.RemoveRange(Capacity * 3 / 4, Wanted.Count - Capacity * 3 / 4);
+            if (_fullMap)
+            {
+                _fullMapFitting = TileGrid.FullMapFits(Wanted.Count, WantedLimit, _fullMapFitting);
+                if (!_fullMapFitting)
+                    return; // not zoomed in far enough yet: the whole-hole map shows
+            }
+            else
+                _fullMapFitting = false;
+            if (Wanted.Count > WantedLimit)
+                Wanted.RemoveRange(WantedLimit, Wanted.Count - WantedLimit);
 
             // Draw what is ready (including tiles from an older water level, until their replacement is done).
             int frame = Time.frameCount;
@@ -125,7 +140,7 @@ namespace HenlosMinimap
                 return;
 
             Budget.Restart();
-            float budgetMs = Settings.MapBudgetMs.Value;
+            float budgetMs = TileGrid.TileBudgetMs(Settings.MapBudgetMs.Value, _frameMs);
             while (Budget.Elapsed.TotalMilliseconds < budgetMs)
             {
                 if (_job != null)
@@ -178,7 +193,7 @@ namespace HenlosMinimap
                 _jobTile = key;
                 _jobReplaces = have;
                 _jobWater = water;
-                _steps = _job.Steps(Budget, Settings.MapBudgetMs.Value).GetEnumerator();
+                _steps = _job.Steps(Budget, TileGrid.TileBudgetMs(Settings.MapBudgetMs.Value, _frameMs)).GetEnumerator();
                 return true;
             }
             return false;

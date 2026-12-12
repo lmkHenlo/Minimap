@@ -32,6 +32,7 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] Tiles never flash: not while lining up (auto zoom), not while lava or water rises, not when turning or walking.
 - [ ] Frozen Bay (Snow 3), playing or spectating: `Map built in` appears within about 15 s, the frame rate stays normal while it builds, and the game's memory does not climb (AudioOverhaul's `managed heap` stays in the hundreds of MB).
 - [ ] At the default size and zoom no detail tiles are built (no `Detail tiles` line).
+- [ ] Full map, zoomed in a few ticks (not all the way): no `Detail tiles` building and no frame-rate drop; the whole-hole map shows. Zoomed all the way in: sharp tiles come in over a few seconds with only a small frame-rate dip (about a fifth at high frame rates).
 - [ ] With the large, close-zoomed minimap, open and close the full map and zoom it in several times: each `Detail tiles ... at N m/px` line shows once per level on a hole (not on every switch), and switching back shows the tiles at once without a hitch.
 - [ ] Moving across the hole: new tiles appear ahead without hitches; frame time stays steady while tiles are built (record in `docs/perf.md`).
 - [ ] On a lava or rising-water hole, tiles keep showing while the level rises and are replaced with the new level shortly after.

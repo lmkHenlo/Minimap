@@ -290,7 +290,8 @@ namespace HenlosMinimap
             float closest = FullMap.HasValue ? FullMapZoom.MinMetres : Settings.ZoomMeters.Value;
             float level = TileGrid.Level(closest, viewPx);
             _tilesShown = TileGrid.ShouldShow(world.width / tex.width, level, f.MetresAcross, viewPx, _tilesShown);
-            DetailTiles.Request(f.MapToWorld(Vector2.zero), 0.5f * f.SizePx.magnitude / f.PixelsPerMetre, level, _tilesShown);
+            DetailTiles.Request(f.MapToWorld(Vector2.zero), 0.5f * f.SizePx.magnitude / f.PixelsPerMetre, level, _tilesShown,
+                                FullMap.HasValue);
 
             if (_compositor == null)
                 _compositor = new MapCompositor();

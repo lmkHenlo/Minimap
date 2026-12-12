@@ -101,7 +101,7 @@ namespace HenlosMinimap
             Units = cfg.Bind("InfoStrip", "Units", DistanceUnit.Metres, "Units for distances.");
 
             MapDetailOverride = cfg.Bind("Advanced", "MapDetailOverride", 0f, new ConfigDescription("Map detail in metres of ground per map pixel. 0 = automatic: matched to the screen height (the default zoom and minimap size), so changing the zoom or the minimap's size never rebuilds saved maps; detail tiles sharpen close zooms (maps are at most 4096 px a side). Set 0.1-2 to fix it; smaller is sharper but slower to build. Applies from the next hole.", new AcceptableValueRange<float>(0f, 2f)));
-            MapBudgetMs = cfg.Bind("Advanced", "MapBudgetMs", 2f, new ConfigDescription("Milliseconds per frame spent building a new hole's map and its detail tiles.", new AcceptableValueRange<float>(0.5f, 8f)));
+            MapBudgetMs = cfg.Bind("Advanced", "MapBudgetMs", 2f, new ConfigDescription("Milliseconds per frame spent building a new hole's map. Detail tiles use at most a quarter of each frame, up to this.", new AcceptableValueRange<float>(0.5f, 8f)));
             WaterStepMetres = cfg.Bind("Advanced", "WaterStepMetres", 0.05f, new ConfigDescription("How far rising or falling water and lava move, in metres, before the map is recoloured. Smaller follows the shoreline more closely but recolours more often (each recolour is a short upload on the main thread).", new AcceptableValueRange<float>(0.01f, 1f)));
             ClearMapCache = cfg.Bind("Advanced", "ClearMapCache", false, "Set to true to delete the saved hole maps. It turns itself off again.");
             DebugDumpKey = cfg.Bind("Advanced", "DebugDumpKey", "", "Key that saves the current map to a PNG and logs shot checks, for troubleshooting. Empty means no key.");

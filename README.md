@@ -91,7 +91,7 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | InfoStrip | ShowDistanceToPin, ShowWind, ShowCarry | true | What the strip shows. |
 | InfoStrip | Units | Metres | `Metres` or `Yards`. |
 | Advanced | MapDetailOverride | 0 | Map detail in metres per map pixel. 0 = automatic (matched to the screen height; changing the zoom or minimap size never rebuilds saved maps). Applies from the next hole. |
-| Advanced | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map and its detail tiles. |
+| Advanced | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map. Detail tiles use at most a quarter of each frame, up to this. |
 | Advanced | WaterStepMetres | 0.05 | How far water and lava move before the map is recoloured (0.01–1 m). Smaller follows the shoreline more closely. |
 | Advanced | ClearMapCache | false | Set to true to delete the saved maps; it turns itself off. |
 | Advanced | DebugDumpKey | (none) | Key that saves the current map as a PNG and logs a shot-line check. |
