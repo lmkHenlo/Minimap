@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace HenlosMinimap
 {
-    /// <summary>Where the hold-to-show full map looks and how big its panel is (canvas units).</summary>
+    /// <summary>Where the full map (held, or tapped open) looks and how big its panel is (canvas units).</summary>
     internal struct FullMapView
     {
         internal Vector2 CentreWorld;

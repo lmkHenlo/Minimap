@@ -38,14 +38,14 @@ To install by hand, put `HenlosMinimap.dll` in `BepInEx/plugins/HenlosMinimap/`.
 
 ## Usage
 
-- **F2** turns layout editing on and off. While editing:
-  - the cursor is free and the game ignores your clicks;
+- **F7** turns layout editing on and off. While editing:
+  - the cursor is free and your golfer stops, as in the game's own menus, so clicks and keys don't reach the game;
   - drag the map to move it;
   - drag the yellow dot at its top-right corner to resize it;
   - use the mouse wheel over the map to zoom;
   - right-click the map for **Reset position**.
 
-  When you let go, the map snaps to the screen edges and to a 1% grid. Press F2 again to play on.
+  When you let go, the map snaps to the screen edges and to a 1% grid. Press F7 again to play on.
 - **ToggleKey** (no key by default) hides and shows the minimap.
 - **Hold C** (`FullMapKey`), or **L3** on a gamepad (`FullMapButton`), for a full map of the whole hole in the middle of the screen, turned so the tee is straight below the pin. Let go to return to the minimap. Set `FullMapMode = Toggle` to tap once to open and again to close instead. While it is up, the mouse wheel (or the right stick up and down) zooms toward you, down to 40 m across; it opens at the whole hole each time. The wheel does not change your swing pitch while the full map is up, and on a gamepad the right stick does not turn the camera.
 - **Spectating**: the map follows the player you watch (the arrow), with their ball. Watching the hole instead, it follows the camera. While they line up a shot, a dashed line runs from their ball the way they aim (direction only: the game does not share other players' shot distances). It shows when your shot line (`ShowRibbon`) is on.
@@ -63,7 +63,7 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | General | FullMapKey | C | Hold to show the full map of the hole (tee below the pin). Empty means no key. |
 | General | FullMapButton | LeftStickPress | Gamepad button for the full map: LeftStickPress, RightStickPress, or an Input System button name (South, Select, DpadUp...). Empty means no button. |
 | General | FullMapMode | Hold | Hold: shown while held. Toggle: a press opens, the next press closes. |
-| General | EditLayoutKey | F2 | Key for layout editing. |
+| General | EditLayoutKey | F7 | Key for layout editing. (The game uses F1 and F2 for vote-kick votes.) |
 | Layout | AnchorX, AnchorY | 0.02, 0.32 | Bottom-left corner, as fractions of the screen (default: middle of the left edge, clear of the game's HUD). |
 | Layout | HeightPercent | 22 | Height as a percentage of the screen (10–60). |
 | Layout | Aspect | 1.3333 | Width divided by height. |
@@ -71,9 +71,9 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | Layout | ResetLayout | false | Set to true to put the minimap back in its default place; it turns itself off. |
 | Map | RotateWithCamera | true | Turn the map with the camera; off is north-up. |
 | Map | ZoomMeters | 160 | Metres of the hole shown from top to bottom (60–600). |
-| Map | AutoZoomWhileAiming | true | Zoom out while lined up so the whole shot line fits. |
-| Map | Hillshade | true | Shade slopes. |
-| Map | ShowBoundary | true | Shade the ground just inside the edge of the playable area (a soft shadow, about 2 m). |
+| Map | AutoZoomWhileAiming | true | Zoom out while lined up so the whole shot line fits. Needs `ShowRibbon`. |
+| Map | Hillshade | true | Shade slopes. Applies from the next hole. |
+| Map | ShowBoundary | true | Shade the ground just inside the edge of the playable area (a soft shadow, about 2 m). Applies from the next hole. |
 | Markers | ShowOtherPlayers | true | Show other players. |
 | Markers | TeammatesOnly | false | In team matches, show only teammates. |
 | Markers | ShowOtherBalls | false | Show other players' balls. |
@@ -90,8 +90,8 @@ Settings are in `BepInEx/config/com.henlosminimap.cfg`. They can also be changed
 | ShotRange | FanDirections | 32 | Directions the reach area is worked out in (8–64). |
 | InfoStrip | ShowDistanceToPin, ShowWind, ShowCarry | true | What the strip shows. |
 | InfoStrip | Units | Metres | `Metres` or `Yards`. |
-| Advanced | MapDetailOverride | 0 | Map detail in metres per map pixel. 0 = automatic (matched to the screen height; changing the zoom or minimap size never rebuilds saved maps). |
-| Advanced | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map. |
+| Advanced | MapDetailOverride | 0 | Map detail in metres per map pixel. 0 = automatic (matched to the screen height; changing the zoom or minimap size never rebuilds saved maps). Applies from the next hole. |
+| Advanced | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map. Detail tiles use at most a quarter of each frame, up to this. |
 | Advanced | WaterStepMetres | 0.05 | How far water and lava move before the map is recoloured (0.01–1 m). Smaller follows the shoreline more closely. |
 | Advanced | ClearMapCache | false | Set to true to delete the saved maps; it turns itself off. |
 | Advanced | DebugDumpKey | (none) | Key that saves the current map as a PNG and logs a shot-line check. |
@@ -126,7 +126,7 @@ saved in `BepInEx/cache/HenlosMinimap/tiles/`, which is kept under 256 MB by del
 `tools/Dev` is a small developer tool:
 
 - `dotnet run --project tools/Dev -- test` runs the unit tests. They need no game.
-- `dotnet run --project tools/Dev -- check "<game>\Super Battle Golf_Data\Managed"` confirms that the game still has every member the mod depends on. Run it after each game update.
+- `dotnet run --project tools/Dev -- check "<game>\Super Battle Golf_Data\Managed"` confirms that the game still has every member the mod declares and, once the plugin is built (`bin/Release`), every game member the built plugin uses. Run it after each game update.
 - `docs/ingame-checklist.md` lists the checks that need the game. Timing lines in the log need `Advanced > LogTimings = true`.
 
 ## Contributing

@@ -113,17 +113,16 @@ namespace HenlosMinimap
             // A null sampler reuses the raster's samples (a new water level only needs new colours).
             for (int y = 0; _sample != null && y < Raster.Rows; y++)
             {
-                if (Gone()) yield break;
-                for (int x = 0; x < w; x++)
+                // A row can be slow (the game's lookups cost more on some holes), so the budget is checked within it.
+                int x = 0;
+                while (x < w)
                 {
-                    (byte layer, float height) = _sample(x, y);
-                    int i = y * w + x;
-                    layers[i] = layer;
-                    heights[i] = height;
-                    sampled[i] = layer != MapRaster.NoTerrain;
+                    if (Gone()) yield break;
+                    x = SampleSpan(y, x, w, layers, heights, sampled, budget, budgetMs);
+                    if (x < 0) yield break;
+                    if (budget.Elapsed.TotalMilliseconds >= budgetMs)
+                        yield return true;
                 }
-                if (budget.Elapsed.TotalMilliseconds >= budgetMs)
-                    yield return true;
             }
 
             if (Gone()) yield break;
@@ -137,6 +136,35 @@ namespace HenlosMinimap
             ScannedPixels = _workerScanned;
             ChangedBlocks = _workerBlocks;
             Completed = true;
+        }
+
+        /// <summary>
+        /// Samples row <paramref name="y"/> from <paramref name="x"/> until the row ends or the budget is spent;
+        /// returns where it stopped, or -1 (with <see cref="Error"/> set) when the sampler throws, which most likely
+        /// means a game update changed what it reads. The job then ends without completing.
+        /// </summary>
+        private int SampleSpan(int y, int x, int w, byte[] layers, float[] heights, bool[] sampled, Stopwatch budget, float budgetMs)
+        {
+            try
+            {
+                while (x < w)
+                {
+                    (byte layer, float height) = _sample(x, y);
+                    int i = y * w + x;
+                    layers[i] = layer;
+                    heights[i] = height;
+                    sampled[i] = layer != MapRaster.NoTerrain;
+                    x++;
+                    if ((x & 15) == 0 && budget.Elapsed.TotalMilliseconds >= budgetMs)
+                        break;
+                }
+                return x;
+            }
+            catch (Exception e)
+            {
+                Error = e;
+                return -1;
+            }
         }
 
         /// <summary>Runs <paramref name="work"/> on a worker, yielding once a frame until it is done.</summary>

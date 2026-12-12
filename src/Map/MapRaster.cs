@@ -138,6 +138,36 @@ namespace HenlosMinimap
             _sampled = sampled;
         }
 
+        /// <summary>
+        /// Replaces heights that are not numbers (the game returns a few, e.g. on Seaside Cliff by the green) with
+        /// the average of their good neighbours, so shading and water around them come out as on the ground nearby.
+        /// </summary>
+        private void RepairHeights()
+        {
+            float[] h = _height;
+            for (int i = 0; i < h.Length; i++)
+            {
+                if (!float.IsNaN(h[i]) && !float.IsInfinity(h[i]))
+                    continue;
+                int x = i % Width, y = i / Width;
+                float sum = 0f;
+                int count = 0;
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int nx = x + dx, ny = y + dy;
+                    if ((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= Width || ny >= Rows)
+                        continue;
+                    float v = h[ny * Width + nx];
+                    if (float.IsNaN(v) || float.IsInfinity(v))
+                        continue;
+                    sum += v;
+                    count++;
+                }
+                h[i] = count > 0 ? sum / count : 0f;
+            }
+        }
+
         /// <summary>Makes the arrays only composing needs, if not done yet.</summary>
         private void EnsureComposeBuffers()
         {
@@ -237,6 +267,7 @@ namespace HenlosMinimap
                 rowsPerStep = 1;
             EnsureSamples();
             EnsureComposeBuffers();
+            RepairHeights();
             PreparePools(style.Pools);
             _composed = false;
             int done = 0;
@@ -775,7 +806,11 @@ namespace HenlosMinimap
             float nx = -(he - hw) / span, ny = 1f, nz = -(hn - hs) / span;
             float len = Mathf.Sqrt(nx * nx + ny * ny + nz * nz);
             float dot = (nx * LightX + ny * LightY + nz * LightZ) / len;
-            return Mathf.Clamp(1f + 0.6f * dot - 0.6f * LightY, 0.75f, 1.15f);
+            float shade = 1f + 0.6f * dot - 0.6f * LightY;
+            // A height that is not a number (the game returns a few) would turn this pixel black; draw it flat.
+            if (float.IsNaN(shade) || float.IsInfinity(shade))
+                return 1f;
+            return Mathf.Clamp(shade, 0.75f, 1.15f);
         }
 
         /// <summary>Height at a fractional pixel position (pixel centres at whole numbers), bilinear, edges clamped.</summary>

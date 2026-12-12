@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace HenlosMinimap
 {
     /// <summary>
-    /// Layout editing (F2 by default): frees the cursor, pauses the game's player input, and lets the mouse
+    /// Layout editing (F7 by default): frees the cursor, pauses the game's player input, and lets the mouse
     /// move the minimap, resize it from its top-right handle, zoom with the wheel, and reset it from a
     /// right-click menu. Reads the mouse directly, so it needs no UI event system.
     /// </summary>
@@ -15,6 +15,10 @@ namespace HenlosMinimap
         private static readonly Color32 Highlight = new Color32(255, 196, 46, 255);
 
         internal static bool Active { get; private set; }
+        private static FrameGate _live;
+
+        /// <summary>Editing and still updated every frame; what the input patches read (see FrameGate).</summary>
+        internal static bool Live => _live.On(Time.frameCount);
 
         private readonly MinimapView _view;
         /// <summary>The highlight drawn round the frame's rim while editing (not a tint of the whole frame, which
@@ -87,6 +91,8 @@ namespace HenlosMinimap
             if (Active)
                 return;
             Active = true;
+            _live.Set(true, Time.frameCount);
+            EditInput.Tick(true);
             if (GameAccess.FeatureWorks(GameAccess.LayoutFeature))
                 CursorManager.SetCursorForceUnlocked(true);
             _outline.gameObject.SetActive(true);
@@ -99,6 +105,8 @@ namespace HenlosMinimap
             if (!Active)
                 return;
             Active = false;
+            _live.Set(false, Time.frameCount);
+            EditInput.Tick(false);
             if (GameAccess.FeatureWorks(GameAccess.LayoutFeature))
                 CursorManager.SetCursorForceUnlocked(false);
             _outline.gameObject.SetActive(false);
@@ -120,6 +128,8 @@ namespace HenlosMinimap
         {
             if (!Active)
                 return;
+            _live.Set(true, Time.frameCount);
+            EditInput.Tick(true); // a game menu closing during editing turns the mode off; turn it back on
             Mouse mouse = Mouse.current;
             if (mouse == null)
                 return;

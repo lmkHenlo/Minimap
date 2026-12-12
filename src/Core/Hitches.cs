@@ -7,7 +7,8 @@ namespace HenlosMinimap
 {
     /// <summary>
     /// Finds stutter: logs any of the mod's steps that takes over <see cref="StepMs"/>, and any frame over
-    /// <see cref="LongFrameMs"/> together with how much of it the mod used. At most <see cref="MaxReports"/> lines.
+    /// <see cref="LongFrameMs"/> together with how much of it the mod used. At most <see cref="MaxReports"/> lines,
+    /// and only with Advanced &gt; LogTimings on.
     /// </summary>
     internal static class Hitches
     {

@@ -145,6 +145,8 @@ namespace HenlosMinimap
         internal Color32[] Pixels { get; private set; }
         internal Color32[][] Mips { get; private set; }
         internal string Error { get; private set; }
+        /// <summary>The worker failed because this runtime lacks something (zlib, a type or method), not because of the file.</summary>
+        internal bool RuntimeFailure { get; private set; }
         /// <summary>The saved terrain samples as a raster ready to recolour, when they were saved; else null.</summary>
         internal MapRaster Raster { get; private set; }
         /// <summary>With samples: the water level and pools the saved picture shows.</summary>
@@ -170,6 +172,12 @@ namespace HenlosMinimap
             System.Threading.ThreadPool.QueueUserWorkItem(_ => load.Run());
             return load;
         }
+
+        /// <summary>Whether an exception means this runtime can't decode on a worker at all (rather than a bad file).</summary>
+        internal static bool IsRuntimeError(Exception e) =>
+            e is TypeLoadException || e is MissingMemberException || e is DllNotFoundException
+            || e is EntryPointNotFoundException || e is NotSupportedException || e is TypeInitializationException
+            || e is BadImageFormatException;
 
         private void Run()
         {
@@ -205,7 +213,8 @@ namespace HenlosMinimap
             }
             catch (Exception e)
             {
-                Error = e.GetType().Name + ": " + e.Message; // e.g. no zlib in this runtime
+                Error = e.GetType().Name + ": " + e.Message;
+                RuntimeFailure = IsRuntimeError(e); // e.g. no zlib in this runtime
             }
             finally
             {

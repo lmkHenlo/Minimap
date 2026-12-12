@@ -130,8 +130,7 @@ namespace HenlosMinimap
                 try
                 {
                     byte[] data = Encode(layer, height, width, rows, waterHeight, poolsKey);
-                    Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    File.WriteAllBytes(path, data);
+                    MapCache.WriteAtomic(path, data);
                 }
                 catch (Exception e)
                 {

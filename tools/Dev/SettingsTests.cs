@@ -14,7 +14,7 @@ namespace HenlosMinimap.Dev
 
             Check(Settings.Enabled.Value, "enabled by default");
             Check(Settings.ToggleKey.Value == "", "no toggle key by default");
-            Check(Settings.EditLayoutKey.Value == "F2", "edit key defaults to F2");
+            Check(Settings.EditLayoutKey.Value == "F7", "edit key defaults to F7 (the game uses F1 and F2 for vote-kick votes)");
             Check(Settings.FullMapKey.Value == "C", "the full map is held on C by default");
             Check(Settings.FullMapButton.Value == "LeftStickPress", "the full map's gamepad button is L3 by default");
             Check(Settings.FullMapMode.Value == FullMapMode.Hold, "the full map is held, not toggled, by default");

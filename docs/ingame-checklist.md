@@ -9,7 +9,7 @@ Install for testing: build with `pwsh ./build.ps1 -BepInExCore "<r2modman profil
 ## Task 1: Loads
 
 - [ ] `LogOutput.log` shows `Henlo's Minimap 0.1.0 loaded.` and no `Not found in this version of the game` lines.
-- [ ] `BepInEx/config/com.henlosminimap.cfg` exists with the defaults (EditLayoutKey = F2, Units = Metres, ShowRibbon = false, ShowReachFan = false).
+- [ ] `BepInEx/config/com.henlosminimap.cfg` exists with the defaults (EditLayoutKey = F7, Units = Metres, ShowRibbon = false, ShowReachFan = false).
 - [ ] With the defaults, no shot line or reach area appears, the map does not zoom out while lined up, and CARRY (or ROLL) still shows under the map while lined up. Switch `ShowRibbon` and `ShowReachFan` on for the shot line and reach area checks below.
 
 ## Task 4: Hole map bake
@@ -30,7 +30,10 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] Make the minimap large (about 60% of the screen height) and zoom in close: the log shows `Detail tiles for ... at N m/px`, sharp tiles fade in around the centre first, and pipes, ridges and edges become crisp.
 - [ ] There are no visible lines, rectangles or colour steps where tiles meet, or where tiles meet the whole-hole map, at any opacity setting.
 - [ ] Tiles never flash: not while lining up (auto zoom), not while lava or water rises, not when turning or walking.
+- [ ] Frozen Bay (Snow 3), playing or spectating: `Map built in` appears within about 15 s, the frame rate stays normal while it builds, and the game's memory does not climb (Task Manager: it stays roughly where it was before the hole).
 - [ ] At the default size and zoom no detail tiles are built (no `Detail tiles` line).
+- [ ] Full map, zoomed in a few ticks (not all the way): no `Detail tiles` building and no frame-rate drop; the whole-hole map shows. Zoomed all the way in: sharp tiles come in over a few seconds with only a small frame-rate dip (about a fifth at high frame rates).
+- [ ] With the large, close-zoomed minimap, open and close the full map and zoom it in several times: each `Detail tiles ... at N m/px` line shows once per level on a hole (not on every switch), and switching back shows the tiles at once without a hitch.
 - [ ] Moving across the hole: new tiles appear ahead without hitches; frame time stays steady while tiles are built (record in `docs/perf.md`).
 - [ ] On a lava or rising-water hole, tiles keep showing while the level rises and are replaced with the new level shortly after.
 - [ ] Revisiting a hole: tiles in view appear almost at once (loaded from `BepInEx/cache/HenlosMinimap/tiles/`).
@@ -44,7 +47,7 @@ On three different holes, with `RotateWithCamera` on and then off:
 - [ ] Walk to the cup and to the tee: the flag (white disc) and tee (tee peg) markers meet the local arrow at the real spots, within 2 m.
 - [ ] Every icon is crisp with a clean black outline at 1080p and 1440p, at the default size and the largest minimap; straight-up pads and jump item boxes (both amber) are easy to tell apart.
 - [ ] There is no dark frame round the minimap: the map runs to its square edges.
-- [ ] In edit mode (F2) a thin square yellow outline shows round the map's edge, with no yellow tint over the map itself, on every hole and at every zoom.
+- [ ] In edit mode (F7) a thin square yellow outline shows round the map's edge, with no yellow tint over the map itself, on every hole and at every zoom.
 - [ ] Spin the camera: with rotation on, the map turns and the arrow stays pointing up, and there is no N badge; with rotation off, the map stays north-up and the arrow turns.
 - [ ] Your ball's ring pulses while the ball moves and sits still when it stops.
 - [ ] The minimap fades out with the game HUD (hole overview, menus) and comes back with it.
@@ -92,12 +95,14 @@ With `DebugDumpKey` set:
 
 ## Task 9: Layout editing, info strip, units
 
-- [ ] F2 frees the cursor and highlights the minimap with a yellow handle at its top-right corner.
+- [ ] F7 frees the cursor and highlights the minimap with a yellow handle at its top-right corner.
 - [ ] Dragging the map moves it; dragging the handle resizes it (shape kept); the mouse wheel over the map zooms; on release it snaps to edges and a 1% grid.
-- [ ] While editing, clicking and holding never swings, walks, or uses an item. Check whether the camera turns when the mouse moves; note it if so.
+- [ ] While editing, clicking and holding never swings, walks, or uses an item, and the camera does not turn when the mouse moves.
+- [ ] Hold a movement key (e.g. W), press F7 while still holding it, then let go: the golfer stops and stays still until editing ends. Same with the left stick on a gamepad.
+- [ ] Open the pause menu, then press F7 and F7 again: the pause menu still works (closes, buttons respond) and movement comes back only when it closes.
 - [ ] Right-click on the map shows "Reset position"; clicking it puts the map back at the middle of the left edge.
 - [ ] A fresh install (delete `com.henlosminimap.cfg`) starts the map at the middle of the left edge, clear of the progress bar, control prompts, swing power meter and swing-stance speed. Also open the text chat, the quick-chat menu and talk on voice chat, and check none of them sit under the map.
-- [ ] F2 again locks the cursor and play carries on normally.
+- [ ] F7 again locks the cursor and play carries on normally.
 - [ ] The position and size are the same after restarting the game and after changing resolution.
 - [ ] Opening the pause menu hides the minimap and its strip; closing it brings them back.
 - [ ] The wind reads like the game's own (`29 km/h`); with Units = Yards it reads in mph.
@@ -119,13 +124,13 @@ With `DebugDumpKey` set:
 ## Full map, spectating, smoke bomb, load hitch (Dec 11)
 
 - [ ] Hold C on a hole: a large map appears in the middle of the screen with the whole playable area, the tee straight below the flag; the minimap and its strip are gone while it is up. Let go: the minimap is back where it was. C does nothing else in the game.
-- [ ] Full map: your arrow is where you are and points where the camera looks; other players, balls, item boxes and jump pads are where they should be. It also opens with the minimap hidden by its toggle key, and not while editing the layout (F2).
+- [ ] Full map: your arrow is where you are and points where the camera looks; other players, balls, item boxes and jump pads are where they should be. It also opens with the minimap hidden by its toggle key, and not while editing the layout (F7).
 - [ ] Spectate a player: the minimap centres on them (the white arrow, pointing the way they face), their ball is shown, PIN is their distance, and they aren't drawn a second time. Switch to another player: the map jumps to them. Watching the hole overview: the map follows the camera, no arrow.
 - [ ] An opponent uses a smoke bomb: their marker disappears while they are invisible and comes back after. A teammate who uses one in a team game stays on the map. Spectating a smoke-bombed player still shows them.
 - [ ] Load into a match: the log says `Slow step: creating the minimap: ...` (if any part is over 8 ms) at start-up, not when you spawn into the first hole. Any `Long frame` line where the minimap used over 8 ms lists its parts; send those lines.
 - [ ] Pool holes (Jacuzzi, Courtyard, Brimstone): the `Followed the water on ...` line's colouring average is far below the earlier 691-972 ms, and the pools still fill and drain correctly on the map.
 - [ ] Any lava hole: the colouring average is far below 180 ms (No Man's Land at 0.25 m/px), and the lava edge looks the same as before.
-- [ ] Zoom in and out with the mouse wheel in F2, or resize the minimap: on the next hole the log says `map from cache`, not `Building the map`.
+- [ ] Zoom in and out with the mouse wheel in edit mode (F7), or resize the minimap: on the next hole the log says `map from cache`, not `Building the map`.
 - [ ] Loading a hole: no `Slow step: building or loading the hole map` over 8 ms; the map appears a few frames after the hole loads. The log never says `Uploading the map in pieces failed`.
 - [ ] Rising lava: the edge still creeps smoothly, with no flicker, stale stripes or patches. Alt-tab out and back mid-hole: the map is still there (or the log says it was uploaded again).
 - [ ] Load Brimstone twice: the log says `Map uploaded (...) in N frames, X ms at most in one (S staging textures).` with X under 8 and S at most 9, no `Slow step` in the first seconds of the lava rising, and any `Slow step` line says whether a garbage collection ran during it.
@@ -134,7 +139,7 @@ With `DebugDumpKey` set:
 
 - [ ] Team match, `RedTeamColour = #FFD700` and `BlueTeamColour = #00E5FF`: red-team markers and balls are gold, blue-team ones cyan, straight away. Empty both: back to the usual red and blue. A bad code (`#12`) keeps the default and the log says why.
 - [ ] Gamepad: hold L3 on foot, the full map shows; let go, it goes. In a golf cart L3 still honks (and shows the map while held). `FullMapButton = Select`: Select shows the map and the game's scoreboard too; `FullMapButton =` empty: no gamepad button.
-- [ ] `FullMapMode = Toggle`: tap C (or L3), the map stays open; tap again, it closes. Opened, then F2 or the hole ending: it closes and stays closed until tapped again.
+- [ ] `FullMapMode = Toggle`: tap C (or L3), the map stays open; tap again, it closes. Opened, then F7 or the hole ending: it closes and stays closed until tapped again.
 - [ ] Full map up, mouse wheel up: it zooms toward you in steps, and the map stays sharp when close (detail tiles). It stops at about 40 m across, and when you are near the hole's edge the view stops at the edge instead of showing beyond it. Wheel down: back to the whole hole and no further. Close and reopen: the whole hole again.
 - [ ] Lined up to swing with the full map up: the wheel zooms the map but does not change your swing pitch; after closing, the wheel changes pitch again. Mouse look still turns the camera while it is up.
 - [ ] Gamepad: full map up, right stick up and down zooms smoothly, and the camera does not turn; after closing, the right stick looks around again.
@@ -143,6 +148,7 @@ With `DebugDumpKey` set:
 - [ ] The aim line points where their ball actually goes (watch a full swing). Send a log line or screenshot if it is off by a fixed angle.
 - [ ] Load into a match and spawn: the log's `Long frame` line at your first spawn no longer lists `drawing the minimap` (it was about 4 ms) and `info strip` is well under 4 ms, or there is no such line. At start-up there may be a `creating the minimap: map picture` part instead. The strip still switches to the game's font (`Info strip: using the game's HUD font and wind badge.`), on every hole.
 - [ ] Item boxes, checkpoints and jump pads still show on every hole, including ones that appear partway through. The log never says `will be searched for in the scene`. On a hole load, `finding item boxes, checkpoints and jump pads` is no longer among the parts of a `Long frame` line (or well under the earlier 4-5 ms).
+- [ ] During a vote-kick prompt, F2 votes "No" and does not open layout editing (F7 does).
 
 ## After the final review
 

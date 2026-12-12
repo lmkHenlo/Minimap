@@ -39,10 +39,12 @@ namespace HenlosMinimap
         internal const string ShotFeature = "shot ribbon";
         internal const string FanFeature = "reach fan";
         internal const string MapFeature = "hole map";
+        internal const string HazardSkipFeature = "skipping the game's level hazard check while reading terrain heights (used when building maps on holes with level hazards)";
         internal const string ViewFeature = "minimap view";
         internal const string LayoutFeature = "layout editing";
         internal const string HudFadeFeature = "fading with the game HUD";
-        internal const string InputBlockFeature = "pausing game input while editing the layout";
+        internal const string MenuInputFeature = "pausing game input with the game's menu input mode while editing the layout";
+        internal const string InputBlockFeature = "skipping the game's player input while editing the layout (used when the menu input mode can't be)";
         internal const string PoolsFeature = "pools of water and lava on the map";
         internal const string PlacesFeature = "item boxes and checkpoints on the map";
         internal const string JumpPadsFeature = "jump pads on the map";
@@ -71,6 +73,7 @@ namespace HenlosMinimap
             new Need("Brimstone.BallDistanceJobs.CalculateGroundRollStopDistancesJob", null, Kind.Type, FanFeature),
             new Need("TerrainManager", "GetDominantGlobalLayerAtPoint", Kind.Method, MapFeature),
             new Need("TerrainManager", "GetWorldHeightAtPoint", Kind.Method, MapFeature),
+            new Need("BoundsManager", "TryGetLevelHazardHeightAt", Kind.Method, HazardSkipFeature),
             new Need("BoundsManager", "LevelBoundsWorldCurves", Kind.Property, MapFeature),
             new Need("BoundsManager", "LevelBoundsCurveStartIndices", Kind.Property, MapFeature),
             new Need("MainOutOfBoundsHazard", "Height", Kind.Property, MapFeature),
@@ -91,7 +94,15 @@ namespace HenlosMinimap
             new Need("WindInfoUi", "background", Kind.Field, HudStyleFeature, "UnityEngine.UI.Image"),
             new Need("WindInfoUi", "arrow", Kind.Field, HudStyleFeature, "UnityEngine.UI.Image"),
             new Need("WindInfoUi", "arrowOutline", Kind.Field, HudStyleFeature, "UnityEngine.UI.Image"),
+            new Need("InputManager", "EnableMode", Kind.Method, MenuInputFeature),
+            new Need("InputManager", "DisableMode", Kind.Method, MenuInputFeature),
+            new Need("InputManager", "CurrentModeMask", Kind.Property, MenuInputFeature),
+            new Need("InputModeExtensions", "HasMode", Kind.Method, MenuInputFeature),
+            new Need("InputMode", "Paused", Kind.StaticField, MenuInputFeature),
             new Need("PlayerInput", "Update", Kind.Method, InputBlockFeature),
+            new Need("PlayerInfo", "Movement", Kind.Property, InputBlockFeature),
+            new Need("PlayerMovement", "moveVector2d", Kind.Field, InputBlockFeature, "UnityEngine.Vector2"),
+            new Need("PlayerMovement", "rawMoveVector2d", Kind.Field, InputBlockFeature, "UnityEngine.Vector2"),
             new Need("PlayerInput", CanChangePitchPrefix, Kind.MethodPrefix, FullMapZoomFeature),
             new Need("PlayerInput", "UsingGamepad", Kind.Property, FullMapZoomFeature),
             new Need("OrbitCameraModule", "Rotate", Kind.Method, FullMapZoomFeature),
