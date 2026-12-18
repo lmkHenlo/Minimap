@@ -9,13 +9,13 @@ namespace Minimap.Dev
         private static MapStyle CoverStyle(float water = -1000f, bool foliage = true, bool structures = true, bool night = false) =>
             new MapStyle { WaterHeight = water, WaterType = OutOfBoundsHazard.Water, Foliage = foliage, Structures = structures, Night = night };
 
-        /// <summary>16 x 16, 1 m/px, fairway at 10 m: a structure 4 m tall at (8,8) r2, foliage at (3,3) r2, a raised piece at (12,3) r1, a trunk dot at (3,12).</summary>
+        /// <summary>16 x 16, 1 m/px, fairway at 10 m: a structure 4 m tall at (8,8) r2, foliage at (3,3) r3, a raised piece at (12,3) r1, a trunk dot at (3,12).</summary>
         private static MapRaster Covered()
         {
             MapRaster r = Flat(16, 16, TerrainLayer.Fairway);
             r.EnsureCover();
             r.StampCover(r.PixelCentreWorld(8, 8), 2f, CoverKind.Structure, CoverRules.EncodeTop(4f));
-            r.StampCover(r.PixelCentreWorld(3, 3), 2f, CoverKind.Foliage, CoverRules.EncodeTop(6f));
+            r.StampCover(r.PixelCentreWorld(3, 3), 3f, CoverKind.Foliage, CoverRules.EncodeTop(6f));
             r.StampCover(r.PixelCentreWorld(12, 3), 1f, CoverKind.Raised, CoverRules.EncodeTop(0.5f));
             r.StampCover(r.PixelCentreWorld(3, 12), 0.1f, CoverKind.Trunk, CoverRules.EncodeTop(5f));
             return r;
@@ -89,8 +89,8 @@ namespace Minimap.Dev
             Check(!Same(At(shown, 8, 8), ground) && Same(At(shown, 8, 8), Palette.Structure(false)), "a structure is drawn in its colour");
             Check(Brightness(At(shown, 7, 8)) < Brightness(Palette.Structure(false)) && Same(At(shown, 7, 8), Palette.StructureEdge(false)),
                 "a structure has a dark edge");
-            Check(GreenShare(At(shown, 3, 3)) > GreenShare(ground) + 0.02f && Brightness(At(shown, 3, 3)) < Brightness(ground),
-                "foliage tints the ground green");
+            Check(GreenShare(At(shown, 3, 3)) > GreenShare(ground) + 0.01f && Brightness(At(shown, 3, 3)) < Brightness(ground),
+                $"foliage darkens the ground and tints it a little greener ({At(shown, 3, 3)} on {ground})");
             Check(!Same(At(shown, 12, 3), ground) && Brightness(At(shown, 12, 3)) > Brightness(ground), "a raised piece is tinted");
             Check(Same(At(shown, 3, 12), Palette.Trunk(false)), "a trunk is drawn");
             Check(Same(At(shown, 0, 15), ground), "ground without cover is unchanged");
@@ -102,7 +102,7 @@ namespace Minimap.Dev
                 "each setting hides its cover");
             Check(Same(At(Compose(Covered(), CoverStyle(night: true)), 8, 8), Palette.Structure(true)) &&
                   Brightness(Palette.Structure(true)) < Brightness(Palette.Structure(false)) &&
-                  Brightness(Palette.Canopy(true)) < Brightness(Palette.Canopy(false)) &&
+                  Brightness(At(Compose(Covered(), CoverStyle(night: true)), 3, 3)) < Brightness(At(shown, 3, 3)) &&
                   Brightness(Palette.Raised(true)) < Brightness(Palette.Raised(false)),
                 "night holes use night colours");
 
@@ -147,45 +147,13 @@ namespace Minimap.Dev
             Check(Same(At(half, 4, 8), water) && Same(At(half, 8, 8), Palette.StructureEdge(false)) && Same(At(half, 10, 8), Palette.Structure(false)),
                 "the low one is under water, the tall one now has an edge where they met");
 
-            // A trunk under a canopy with structures off is drawn as canopy, not as a hole down to the ground.
-            Color32[] canopyOnly = Compose(UnderCanopy(16, 3, 3), CoverStyle(structures: false));
-            Check(Same(At(canopyOnly, 3, 3), At(canopyOnly, 2, 3)) && Same(At(canopyOnly, 3, 3), At(canopyOnly, 4, 3)) && !Same(At(canopyOnly, 3, 3), ground),
-                "structures off: a trunk under a canopy shows the canopy, not the ground");
-            Check(Same(At(Compose(UnderCanopy(16, 3, 3), CoverStyle()), 3, 3), Palette.Trunk(false)), "structures on: the trunk is drawn");
-            Check(Same(At(Compose(UnderCanopy(16, 3, 3), CoverStyle(foliage: false, structures: false)), 3, 3), ground), "both off: ground");
-            InPlaceMatchesFull(() => UnderCanopy(16, 3, 3), CoverStyle(water: 11f, structures: false), CoverStyle(water: 16.5f, structures: false),
-                "structures off: a trunk drawn as canopy goes under with it, in place as in full");
-            InPlaceMatchesFull(() => UnderCanopy(16, 3, 3), CoverStyle(water: 16.5f, structures: false), CoverStyle(water: 11f, structures: false),
-                "and comes back with it");
-            // The canopy at x = 31 and the trunk at x = 32 lie in different 32 px blocks; only the canopy's block reaches the water.
-            InPlaceMatchesFull(() => UnderCanopy(64, 32, 8), CoverStyle(water: 11f, structures: false), CoverStyle(water: 16.5f, structures: false),
-                "a trunk drawn as canopy follows a canopy pixel in the next block");
+            SoftCanopyTests(ground, water);
 
             MapRaster flags = Covered();
             Color32[] flagsOut = Compose(flags, CoverStyle());
             Check(!flags.CanRecolourInPlace(CoverStyle(foliage: false), flagsOut) && !flags.CanRecolourInPlace(CoverStyle(structures: false), flagsOut) &&
                   flags.CanRecolourInPlace(CoverStyle(water: 3f), flagsOut),
                 "a change of the cover settings needs a full redraw");
-        }
-
-        /// <summary>
-        /// A size x size map, 1 m/px, fairway at 10 m: a canopy 6 m tall ending at x = <paramref name="tx"/> - 1 (r2 around
-        /// (tx - 2, ty)) and one trunk pixel 0.5 m tall at (tx, ty), so the trunk's only canopy neighbour is to its left
-        /// (for tx = 3 the canopy is centred on the trunk instead).
-        /// </summary>
-        private static MapRaster UnderCanopy(int size, int tx, int ty)
-        {
-            MapRaster r = Flat(size, size, TerrainLayer.Fairway);
-            r.EnsureCover();
-            Vector2 centre = tx == 3 ? r.PixelCentreWorld(tx, ty) : r.PixelCentreWorld(tx - 2, ty);
-            r.StampCover(centre, 2f, CoverKind.Foliage, CoverRules.EncodeTop(6f));
-            if (tx != 3)
-                for (int y = 0; y < size; y++)
-                for (int x = tx; x < size; x++)
-                    if (r.Cover[y * size + x] != 0)
-                        r.SetCover(y * size + x, CoverKind.None, 0);
-            r.SetCover(ty * size + tx, CoverKind.Trunk, CoverRules.EncodeTop(0.5f));
-            return r;
         }
 
         /// <summary>16 x 16, 1 m/px, fairway at 10 m: a structure 2 m tall over x 0..7 and one 6 m tall over x 8..15 (rows 4..11).</summary>
@@ -197,6 +165,198 @@ namespace Minimap.Dev
             for (int x = 0; x < 16; x++)
                 r.SetCover(y * 16 + x, CoverKind.Structure, CoverRules.EncodeTop(x < 8 ? 2f : 6f));
             return r;
+        }
+
+        /// <summary>A size x size map at <paramref name="mpp"/> metres per pixel, fairway at 10 m, no cover yet.</summary>
+        private static MapRaster FlatAt(int size, float mpp)
+        {
+            var r = new MapRaster(size, size, mpp, Vector2.zero);
+            for (int i = 0; i < size * size; i++)
+            {
+                r.Layer[i] = (byte)TerrainLayer.Fairway;
+                r.Height[i] = 10f;
+                r.Sampled[i] = true;
+            }
+            r.EnsureCover();
+            return r;
+        }
+
+        /// <summary>Marks the pixels x0..x1, y0..y1 (inclusive) as this cover with a top this many metres up.</summary>
+        private static void Fill(MapRaster r, int x0, int y0, int x1, int y1, CoverKind kind, float top)
+        {
+            for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+                r.SetCover(y * r.Width + x, kind, CoverRules.EncodeTop(top));
+        }
+
+        /// <summary>32 x 32 at 0.5 m/px (softened over 3 px): a square canopy 6 m tall over x and y 8..23.</summary>
+        private static MapRaster SquareCanopy()
+        {
+            MapRaster r = FlatAt(32, 0.5f);
+            Fill(r, 8, 8, 23, 23, CoverKind.Foliage, 6f);
+            return r;
+        }
+
+        /// <summary>
+        /// 48 x 48 at 0.25 m/px: a round canopy 4 m in radius and 6 m tall at (24, 24), with a trunk 0.3 m
+        /// across (5 m tall) at its centre; without <paramref name="trunk"/> the trunk's pixels are left bare instead.
+        /// </summary>
+        private static MapRaster TrunkInCanopy(bool trunk)
+        {
+            MapRaster r = FlatAt(48, 0.25f);
+            r.StampCover(r.PixelCentreWorld(24, 24), 4f, CoverKind.Foliage, CoverRules.EncodeTop(6f));
+            r.StampCover(r.PixelCentreWorld(24, 24), 0.3f, CoverKind.Trunk, CoverRules.EncodeTop(5f));
+            if (!trunk)
+                for (int i = 0; i < r.Cover.Length; i++)
+                    if (r.Cover[i] == (byte)CoverKind.Trunk)
+                        r.SetCover(i, CoverKind.None, 0);
+            return r;
+        }
+
+        /// <summary>
+        /// 64 x 64 at 1 m/px: a canopy 6 m tall over x 20..31 (the first 32 px block), y 20..40, so its soft rim at x = 32 lies
+        /// in the next block, with a trunk 0.5 m tall in that rim at (32, 30); and two trees, 8 m and 3 m tall, 2 px apart.
+        /// </summary>
+        private static MapRaster RimAcrossBlocks()
+        {
+            MapRaster r = FlatAt(64, 1f);
+            Fill(r, 20, 20, 31, 40, CoverKind.Foliage, 6f);
+            r.SetCover(30 * 64 + 32, CoverKind.Trunk, CoverRules.EncodeTop(0.5f));
+            Fill(r, 40, 48, 47, 55, CoverKind.Foliage, 8f);
+            Fill(r, 50, 48, 57, 55, CoverKind.Foliage, 3f);
+            return r;
+        }
+
+        private static bool SameHueFamily(Color32 a, Color32 b)
+        {
+            int Top(Color32 c) => c.g >= c.r && c.g >= c.b ? 1 : c.r >= c.b ? 0 : 2;
+            return Top(a) == Top(b) && GreenShare(a) >= GreenShare(b) - 0.01f;
+        }
+
+        private static void SoftCanopyTests(Color32 ground, Color32 water)
+        {
+            Check(Near(MapRaster.CanopySoftMetres, 1.5f), "canopies are softened over 1.5 m");
+
+            // Shape: a square canopy's corners round off; two canopies a pixel apart merge.
+            MapRaster square = SquareCanopy();
+            Color32[] squareOut = Compose(square, CoverStyle());
+            int Alpha(MapRaster r, int x, int y) => r.CanopyAlphaAt(y * r.Width + x);
+            Check(Alpha(square, 8, 8) < Alpha(square, 15, 8) && Alpha(square, 15, 15) == 255 && Alpha(square, 2, 2) == 0,
+                $"canopy corners are rounded (corner {Alpha(square, 8, 8)}, edge {Alpha(square, 15, 8)}, middle {Alpha(square, 15, 15)})");
+            MapRaster pair = FlatAt(32, 0.5f);
+            Fill(pair, 4, 8, 14, 23, CoverKind.Foliage, 6f);
+            Fill(pair, 16, 8, 26, 23, CoverKind.Foliage, 6f);
+            Compose(pair, CoverStyle());
+            Check(Alpha(pair, 15, 15) > 0 && pair.Cover[15 * 32 + 15] == 0, $"close trees merge into one patch ({Alpha(pair, 15, 15)})");
+            MapRaster speck = FlatAt(32, 0.5f);
+            speck.SetCover(16 * 32 + 16, CoverKind.Foliage, CoverRules.EncodeTop(6f));
+            Check(SameAll(Compose(speck, CoverStyle()), Compose(FlatAt(32, 0.5f), CoverStyle())), "a lone speck of leaves is softened away");
+
+            // Colour: a darker, greener version of the ground, lit from the north-west.
+            Color32 middle = squareOut[15 * 32 + 15];
+            Check(Brightness(middle) < Brightness(ground) && SameHueFamily(middle, ground) && GreenShare(middle) > GreenShare(ground),
+                $"a canopy is a darker version of the ground ({middle} on {ground})");
+            Color32 west = squareOut[15 * 32 + 8], east = squareOut[15 * 32 + 23], north = squareOut[23 * 32 + 15], south = squareOut[8 * 32 + 15];
+            Check(Alpha(square, 8, 15) == Alpha(square, 23, 15) && Brightness(west) > Brightness(east) && Brightness(north) > Brightness(south),
+                $"canopies are lit from the north-west (west {west}, east {east}, north {north}, south {south})");
+            Color32 nightMiddle = Compose(SquareCanopy(), CoverStyle(night: true))[15 * 32 + 15];
+            Color32 nightGround = Palette.ForLayer(TerrainLayer.Fairway, true);
+            Check(Brightness(nightMiddle) < Brightness(nightGround) && Brightness(nightMiddle) < Brightness(middle),
+                "at night a canopy darkens the night ground");
+            Check(SameAll(Compose(SquareCanopy(), CoverStyle(foliage: false)), Compose(FlatAt(32, 0.5f), CoverStyle())),
+                "leaves off: no canopy");
+
+            // A trunk under leaves is drawn as the canopy there (0.25 m/px, with either structures setting), not as a dot.
+            MapRaster trunked = TrunkInCanopy(true);
+            Color32[] trunkOn = Compose(trunked, CoverStyle());
+            int centre = 24 * 48 + 24;
+            Check(trunked.Cover[centre] == (byte)CoverKind.Trunk && trunked.CanopyAlphaAt(centre) > 127 &&
+                  SameAll(trunkOn, Compose(TrunkInCanopy(false), CoverStyle())) && !Same(trunkOn[centre], Palette.Trunk(false)),
+                "no trunk dot under leaves, even with structures on");
+            Check(SameAll(Compose(TrunkInCanopy(true), CoverStyle(structures: false)), Compose(TrunkInCanopy(false), CoverStyle(structures: false))),
+                "nor with structures off");
+            Check(Same(Compose(TrunkInCanopy(true), CoverStyle(foliage: false))[centre], Palette.Trunk(false)), "leaves off: the trunk is drawn");
+            Check(Same(Compose(TrunkInCanopy(true), CoverStyle(foliage: false, structures: false))[centre], ground), "both off: ground");
+
+            // Water: the soft rim (pixels with no leaves of their own) goes under with its canopy, in place as in full.
+            MapRaster rimmed = SquareCanopy();
+            int rim = 15 * 32 + 7;
+            Compose(rimmed, CoverStyle());
+            Check(rimmed.Cover[rim] == 0 && rimmed.CanopyAlphaAt(rim) > 0, "the square's rim has canopy but no leaves of its own");
+            InPlaceMatchesFull(SquareCanopy, CoverStyle(water: 11f), CoverStyle(water: 25f), "rising water hides the soft rim with its canopy, in place as in full");
+            InPlaceMatchesFull(SquareCanopy, CoverStyle(water: 25f), CoverStyle(water: 11f), "falling water shows it again");
+            InPlaceMatchesFull(SquareCanopy, CoverStyle(water: 11f), CoverStyle(water: 15.9f), "water below the canopy's top leaves it, in place as in full");
+            Check(Same(Compose(SquareCanopy(), CoverStyle(water: 25f))[rim], water) && !Same(Compose(SquareCanopy(), CoverStyle(water: 15.9f))[rim], water),
+                "the rim is water once the canopy's top is under, not before");
+            InPlaceMatchesFull(RimAcrossBlocks, CoverStyle(water: 11f), CoverStyle(water: 16.5f), "a rim in the next 32 px block goes under with its canopy");
+            InPlaceMatchesFull(RimAcrossBlocks, CoverStyle(water: 16.5f), CoverStyle(water: 11f), "and comes back");
+            InPlaceMatchesFull(RimAcrossBlocks, CoverStyle(water: 11f, structures: false), CoverStyle(water: 16.5f, structures: false),
+                "structures off: a trunk in the rim goes under with the canopy");
+            InPlaceMatchesFull(RimAcrossBlocks, CoverStyle(water: 11f), CoverStyle(water: 14f), "a short tree beside a tall one goes under, in place as in full");
+            InPlaceMatchesFull(RimAcrossBlocks, CoverStyle(water: 14f), CoverStyle(water: 11f), "and comes back");
+            Color32[] shortUnder = Compose(RimAcrossBlocks(), CoverStyle(water: 14f));
+            Check(Same(shortUnder[52 * 64 + 56], water) && !Same(shortUnder[52 * 64 + 41], water), "the short tree is under, the tall one is not");
+            // The canopy's top is the highest leaves' within its radius (2 px here): the gap at x = 49 is within reach of
+            // the tall tree (x 47), the short tree's x = 51 is not.
+            Check(!Same(shortUnder[52 * 64 + 49], water) && Same(shortUnder[52 * 64 + 51], water),
+                "the rim between them goes under with the nearest taller leaves only");
+
+            TileEdgeContinuous();
+        }
+
+        /// <summary>A canopy cut by a tile edge shades the same on both sides: each tile matches that piece of one big map.</summary>
+        private static void TileEdgeContinuous()
+        {
+            var origin = new Vector2(10f, 20f);
+            const float mpp = 0.5f;
+            const int tile = 16;
+            var grid = new TileGrid(new Rect(origin.x, origin.y, 4 * tile * mpp, 4 * tile * mpp), mpp, tile);
+            // Canopies crossing the tile edges at x = 26 m and y = 36 m, 6 m tall, with a trunk in one.
+            var trees = new[] { new Vector3(26f, 32f, 3f), new Vector3(22.5f, 36.5f, 2.5f), new Vector3(34f, 44f, 4f), new Vector3(30f, 36f, 1.5f) };
+            void Paint(MapRaster r)
+            {
+                r.EnsureCover();
+                for (int y = 0; y < r.Rows; y++)
+                for (int x = 0; x < r.Width; x++)
+                {
+                    int i = y * r.Width + x;
+                    Vector2 w = r.PixelCentreWorld(x, y);
+                    (byte l, float h) = Ground(w);
+                    r.Layer[i] = l;
+                    r.Height[i] = h;
+                    r.Sampled[i] = true;
+                    foreach (Vector3 t in trees)
+                        if ((w - new Vector2(t.x, t.y)).sqrMagnitude < t.z * t.z)
+                            r.SetCover(i, CoverKind.Foliage, CoverRules.EncodeTop(6f));
+                    if ((w - new Vector2(26f, 32f)).sqrMagnitude < 0.3f * 0.3f)
+                        r.SetCover(i, CoverKind.Trunk, CoverRules.EncodeTop(5f));
+                }
+            }
+            var style = new MapStyle { WaterHeight = -1000f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Foliage = true, Structures = true };
+            var whole = new MapRaster(4 * tile, 4 * tile, mpp, origin);
+            Paint(whole);
+            Color32[] wholeOut = Compose(whole, style);
+            int worst = 0, rimNearEdge = 0;
+            // The inner tiles: their borders lie inside the big map, so its own outer edge doesn't count.
+            for (int ty = 1; ty <= 2; ty++)
+            for (int tx = 1; tx <= 2; tx++)
+            {
+                MapRaster raster = grid.NewRaster(new TileKey(tx, ty));
+                Paint(raster);
+                Color32[] cut = grid.Crop(Compose(raster, style));
+                for (int y = 0; y < tile; y++)
+                for (int x = 0; x < tile; x++)
+                {
+                    int gx = tx * tile + x, gy = ty * tile + y, g = gy * whole.Width + gx;
+                    Color32 a = cut[y * tile + x], b = wholeOut[g];
+                    worst = Mathf.Max(worst, Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b))));
+                    int alpha = whole.CanopyAlphaAt(g);
+                    if (alpha > 0 && alpha < 255 && (x < 3 || y < 3 || x >= tile - 3 || y >= tile - 3))
+                        rimNearEdge++;
+                }
+            }
+            Check(rimNearEdge > 0 && worst == 0,
+                $"a canopy cut by a tile edge shades the same on both sides (worst difference {worst}, soft rim pixels by an edge {rimNearEdge})");
         }
 
         private static void InPlaceMatchesFull(MapStyle before, MapStyle after, string what) => InPlaceMatchesFull(Covered, before, after, what);
