@@ -35,10 +35,8 @@ namespace Minimap.Dev
             const int w = 6, h = 4;
             Color32[] sat = RcPixels(w * h, 1), cut = RcPixels(w * h, 2), satB = RcPixels(w * h, 3), cutB = RcPixels(w * h, 4);
             string dir = Path.Combine(Path.GetTempPath(), "hm_rendercache_" + Guid.NewGuid().ToString("N").Substring(0, 8));
-            Func<Color32[], int, int, byte[]> old = RenderCache.Encode;
             try
             {
-                RenderCache.Encode = (px, pw, ph) => TestPng(px, pw, ph, -1, true);
                 string path = Path.Combine(dir, "pair.png");
                 RenderCache.SaveTo(path, sat, cut, w, h);
                 RcWaitSaved();
@@ -85,7 +83,6 @@ namespace Minimap.Dev
             }
             finally
             {
-                RenderCache.Encode = old;
                 try { Directory.Delete(dir, true); } catch (Exception) { }
             }
         }

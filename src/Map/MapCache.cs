@@ -115,13 +115,18 @@ namespace Minimap
         /// Writes a whole file or nothing: to a temp file first, then moved over the old one. A quit or crash mid-save
         /// leaves the old file (or none), never a cut-off one; a leftover temp file is tidied by <see cref="PruneTiles"/>.
         /// </summary>
-        internal static void WriteAtomic(string path, byte[] bytes)
+        internal static void WriteAtomic(string path, byte[] bytes) =>
+            WriteAtomic(path, s => s.Write(bytes, 0, bytes.Length));
+
+        /// <summary>As <see cref="WriteAtomic(string, byte[])"/>, with the file's bytes written by <paramref name="write"/> as they are made.</summary>
+        internal static void WriteAtomic(string path, Action<Stream> write)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string temp = path + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + TempSuffix;
             try
             {
-                File.WriteAllBytes(temp, bytes);
+                using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024))
+                    write(file);
                 if (!File.Exists(path))
                 {
                     File.Move(temp, path);
@@ -172,6 +177,19 @@ namespace Minimap
             });
         }
 
+        /// <summary>
+        /// Prunes <paramref name="folder"/> on the calling worker, unless a prune is already running (one at a time,
+        /// shared with <see cref="PruneTilesInBackground"/>). Returns whether it ran.
+        /// </summary>
+        internal static bool TryPruneNow(string folder, long limitBytes)
+        {
+            if (System.Threading.Interlocked.CompareExchange(ref _pruning, 1, 0) != 0)
+                return false;
+            try { PruneFolder(folder, limitBytes); }
+            finally { System.Threading.Interlocked.Exchange(ref _pruning, 0); }
+            return true;
+        }
+
         /// <summary>Deletes the oldest saved tiles until the tile folder is under <paramref name="limitBytes"/>.</summary>
         internal static void PruneTiles(long limitBytes)
         {
@@ -205,7 +223,7 @@ namespace Minimap
             }
             catch (Exception e)
             {
-                Plugin.Log.LogWarning($"Could not tidy the saved maps in {Path.GetFileName(folder)}: {e.Message}");
+                Plugin.Log?.LogWarning($"Could not tidy the saved maps in {Path.GetFileName(folder)}: {e.Message}");
             }
         }
 

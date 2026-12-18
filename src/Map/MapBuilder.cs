@@ -103,6 +103,12 @@ namespace Minimap
         private static int _fetchGeneration = -1, _fetchWater;
         /// <summary>The level whose render failed on this hole: not tried again until the level moves.</summary>
         private static int _failedGeneration = -1, _failedWater;
+        /// <summary>How often the current fetch's render pair was dropped (it is redone once, see <see cref="RetryRender"/>).</summary>
+        private static int _renderDrops;
+        /// <summary>The hole that has had renders at hand (loaded or made): later levels' renders are not saved.</summary>
+        private static int _firstRendersGeneration = -1;
+        /// <summary>Tries at a dropped whole-hole render pair for one level: the first and one redo.</summary>
+        private const int RenderTries = 2;
         private static readonly Stopwatch RenderTime = new Stopwatch();
         private static bool _renderTimeLogged;
 
@@ -926,6 +932,13 @@ namespace Minimap
                     _cutJob = CutoutJob.Start(pair.With, pair.Without);
                     return;
                 }
+                if (RetryRender(pair.Failed, SceneRender.Works, _renderDrops))
+                {
+                    _renderDrops++;
+                    _renderPair = SceneRender.Request(_drawnRect, _drawnWidth, _drawnHeight, generation, water);
+                    RenderTime.Restart();
+                    return;
+                }
                 FetchFailed(generation, water, SceneRender.Works ? "it could not be rendered" : null);
                 return;
             }
@@ -940,8 +953,12 @@ namespace Minimap
                     FetchFailed(generation, water, $"its trees and structures could not be cut out ({cut.Error.Message})");
                     return;
                 }
-                // Saved as the satellite picture and the cut-out; never changed after this, so the saving worker reads them safely.
-                RenderCache.Save(RenderKey(water), cut.Satellite, cut.Cutout, _drawnWidth, _drawnHeight);
+                // Saved as the satellite picture and the cut-out, only for the hole's first renders (the level a returning
+                // player most likely sees first) and never while that hole's last save still runs. Never changed after
+                // this, so the saving worker reads them safely.
+                if (SaveWholeRenders(_firstRendersGeneration != generation))
+                    RenderCache.SaveHole(RenderCache.HoleKey(HoleContext.SceneName, Application.version, HoleContext.Cup, _drawnMpp),
+                                         RenderKey(water), cut.Satellite, cut.Cutout, _drawnWidth, _drawnHeight);
                 KeepRenders(cut.Satellite, cut.Cutout, water, generation);
                 return;
             }
@@ -949,8 +966,20 @@ namespace Minimap
                 return;
             _fetchGeneration = generation;
             _fetchWater = water;
+            _renderDrops = 0;
             _renderLoad = RenderCache.Start(RenderKey(water), _drawnWidth, _drawnHeight);
         }
+
+        /// <summary>Whether a hole's whole-map renders are saved: only its first ones (later water levels are rendered again when needed).</summary>
+        internal static bool SaveWholeRenders(bool firstForHole) => firstForHole;
+
+        /// <summary>Whether a failed whole-hole render pair is asked for again: once, if it was dropped (not broken) and renders still work.</summary>
+        internal static bool RetryRender(bool dropped, bool renderWorks, int dropsSoFar) =>
+            dropped && renderWorks && dropsSoFar + 1 < RenderTries;
+
+        /// <summary>Whether a failed level drops the renders at hand: yes when they show another level, so the old water is never composed.</summary>
+        internal static bool DropRendersAfterFailure(bool haveRenders, int rendersWater, int water) =>
+            haveRenders && rendersWater != water;
 
         private static string RenderKey(int water) =>
             RenderCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, _drawnMpp, water);
@@ -961,12 +990,23 @@ namespace Minimap
             _cutout = cutout;
             _rendersWater = water;
             _rendersGeneration = generation;
+            _firstRendersGeneration = generation;
             _renderVersion++;
         }
 
-        /// <summary>No renders for this level: the drawn map shows (said once a hole; nothing when the renders turned off, which says so itself).</summary>
+        /// <summary>
+        /// No renders for this level: the drawn map shows (said once a hole; nothing when the renders turned off, which
+        /// says so itself). Renders of another level are dropped, so the old water is not shown composed.
+        /// </summary>
         private static void FetchFailed(int generation, int water, string why)
         {
+            if (DropRendersAfterFailure(HaveRenders(generation), _rendersWater, water))
+            {
+                _satellite = null;
+                _cutout = null;
+                _rendersGeneration = -1;
+                _renderVersion++;
+            }
             bool first = _failedGeneration != generation;
             _failedGeneration = generation;
             _failedWater = water;
@@ -977,6 +1017,7 @@ namespace Minimap
         private static void DropFetch()
         {
             _renderLoad = null; // its worker finishes on its own
+            _renderPair?.Fail(); // abandoned: a pair still queued is skipped, one in flight lands without being copied
             _renderPair = null;
             _cutJob = null;
         }
@@ -993,6 +1034,7 @@ namespace Minimap
             _satellite = null;
             _cutout = null;
             _rendersGeneration = -1;
+            _firstRendersGeneration = -1;
             _failedGeneration = -1;
             _fetchGeneration = -1;
             _composedPixels = null;

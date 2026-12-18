@@ -20,6 +20,8 @@ namespace Minimap
     internal static class CoverLayers
     {
         private static bool _broken;
+        /// <summary>The game's layers couldn't be read: <see cref="Current"/> stays empty for the session.</summary>
+        private static bool _readFailed;
         private static bool _reportedMissing;
         private static bool _hasCache;
         private static int _cacheGeneration;
@@ -40,7 +42,11 @@ namespace Minimap
             }
         }
 
-        /// <summary>The masks for this hole; read from the game once per hole, since it is asked once per map or tile build.</summary>
+        /// <summary>
+        /// The masks for this hole; read from the game once per hole, since it is asked once per map or tile build. Still
+        /// read after the sampled trees and structures are turned off by a failure of their own (the overhead renders use
+        /// the masks too); empty for the session once reading them has failed.
+        /// </summary>
         internal static CoverMasks Current
         {
             get
@@ -48,7 +54,7 @@ namespace Minimap
                 if (_hasCache && _cacheGeneration == HoleContext.Generation)
                     return _cache;
                 CoverMasks masks = default;
-                if (!_broken)
+                if (!_readFailed)
                 {
                     try
                     {
@@ -59,6 +65,7 @@ namespace Minimap
                     }
                     catch (Exception e)
                     {
+                        _readFailed = true;
                         Disable($"Can't read the game's layers ({e.GetType().Name}: {e.Message}), so trees and structures are not drawn on the map.");
                         return default;
                     }
@@ -109,6 +116,7 @@ namespace Minimap
         internal static void ResetForTests()
         {
             _broken = false;
+            _readFailed = false;
             _reportedMissing = false;
             _hasCache = false;
             TestReader = null;

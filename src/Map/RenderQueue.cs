@@ -49,7 +49,10 @@ namespace Minimap
 
         internal int Count => _pairs.Count;
 
-        /// <summary>Queues the render, or returns the identical queued one; replaced requests are marked failed.</summary>
+        /// <summary>
+        /// Queues the render, or returns the identical queued one; replaced requests are marked failed. A queued one
+        /// already failed (abandoned by whoever asked for it) is replaced, never handed out again.
+        /// </summary>
         internal RenderPair Add(RenderPair pair)
         {
             for (int i = 0; i < _pairs.Count; i++)
@@ -57,7 +60,7 @@ namespace Minimap
                 RenderPair queued = _pairs[i];
                 if (!queued.SameView(pair))
                     continue;
-                if (queued.WaterKey == pair.WaterKey && queued.Generation == pair.Generation)
+                if (!queued.Failed && queued.WaterKey == pair.WaterKey && queued.Generation == pair.Generation)
                     return queued;
                 queued.Fail();
                 _pairs[i] = pair;

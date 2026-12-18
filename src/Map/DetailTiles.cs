@@ -623,7 +623,8 @@ namespace Minimap
             _compose?.Cancel();
             _compose = null;
             _load = null;
-            _pair = null; // a pair in flight lands unwatched
+            _pair?.Fail(); // abandoned: a pair still queued is skipped, one in flight lands without being copied
+            _pair = null;
             _cut = null;
             _drawn = null;
             _satellite = null;

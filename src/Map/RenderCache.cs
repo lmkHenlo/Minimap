@@ -16,11 +16,7 @@ namespace Minimap
         internal const string SatellitePart = "satellite";
         internal const string CutoutPart = "cutout";
 
-        /// <summary>Turns a PNG's pixels (bottom row first) into file bytes; tests replace it (Unity's encoder needs the engine).</summary>
-        internal static Func<Color32[], int, int, byte[]> Encode = (pixels, w, h) =>
-            ImageConversion.EncodeArrayToPNG(pixels, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, (uint)w, (uint)h);
-
-        /// <summary>Whole-hole renders live here, kept under <see cref="FolderLimitBytes"/> by <see cref="PruneInBackground"/>.</summary>
+        /// <summary>Whole-hole renders live here, kept under <see cref="FolderLimitBytes"/> after each save (see <see cref="SaveHoleTo"/>).</summary>
         internal static string Folder => FolderUnder(MapCache.Folder);
 
         /// <summary>The render folder inside a map cache folder.</summary>
@@ -32,7 +28,14 @@ namespace Minimap
             KeyFor(RenderVersion, scene, gameVersion, cup, metresPerPixel, waterKey);
 
         internal static string KeyFor(int version, string scene, string gameVersion, Vector3 cup, float metresPerPixel, int waterKey) =>
-            MapCache.Key(scene, gameVersion, cup, metresPerPixel, version) + "_w" + waterKey;
+            HoleKeyFor(version, scene, gameVersion, cup, metresPerPixel) + "_w" + waterKey;
+
+        /// <summary>The hole's part of <see cref="Key"/>, the same at every water level: one save per hole runs at a time.</summary>
+        internal static string HoleKey(string scene, string gameVersion, Vector3 cup, float metresPerPixel) =>
+            HoleKeyFor(RenderVersion, scene, gameVersion, cup, metresPerPixel);
+
+        private static string HoleKeyFor(int version, string scene, string gameVersion, Vector3 cup, float metresPerPixel) =>
+            MapCache.Key(scene, gameVersion, cup, metresPerPixel, version);
 
         /// <summary>Where a whole-hole render pair (one file, see <see cref="SaveTo"/>) is kept.</summary>
         internal static string PathFor(string key) => PathIn(Folder, key);
@@ -48,45 +51,82 @@ namespace Minimap
 
         private static int _pending;
         private static int _warned;
+        private static readonly System.Collections.Generic.HashSet<string> SavingHoles = new System.Collections.Generic.HashSet<string>();
 
         /// <summary>Saves still running on a worker (tests wait for zero).</summary>
         internal static int Pending => System.Threading.Volatile.Read(ref _pending);
 
-        /// <summary>Saves a hole's pair on a worker; the arrays must not change until it is done.</summary>
-        internal static void Save(string key, Color32[] satellite, Color32[] cutout, int width, int height) =>
-            SaveTo(PathFor(key), satellite, cutout, width, height);
+        /// <summary>
+        /// Saves a hole's whole-map pair on a worker, then prunes the render folder; the arrays must not change until it
+        /// is done. Returns false (nothing saved) while an earlier save for the same hole is still running.
+        /// </summary>
+        internal static bool SaveHole(string holeKey, string key, Color32[] satellite, Color32[] cutout, int width, int height) =>
+            SaveHoleTo(Folder, holeKey, key, satellite, cutout, width, height, FolderLimitBytes);
+
+        /// <summary>
+        /// <see cref="SaveHole"/> into <paramref name="folder"/>: written as <see cref="PathIn"/>, then the folder is pruned to
+        /// <paramref name="limitBytes"/> (skipped if a prune is already running; the next save tidies it).
+        /// </summary>
+        internal static bool SaveHoleTo(string folder, string holeKey, string key, Color32[] satellite, Color32[] cutout,
+                                        int width, int height, long limitBytes)
+        {
+            lock (SavingHoles)
+            {
+                if (SavingHoles.Contains(holeKey))
+                    return false;
+                SavingHoles.Add(holeKey);
+            }
+            bool queued = Queue(PathIn(folder, key), satellite, cutout, width, height, () =>
+            {
+                try { MapCache.TryPruneNow(folder, limitBytes); }
+                finally { lock (SavingHoles) SavingHoles.Remove(holeKey); }
+            });
+            if (!queued)
+                lock (SavingHoles) SavingHoles.Remove(holeKey);
+            return queued;
+        }
 
         /// <summary>
         /// Saves the pair as ONE file, so a load can never see half of one save and half of another: an RGBA PNG
         /// <paramref name="width"/> wide and 2 x <paramref name="height"/> tall, the satellite rows first, then the cut-out rows.
+        /// Written row by row from the two arrays (no combined copy); the arrays must not change until it is done.
         /// </summary>
-        internal static void SaveTo(string path, Color32[] satellite, Color32[] cutout, int width, int height)
+        internal static void SaveTo(string path, Color32[] satellite, Color32[] cutout, int width, int height) =>
+            Queue(path, satellite, cutout, width, height, null);
+
+        private static bool Queue(string path, Color32[] satellite, Color32[] cutout, int width, int height, Action after)
         {
             if (satellite == null || cutout == null || satellite.Length != width * height || cutout.Length != width * height)
             {
                 if (System.Threading.Interlocked.Exchange(ref _warned, 1) == 0)
-                    Plugin.Log.LogWarning("Could not save a map render: its pixel arrays are missing or the wrong size.");
-                return;
+                    Plugin.Log?.LogWarning("Could not save a map render: its pixel arrays are missing or the wrong size.");
+                return false;
             }
             System.Threading.Interlocked.Increment(ref _pending);
             System.Threading.ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
                 {
-                    var both = new Color32[width * height * 2];
-                    Array.Copy(satellite, 0, both, 0, satellite.Length);
-                    Array.Copy(cutout, 0, both, satellite.Length, cutout.Length);
-                    MapCache.WriteAtomic(path, Encode(both, width, height * 2));
+                    MapCache.WriteAtomic(path, s => PngEncoder.WriteStacked(s, satellite, cutout, width, height));
                 }
                 catch (Exception e)
                 {
-                    Plugin.Log.LogWarning($"Could not save the map render {Path.GetFileName(path)}: {e.Message}");
+                    Plugin.Log?.LogWarning($"Could not save the map render {Path.GetFileName(path)}: {e.Message}");
+                }
+                try
+                {
+                    after?.Invoke();
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log?.LogWarning($"Could not tidy the saved map renders: {e.Message}");
                 }
                 finally
                 {
                     System.Threading.Interlocked.Decrement(ref _pending);
                 }
             });
+            return true;
         }
 
         /// <summary>Starts loading a hole's render pair on a worker.</summary>
@@ -133,23 +173,12 @@ namespace Minimap
                     Missing = true;
                     return;
                 }
-                if (!PngDecoder.TryDecode(File.ReadAllBytes(_path), out Color32[] both, out int w, out int h))
+                if (!PngDecoder.TryDecodeStacked(File.ReadAllBytes(_path), Width, Height, out Color32[] sat, out Color32[] cut, out string why))
                 {
-                    Error = "not a PNG the mod can read";
+                    Error = why;
                     Missing = true;
                     return;
                 }
-                int n = Width * Height;
-                if (w != Width || h != Height * 2 || both.Length != n * 2)
-                {
-                    Error = $"saved at {w}x{h}, wanted {Width}x{Height * 2}";
-                    Missing = true;
-                    return;
-                }
-                var sat = new Color32[n];
-                var cut = new Color32[n];
-                Array.Copy(both, 0, sat, 0, n);
-                Array.Copy(both, n, cut, 0, n);
                 Satellite = sat;
                 Cutout = cut;
             }

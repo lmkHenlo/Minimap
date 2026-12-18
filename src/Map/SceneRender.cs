@@ -12,8 +12,9 @@ namespace Minimap
     /// Renders world rects from straight above with a hidden orthographic camera under a fixed light, twice in one
     /// frame (the scenery with and without the trees and structures), and reads both pictures back without stalling
     /// the frame. At most one pair per frame, only when asked (never every frame). Only draws pictures on this
-    /// machine: every render setting touched is put back in the same call. If rendering can't work here it says so
-    /// once and stays off for the session; callers then show the plain drawn map.
+    /// machine: every render setting touched is put back in the same call. If rendering can't work here (or reading
+    /// renders back fails again and again) it says so once and stays off for the session; callers then show the plain
+    /// drawn map. A single failed readback only drops that pair.
     /// </summary>
     internal static class SceneRender
     {
@@ -23,10 +24,69 @@ namespace Minimap
         private static GameObject _cameraObject;
         private static Camera _camera;
         private static bool _broken;
+        private static int _readbackErrors;
+        /// <summary>Whether this graphics device reads textures back without stalling: 0 not asked yet, 1 yes, 2 no.</summary>
+        private static int _asyncReadback;
 
-        /// <summary>Whether overhead renders can be made: the game members exist, the layers are known, and no render has failed.</summary>
+        /// <summary>Readback errors in a session that turn the renders off; fewer only drop their pairs.</summary>
+        internal const int MaxReadbackErrors = 3;
+
+        /// <summary>
+        /// Whether overhead renders can be made: the game members exist, the device can read renders back, the layers
+        /// are known (read directly, so a failure of the older sampled trees-and-structures pass doesn't stop the
+        /// renders), and rendering hasn't been turned off.
+        /// </summary>
         internal static bool Works =>
-            !_broken && GameAccess.FeatureWorks(GameAccess.SceneRenderFeature) && CoverLayers.Works;
+            !_broken && GameAccess.FeatureWorks(GameAccess.SceneRenderFeature) && WorksFrom(false, true, AsyncReadback, CoverLayers.Current);
+
+        /// <summary>See <see cref="Works"/>: all of these must hold, and the trees, structures and raised layers must all be found.</summary>
+        internal static bool WorksFrom(bool broken, bool featureWorks, bool asyncReadback, CoverMasks cover) =>
+            !broken && featureWorks && asyncReadback && cover.Foliage != 0 && cover.Solid != 0 && cover.Raised != 0;
+
+        /// <summary>Whether the <paramref name="errors"/>-th readback error of the session turns the renders off.</summary>
+        internal static bool ReadbackErrorDisables(int errors) => errors >= MaxReadbackErrors;
+
+        /// <summary>
+        /// What a landing readback does: nothing for a pair already failed, replaced or abandoned (not even the copy); drop
+        /// a pair for an earlier hole; count an error; turn renders off for the wrong size; else copy the pixels.
+        /// </summary>
+        internal static Readback OnLanded(bool failed, bool stale, bool hasError, int length, int expected)
+        {
+            if (failed)
+                return Readback.Ignore;
+            if (stale)
+                return Readback.Drop;
+            if (hasError)
+                return Readback.Error;
+            return length == expected ? Readback.Copy : Readback.WrongSize;
+        }
+
+        /// <summary>Asked once: a device without async readback would leave every render waiting, so the map stays drawn.</summary>
+        private static bool AsyncReadback
+        {
+            get
+            {
+                if (_asyncReadback == 0)
+                {
+                    bool ok;
+                    try
+                    {
+                        ok = ReadSupportsAsyncReadback();
+                    }
+                    catch (Exception)
+                    {
+                        ok = false;
+                    }
+                    _asyncReadback = ok ? 1 : 2;
+                    if (!ok)
+                        Plugin.Log?.LogWarning("This graphics device can't read renders back without stalling, so the map shows the plain drawn style.");
+                }
+                return _asyncReadback == 1;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool ReadSupportsAsyncReadback() => SystemInfo.supportsAsyncGPUReadback;
 
         /// <summary>
         /// Asks for a render of the world rect at w × h for this generation and water level. Returns the pair to
@@ -181,25 +241,35 @@ namespace Minimap
         {
             try
             {
-                if (pair.Failed)
-                    return; // cleared or failed while in flight: dropped, never shown
-                if (pair.Generation != HoleContext.Generation)
+                bool failed = pair.Failed, stale = pair.Generation != HoleContext.Generation;
+                bool error = !failed && !stale && request.hasError;
+                NativeArray<Color32> data = default;
+                int length = 0;
+                if (!failed && !stale && !error)
                 {
-                    Drop(pair);
-                    return;
+                    data = request.GetData<Color32>();
+                    length = data.Length;
                 }
-                if (request.hasError)
+                switch (OnLanded(failed, stale, error, length, pair.Width * pair.Height))
                 {
-                    Drop(pair);
-                    Disable("An overhead render couldn't be read back, so the map shows the plain drawn style.");
-                    return;
-                }
-                NativeArray<Color32> data = request.GetData<Color32>();
-                if (data.Length != pair.Width * pair.Height)
-                {
-                    Drop(pair);
-                    Disable($"An overhead render came back the wrong size ({data.Length} pixels for {pair.Width} x {pair.Height}), so the map shows the plain drawn style.");
-                    return;
+                    case Readback.Ignore:
+                        InFlight.Remove(pair); // cleared, replaced or abandoned while in flight: never copied or shown
+                        return;
+                    case Readback.Drop:
+                        Drop(pair);
+                        return;
+                    case Readback.Error:
+                        Drop(pair);
+                        _readbackErrors++;
+                        if (ReadbackErrorDisables(_readbackErrors))
+                            Disable($"Overhead renders couldn't be read back ({_readbackErrors} times), so the map shows the plain drawn style.");
+                        else
+                            Plugin.Log?.LogInfo("An overhead render couldn't be read back; it is dropped and asked for again.");
+                        return;
+                    case Readback.WrongSize:
+                        Drop(pair);
+                        Disable($"An overhead render came back the wrong size ({length} pixels for {pair.Width} x {pair.Height}), so the map shows the plain drawn style.");
+                        return;
                 }
                 var px = new Color32[pair.Width * pair.Height];
                 data.CopyTo(px);
@@ -342,4 +412,7 @@ namespace Minimap
             }
         }
     }
+
+    /// <summary>What a landing readback does (see <see cref="SceneRender.OnLanded"/>).</summary>
+    internal enum Readback { Ignore, Drop, Error, WrongSize, Copy }
 }
