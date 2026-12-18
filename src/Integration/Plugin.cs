@@ -11,7 +11,7 @@ namespace Minimap
         public const string Guid = "com.lmkhenlo.minimap";
         public const string Name = "Minimap";
         /// <summary>The only place the version is written; AssemblyInfo.cs uses it.</summary>
-        public const string Version = "0.1.0";
+        public const string Version = "0.1.1";
 
         internal static ManualLogSource Log;
         internal static Harmony Harmony;
@@ -433,8 +433,9 @@ namespace Minimap
             }
             var mouse = UnityEngine.InputSystem.Mouse.current;
             var pad = UnityEngine.InputSystem.Gamepad.current;
-            float notches = mouse != null ? FullMapZoom.Notches(mouse.scroll.ReadValue().y) : 0f;
-            float stick = pad != null ? pad.rightStick.ReadValue().y : 0f;
+            bool typing = TypingCheck.Typing;
+            float notches = mouse != null ? FullMapZoom.Notches(TypingGate.Zoom(mouse.scroll.ReadValue().y, typing)) : 0f;
+            float stick = pad != null ? TypingGate.Zoom(pad.rightStick.ReadValue().y, typing) : 0f;
             _fullMapZoom.Update(true, notches, stick, Time.unscaledDeltaTime, _fullMap.MetresAcross);
             _view.FullMap = FullMap.Zoomed(_fullMap, _fullMapZoom.Zoom, _view.State.FollowedWorld);
             _view.SetLayout(FullMap.PanelRect(_fullMap.PanelSize, canvas, Settings.FullMapPosition.Value));

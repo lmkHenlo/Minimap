@@ -52,6 +52,7 @@ namespace Minimap
         internal const string PlaceHooksFeature = "finding item boxes, checkpoints and jump pads without searching the scene";
         internal const string HudHookFeature = "finding the game's wind readout without searching the scene";
         internal const string AimLineFeature = "the watched player's aim line";
+        internal const string TypingFeature = "ignoring the minimap's keys while the chat or dev console is open";
         internal const string FullMapZoomFeature = "pausing swing pitch and gamepad look while the full map is up";
 
         /// <summary>The game's pitch check, a compiler-named local function of PlayerInput.Update (its number changes between builds).</summary>
@@ -99,6 +100,10 @@ namespace Minimap
             new Need("InputManager", "CurrentModeMask", Kind.Property, MenuInputFeature),
             new Need("InputModeExtensions", "HasMode", Kind.Method, MenuInputFeature),
             new Need("InputMode", "Paused", Kind.StaticField, MenuInputFeature),
+            new Need("InputManager", "CurrentModeMask", Kind.Property, TypingFeature),
+            new Need("InputModeExtensions", "HasMode", Kind.Method, TypingFeature),
+            new Need("InputMode", "TextChat", Kind.StaticField, TypingFeature),
+            new Need("InputMode", "DevConsole", Kind.StaticField, TypingFeature),
             new Need("PlayerInput", "Update", Kind.Method, InputBlockFeature),
             new Need("PlayerInfo", "Movement", Kind.Property, InputBlockFeature),
             new Need("PlayerMovement", "moveVector2d", Kind.Field, InputBlockFeature, "UnityEngine.Vector2"),

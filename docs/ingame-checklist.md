@@ -8,7 +8,7 @@ Install for testing: build with `pwsh ./build.ps1 -BepInExCore "<r2modman profil
 
 ## Task 1: Loads
 
-- [ ] `LogOutput.log` shows `Minimap 0.1.0 loaded.` and no `Not found in this version of the game` lines.
+- [ ] `LogOutput.log` shows `Minimap 0.1.1 loaded.` and no `Not found in this version of the game` lines.
 - [ ] `BepInEx/config/com.lmkhenlo.minimap.cfg` exists with the defaults (EditLayoutKey = F7, Units = Metres, ShowRibbon = false, ShowReachFan = false).
 - [ ] With the defaults, no shot line or reach area appears, the map does not zoom out while lined up, and CARRY (or ROLL) still shows under the map while lined up. Switch `ShowRibbon` and `ShowReachFan` on for the shot line and reach area checks below.
 
@@ -157,3 +157,13 @@ With `DebugDumpKey` set:
 - [ ] Join someone else's lobby as a client (not the host): other players and their balls appear on the map.
 - [ ] Quit to the menu during a hole's overview (while its map is building). Later, play that hole again: the map is complete, with no grey band.
 - [ ] Hit a shot: the reach area hides while the ball flies and comes back around the ball where it stops.
+
+## Typing (0.1.1)
+
+- [ ] Open the text chat and type a message with a C in it (and F7, if you can): the full map does not open, layout editing does not start, and the chat gets every letter. Send it: C opens the full map again.
+- [ ] With `FullMapMode = Toggle`, open the full map, then open the chat: the map stays open, and the mouse wheel does not zoom it while you type. Close the chat: the wheel zooms again.
+- [ ] Hold C for the full map, then open the chat with C still held: the full map closes.
+- [ ] Open the dev console and type a C: the full map does not open.
+- [ ] Open a BepInEx config editor and type a C into a text field: the full map does not open. Close the editor and press C in play: the full map opens (focus left in the closed editor does not block it).
+- [ ] After typing in a BepInEx config editor and closing it, press F7 to edit the layout, then F7 again: editing ends.
+- [ ] `LogOutput.log` has no `The minimap's keys can't check` lines.

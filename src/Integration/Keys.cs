@@ -7,20 +7,21 @@ namespace Minimap
 {
     /// <summary>
     /// Keys named in the settings (for example "F7", "M" or "Digit1"), read from the Input System's keyboard, and gamepad
-    /// buttons (for example "LeftStickPress" or "Select"), read from the current gamepad.
+    /// buttons (for example "LeftStickPress" or "Select"), read from the current gamepad. None of them count while the
+    /// player is typing in the chat, the dev console or a text box (<see cref="TypingCheck"/>).
     /// </summary>
     internal static class Keys
     {
         private static readonly Dictionary<string, Key> Parsed = new Dictionary<string, Key>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, GamepadButton?> ParsedButtons = new Dictionary<string, GamepadButton?>(StringComparer.OrdinalIgnoreCase);
 
-        internal static bool Pressed(string name) => TryKey(name, out Key key) && Keyboard.current[key].wasPressedThisFrame;
+        internal static bool Pressed(string name) => !TypingCheck.Typing && TryKey(name, out Key key) && Keyboard.current[key].wasPressedThisFrame;
 
-        internal static bool Held(string name) => TryKey(name, out Key key) && Keyboard.current[key].isPressed;
+        internal static bool Held(string name) => !TypingCheck.Typing && TryKey(name, out Key key) && Keyboard.current[key].isPressed;
 
-        internal static bool ButtonPressed(string name) => TryButton(name, out Gamepad pad, out GamepadButton b) && pad[b].wasPressedThisFrame;
+        internal static bool ButtonPressed(string name) => !TypingCheck.Typing && TryButton(name, out Gamepad pad, out GamepadButton b) && pad[b].wasPressedThisFrame;
 
-        internal static bool ButtonHeld(string name) => TryButton(name, out Gamepad pad, out GamepadButton b) && pad[b].isPressed;
+        internal static bool ButtonHeld(string name) => !TypingCheck.Typing && TryButton(name, out Gamepad pad, out GamepadButton b) && pad[b].isPressed;
 
         /// <summary>
         /// Reads a gamepad button name: the Input System's names (South, Select, DpadUp, LeftShoulder...) or

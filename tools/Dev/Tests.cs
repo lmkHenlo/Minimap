@@ -49,6 +49,7 @@ namespace Minimap.Dev
             LayoutTests();
             ReviewFixTests();
             EditInputTests();
+            TypingGateTests();
             FrameGateTests();
             GuardedStepTests();
             BakeFailureTests();
