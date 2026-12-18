@@ -13,7 +13,7 @@ namespace Minimap
     internal static class MapBuilder
     {
         /// <summary>Bumped whenever the map looks different for the same samples, so old saved maps are not reused.</summary>
-        private const int StyleVersion = 5; // 2: smooth edges; 3: metre-scale blends, no outlines, edge shadow, new palette; 4: pools; 5: trees and structures
+        private const int StyleVersion = 6; // 2: smooth edges; 3: metre-scale blends, no outlines, edge shadow, new palette; 4: pools; 5: trees and structures; 6: soft canopy, ground-coloured structures, close-up trunks
 
         /// <summary>The shown map: a GPU-only RenderTexture filled in pieces, or a Texture2D where that is unavailable.</summary>
         internal static Texture Current { get; private set; }

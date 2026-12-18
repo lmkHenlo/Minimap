@@ -171,7 +171,8 @@ namespace Minimap.Dev
             Check(GreenShare(At(shown, 3, 3)) > GreenShare(ground) + 0.01f && Brightness(At(shown, 3, 3)) < Brightness(ground),
                 $"foliage darkens the ground and tints it a little greener ({At(shown, 3, 3)} on {ground})");
             Check(!Same(At(shown, 12, 3), ground) && Brightness(At(shown, 12, 3)) > Brightness(ground), "a raised piece is tinted");
-            Check(Same(At(shown, 3, 12), Scaled(ground, 0.45f)), "a trunk is drawn as the ground x 0.45");
+            Check(Same(At(Compose(Covered(), CoverStyle(foliage: false)), 3, 12), Scaled(ground, 0.45f)) && Same(At(shown, 3, 12), ground),
+                "a trunk is drawn as the ground x 0.45 (with leaves off; at this zoom with leaves on it is ground)");
             Check(Same(At(shown, 0, 15), ground), "ground without cover is unchanged");
             Check(Same(At(Compose(Covered(), CoverStyle(structures: false)), 8, 8), ground) &&
                   Same(At(Compose(Covered(), CoverStyle(foliage: false)), 3, 3), ground) &&
@@ -361,6 +362,19 @@ namespace Minimap.Dev
                 "nor with structures off");
             Check(Same(Compose(TrunkInCanopy(true), CoverStyle(foliage: false))[centre], Scaled(ground, 0.45f)), "leaves off: the trunk is drawn");
             Check(Same(Compose(TrunkInCanopy(true), CoverStyle(foliage: false, structures: false))[centre], ground), "both off: ground");
+
+            // Trunk dots only up close: at 0.5 m/px a bare trunk with leaves on is ground; at 0.25 m/px, or with leaves off, a dot.
+            Check(Near(MapRaster.TrunkDetailMetresPerPixel, 0.3f), "trunk dots show at 0.3 m/px or finer");
+            MapRaster Lone(float mpp)
+            {
+                MapRaster t = FlatAt(32, mpp);
+                t.SetCover(16 * 32 + 16, CoverKind.Trunk, CoverRules.EncodeTop(5f));
+                return t;
+            }
+            int lone = 16 * 32 + 16;
+            Check(Same(Compose(Lone(0.5f), CoverStyle())[lone], ground) && Same(Compose(Lone(0.25f), CoverStyle())[lone], Scaled(ground, 0.45f)) &&
+                  Same(Compose(Lone(0.5f), CoverStyle(foliage: false))[lone], Scaled(ground, 0.45f)),
+                "trunk dots only up close or with leaves off");
 
             // Water: the soft rim (pixels with no leaves of their own) goes under with its canopy, in place as in full.
             MapRaster rimmed = SquareCanopy();

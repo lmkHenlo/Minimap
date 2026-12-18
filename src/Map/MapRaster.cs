@@ -54,6 +54,9 @@ namespace Minimap
         private const float CanopyShading = 0.12f;
         // Structures: the ground half desaturated, then this much darker; shading from the tops; edge darker again.
         private const float StructureDesaturate = 0.5f, StructureDarken = 0.62f, StructureShading = 0.15f, StructureEdgeDarken = 0.7f;
+        /// <summary>Trunk dots are drawn only at this many metres per pixel or finer (zoomed in close), unless leaves are off.</summary>
+        internal const float TrunkDetailMetresPerPixel = 0.3f;
+
         /// <summary>Trunks and thin poles drawn as themselves: the ground this much darker.</summary>
         private const float TrunkDarken = 0.45f;
         /// <summary>What a canopy multiplies its ground's red, green and blue by: darker and a little greener.</summary>
@@ -938,7 +941,8 @@ namespace Minimap
         /// <summary>
         /// How a pixel with cover or canopy is drawn. The canopy shows when leaves are on and the highest leaves'
         /// top within the canopy radius is above the water; leaves are only ever drawn as the canopy, and a trunk or
-        /// pole well under it (canopy over half strength) is too, so trees show no trunk dots. Other cover is drawn as
+        /// pole well under it (canopy over half strength) is too, so trees show no trunk dots. With leaves on, a trunk is
+        /// otherwise drawn only when zoomed in close (<see cref="TrunkDetailMetresPerPixel"/>); farther out it is ground or canopy. Other cover is drawn as
         /// itself when its setting is on and its top is above the water (a raised piece's light tint then goes over the
         /// canopy there, if any), else the canopy over it (if any) shows.
         /// Depends on nothing but the pixel itself, so an in-place recolour need not look at neighbours.
@@ -953,7 +957,8 @@ namespace Minimap
                 return canopy ? CoverAsCanopy : CoverHidden;
             if (canopy && (kind == CoverKind.Trunk || kind == CoverKind.Pole) && _canopy[i] > 127)
                 return CoverAsCanopy;
-            if (kind != CoverKind.None && CoverRules.Shown(kind, style.Foliage, style.Structures) &&
+            bool farTrunk = kind == CoverKind.Trunk && style.Foliage && MetresPerPixel > TrunkDetailMetresPerPixel;
+            if (!farTrunk && kind != CoverKind.None && CoverRules.Shown(kind, style.Foliage, style.Structures) &&
                 !CoverRules.Submerged(ground, _coverTop[i], level))
                 return canopy && kind == CoverKind.Raised ? CoverOverCanopy : CoverDrawn;
             return canopy ? CoverAsCanopy : CoverHidden;

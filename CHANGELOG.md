@@ -11,8 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Trees, bushes and plants are drawn on the hole map as darker green canopies at their real size (`ShowFoliage`).
-- Structures (cranes, parked cars, boulders, cabins) are drawn as grey-brown outlines with a dark edge, tree trunks as dark dots once they are at least a map pixel in radius (about two pixels across; they appear as you zoom in), and lampposts and other thin posts as dots at any zoom. Raised pieces such as bridges, sidewalks and barriers are tinted light stone. Trunks, poles and raised pieces follow `ShowStructures`. Trees and structures are hidden once the water or lava rises past their top; a structure standing in water but taller than it is still drawn.
+- Trees, bushes and plants are drawn on the hole map as soft, darker green patches with gentle shading, at their real size (`ShowFoliage`).
+- Structures (cranes, parked cars, boulders, cabins) and large rocks are drawn as a darker, less saturated version of the ground they stand on, with shaded edges. Small rocks, pebbles, props and short posts are left out. Tree trunks show as dark dots only when zoomed in close (or with leaves off), and lampposts and other tall thin posts as dots. Raised pieces such as bridges, sidewalks and barriers are tinted light stone. Trunks, poles and raised pieces follow `ShowStructures`. Trees and structures are hidden once the water or lava rises past their top; a structure standing in water but taller than it is still drawn.
 - On a hole's first visit the ground map appears as before, then the trees and structures are added and the map is saved, so later visits load it complete. Saved maps from 0.1.0 are rebuilt once. Changing either setting applies from the next hole and rebuilds that hole's saved map once.
 
 ### Changed

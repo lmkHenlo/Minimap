@@ -181,7 +181,10 @@ With `DebugDumpKey` set:
 
 Switch `9. Troubleshooting > LogTimings` on for the timing checks. Delete a hole's saved map, or play a hole for the first time, to see the first-visit steps.
 
-- [ ] Copse: tree and bush canopies are darker green and about their real size on the map. Zoom in: trunk dots appear once a trunk is a map pixel in radius (about two pixels across), and they never look enlarged.
+- [ ] Copse: forests are soft darker-green patches with gentle shading (no hexagons or blocky edges) and no trunk dots inside the trees. Zoom in close: trunk dots appear only in a close-up, and never look enlarged.
+- [ ] Beaches and rocky ground: no pebble confetti; big rocks stay as darker, desaturated ground colour with shaded edges.
+- [ ] Crosswalk: lampposts show as dots; benches and short posts are gone.
+- [ ] Compare against the first playtest screenshot: trees and structures look like part of the painted map.
 - [ ] Crosswalk: barriers and sidewalks are tinted light stone across their whole surface (not just a thin ring at their edges), lampposts and poles are dots at any zoom (none showing through roofs or bridges above them), cranes are grey-brown outlines with a dark edge, parked cars are drawn, and traffic is not.
 - [ ] A lava hole: structures vanish exactly as the lava rises past their top; a structure standing in the lava or water but taller than it is still drawn.
 - [ ] A night hole: trees and structures use the night colours, like the ground.
