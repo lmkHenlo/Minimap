@@ -86,6 +86,10 @@ namespace Minimap
             _camera = null;
         }
 
+        /// <summary>Turns the renders off for the session (when their per-frame step is turned off after an error).</summary>
+        internal static void TurnOff() =>
+            Disable("Overhead renders stopped after an error, so the map shows the plain drawn style.");
+
         /// <summary>Turns the renders off until the game restarts, and says why once.</summary>
         private static void Disable(string reason)
         {
@@ -129,15 +133,15 @@ namespace Minimap
                     Render(cam, without, withoutRt);
                 }
                 InFlight.Add(pair);
-                RenderTexture a = withRt, b = withoutRt;
+                // Handed over one at a time: once a readback is started its callback owns the texture.
+                Read(pair, withRt, true);
                 withRt = null;
+                Read(pair, withoutRt, false);
                 withoutRt = null;
-                Read(pair, a, true);
-                Read(pair, b, false);
             }
             finally
             {
-                // Only left set if something threw before the readbacks took them over.
+                // Whatever wasn't handed to a readback (something threw first) is released here.
                 Release(withRt);
                 Release(withoutRt);
             }
@@ -147,7 +151,18 @@ namespace Minimap
         {
             var desc = new RenderTextureDescriptor(w, h, RenderTextureFormat.ARGB32, 24) { sRGB = true, msaaSamples = 1 };
             var rt = new RenderTexture(desc) { hideFlags = HideFlags.HideAndDontSave };
-            rt.Create();
+            bool made = false;
+            try
+            {
+                made = rt.Create();
+            }
+            finally
+            {
+                if (!made)
+                    Release(rt);
+            }
+            if (!made)
+                throw new InvalidOperationException($"couldn't make a {w} x {h} render texture");
             return rt;
         }
 
@@ -158,19 +173,9 @@ namespace Minimap
             RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = target });
         }
 
-        /// <summary>Starts the readback of one layer; the texture is released when it lands, whatever happens.</summary>
-        private static void Read(RenderPair pair, RenderTexture rt, bool with)
-        {
-            try
-            {
-                AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32, request => Landed(pair, rt, with, request));
-            }
-            catch
-            {
-                Release(rt);
-                throw;
-            }
-        }
+        /// <summary>Starts the readback of one layer; once started, the texture is released when it lands, whatever happens.</summary>
+        private static void Read(RenderPair pair, RenderTexture rt, bool with) =>
+            AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32, request => Landed(pair, rt, with, request));
 
         private static void Landed(RenderPair pair, RenderTexture rt, bool with, AsyncGPUReadbackRequest request)
         {
@@ -313,19 +318,26 @@ namespace Minimap
 
             public void Dispose()
             {
-                RenderSettings.fog = _fog;
-                RenderSettings.ambientMode = _ambientMode;
-                RenderSettings.ambientLight = _ambient;
-                QualitySettings.lodBias = _lodBias;
-                QualitySettings.maximumLODLevel = _maxLod;
-                if (_urp != null)
-                    _urp.shadowDistance = _shadowDistance;
-                if (_sun != null)
+                // The sun is put back in its own block, so a failure there or in the global settings can't skip the other.
+                try
                 {
-                    _sun.transform.rotation = _sunRotation;
-                    _sun.color = _sunColour;
-                    _sun.intensity = _sunIntensity;
-                    _sun.enabled = _sunEnabled;
+                    RenderSettings.fog = _fog;
+                    RenderSettings.ambientMode = _ambientMode;
+                    RenderSettings.ambientLight = _ambient;
+                    QualitySettings.lodBias = _lodBias;
+                    QualitySettings.maximumLODLevel = _maxLod;
+                    if (_urp != null)
+                        _urp.shadowDistance = _shadowDistance;
+                }
+                finally
+                {
+                    if (_sun != null)
+                    {
+                        _sun.transform.rotation = _sunRotation;
+                        _sun.color = _sunColour;
+                        _sun.intensity = _sunIntensity;
+                        _sun.enabled = _sunEnabled;
+                    }
                 }
             }
         }

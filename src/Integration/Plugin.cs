@@ -195,7 +195,7 @@ namespace Minimap
                 new GuardedStep("reading the shot estimate", EstimateReader.Sync),
                 new GuardedStep("reach area", _fan.Update),
                 new GuardedStep("minimap toggle key", ToggleKey),
-                new GuardedStep("overhead renders", SceneRender.Tick, SceneRender.Clear),
+                new GuardedStep("overhead renders", SceneRender.Tick, SceneRender.TurnOff),
             };
             _createStep = new GuardedStep("creating the minimap", CreateView, TurnViewOff);
             _lateSteps = new[]
