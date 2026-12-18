@@ -13,7 +13,7 @@ namespace Minimap
     internal static class MapBuilder
     {
         /// <summary>Bumped whenever the map looks different for the same samples, so old saved maps are not reused.</summary>
-        private const int StyleVersion = 4; // 2: smooth edges; 3: metre-scale blends, no outlines, edge shadow, new palette; 4: pools
+        private const int StyleVersion = 5; // 2: smooth edges; 3: metre-scale blends, no outlines, edge shadow, new palette; 4: pools; 5: trees and structures
 
         /// <summary>The shown map: a GPU-only RenderTexture filled in pieces, or a Texture2D where that is unavailable.</summary>
         internal static Texture Current { get; private set; }
@@ -195,10 +195,12 @@ namespace Minimap
             Hillshade = Settings.Hillshade.Value,
             Boundary = Settings.ShowBoundary.Value,
             Night = HoleContext.IsNight,
+            Foliage = Settings.ShowFoliage.Value && CoverLayers.Works,
+            Structures = Settings.ShowStructures.Value && CoverLayers.Works,
         };
 
         internal static int StyleKey(MapStyle s) =>
-            StyleVersion * 8 + (s.Hillshade ? 1 : 0) + (s.Boundary ? 2 : 0) + (s.Night ? 4 : 0);
+            StyleVersion * 32 + (s.Hillshade ? 1 : 0) + (s.Boundary ? 2 : 0) + (s.Night ? 4 : 0) + (s.Foliage ? 8 : 0) + (s.Structures ? 16 : 0);
 
         private static void LoadOrBake()
         {

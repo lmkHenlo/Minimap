@@ -28,6 +28,8 @@ namespace Minimap.Dev
             Check(Settings.AutoZoomWhileAiming.Value, "auto zoom on");
             Check(Settings.Hillshade.Value, "hillshade on");
             Check(Settings.ShowBoundary.Value, "boundary on");
+            Check(Settings.ShowFoliage.Value && Settings.ShowStructures.Value, "trees and structures are on by default");
+            Check(Settings.ShowFoliage.Definition.Section == "4. Map" && Settings.ShowStructures.Definition.Section == "4. Map", "both in the Map section");
             Check(Settings.ShowOtherPlayers.Value, "other players on");
             Check(!Settings.TeammatesOnly.Value, "teammates-only off");
             Check(!Settings.ShowOtherBalls.Value, "other balls off");

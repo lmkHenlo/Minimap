@@ -72,6 +72,14 @@ namespace Minimap.Dev
             foreach (bool _ in flooded.Steps(new Stopwatch(), 1000f)) { }
             Check(Same(flooded.Output[32 * 64 + 32], Palette.Water(OutOfBoundsHazard.Water, false)), "a higher water level floods the middle");
 
+            // StyleKeySeparatesCover
+            var plain = new MapStyle { Hillshade = true, Boundary = true };
+            var cover = plain; cover.Foliage = true; cover.Structures = true;
+            Check(MapBuilder.StyleKey(plain) != MapBuilder.StyleKey(cover), "maps with and without cover are saved apart");
+            Check(MapBuilder.StyleKey(plain) != 4 * 8 + 3, "no 0.1.x saved map (style version 4) is reused");
+            var onlyF = plain; onlyF.Foliage = true; var onlyS = plain; onlyS.Structures = true;
+            Check(MapBuilder.StyleKey(onlyF) != MapBuilder.StyleKey(onlyS), "each setting has its own saved map");
+
             // CacheKeyChangesWithInputs
             var cup = new Vector3(10f, 5f, 20f);
             string key = MapCache.Key("Course1_Hole3", "1.5.0-850", cup, 0.75f, 7);

@@ -43,6 +43,8 @@ namespace Minimap
         internal static ConfigEntry<bool> AutoZoomWhileAiming;
         internal static ConfigEntry<bool> Hillshade;
         internal static ConfigEntry<bool> ShowBoundary;
+        internal static ConfigEntry<bool> ShowFoliage;
+        internal static ConfigEntry<bool> ShowStructures;
 
         internal static ConfigEntry<bool> ShowOwnBall;
         internal static ConfigEntry<bool> ShowOtherPlayers;
@@ -136,6 +138,10 @@ namespace Minimap
                 "Shade slopes so hills and dips show on the map. Applies from the next hole.");
             ShowBoundary = BindOne(SectionMap, "ShowBoundary", true,
                 "Shade a narrow band (about 2 m) just inside the edge of the playable area. Applies from the next hole.");
+            ShowFoliage = BindOne(SectionMap, "ShowFoliage", true,
+                "Draw trees, bushes and plants on the map. Applies from the next hole.");
+            ShowStructures = BindOne(SectionMap, "ShowStructures", true,
+                "Draw structures (buildings, vehicles, poles, rocks), tree trunks and raised pieces such as bridges and sidewalks on the map. Applies from the next hole.");
 
             ShowOwnBall = BindOne(SectionMarkers, "ShowOwnBall", true,
                 "Show your own ball.");

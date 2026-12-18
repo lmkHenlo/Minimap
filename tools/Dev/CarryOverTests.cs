@@ -98,7 +98,9 @@ namespace Minimap.Dev
             Settings.Bind(cfg);
             var bound = new HashSet<ConfigDefinition>(cfg.Keys);
             var targets = new HashSet<ConfigDefinition>(SettingsCarryOver.Moves.Select(m => D(m.NewSection, m.NewKey)));
-            Check(bound.SetEquals(targets) && SettingsCarryOver.Moves.Length == bound.Count, "every setting has exactly one move from 0.1.0");
+            var addedSince010 = new HashSet<ConfigDefinition> { D(Settings.SectionMap, "ShowFoliage"), D(Settings.SectionMap, "ShowStructures") };
+            bound.ExceptWith(addedSince010);
+            Check(bound.SetEquals(targets) && SettingsCarryOver.Moves.Length == bound.Count, "every setting has exactly one move from 0.1.0 (settings added later have none)");
             File.Delete(path);
 
             File.WriteAllText(path,

@@ -16,6 +16,10 @@ namespace Minimap
         /// <summary>Shade the ground just inside the playable area's edge.</summary>
         internal bool Boundary;
         internal bool Night;
+        /// <summary>Draw trees, bushes and plants.</summary>
+        internal bool Foliage;
+        /// <summary>Draw structures, trunks, poles and raised pieces.</summary>
+        internal bool Structures;
     }
 
     /// <summary>
