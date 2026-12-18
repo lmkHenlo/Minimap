@@ -30,7 +30,7 @@ namespace Minimap.Dev
             Check(!TileGrid.ShouldShow(0.49f, 0.125f, 800f, 860f, true), "well below the off point they go");
 
             // Layout: tiles of 256 px on a grid starting at the whole-hole map's corner.
-            var grid = new TileGrid(new Rect(100f, 200f, 1000f, 700f), 0.25f);
+            var grid = new TileGrid(new Rect(100f, 200f, 1000f, 700f), 0.25f, false);
             Check(Near(grid.TileMetres, 64f), "a 256 px tile at 0.25 m per pixel is 64 m");
             Check(grid.Columns == 16 && grid.Rows == 11, $"1000 x 700 m needs 16 x 11 tiles ({grid.Columns} x {grid.Rows})");
             Rect t = grid.TileRect(new TileKey(2, 1));
@@ -39,11 +39,24 @@ namespace Minimap.Dev
             Check(tr.Width == 256 + 2 * grid.Apron && tr.Rows == tr.Width, "a tile's raster has a border for edge work");
             Check(Near(tr.OriginWorld.x, 228f - grid.Apron * 0.25f) && Near(tr.OriginWorld.y, 264f - grid.Apron * 0.25f),
                 "the border sits outside the tile");
-            Check(grid.Apron * 0.25f >= MapRaster.ReachMetres && new TileGrid(new Rect(0f, 0f, 100f, 100f), TileGrid.FinestLevel).Apron * TileGrid.FinestLevel >= MapRaster.ReachMetres,
+            var finest = new TileGrid(new Rect(0f, 0f, 100f, 100f), TileGrid.FinestLevel, false);
+            Check(grid.Apron * 0.25f >= MapRaster.ReachMetres && finest.Apron * TileGrid.FinestLevel >= MapRaster.ReachMetres,
                 "the border covers everything an edge pixel looks at (blends and shading are measured in metres)");
+            // Leaves shown: the border also covers the canopy's softening, 2R + 1 px with R = 1.5 m in whole pixels.
+            bool canopyCovered = true;
+            foreach (float level in new[] { TileGrid.FinestLevel, 0.0625f, 0.125f, 0.25f, 0.5f, 1f, 2f })
+            {
+                int r = Mathf.Max(1, Mathf.RoundToInt(MapRaster.CanopySoftMetres / level));
+                var leafy = new TileGrid(new Rect(0f, 0f, 100f, 100f), level, true);
+                canopyCovered &= leafy.Apron * level >= MapRaster.ReachPixels(level, true) * level && leafy.Apron >= 2 * r + 2 &&
+                                 leafy.Apron >= new TileGrid(new Rect(0f, 0f, 100f, 100f), level, false).Apron;
+            }
+            Check(canopyCovered, "with leaves shown the border covers the canopy's softening at every level");
+            Check(grid.Apron == 7 && finest.Apron == 35 && new TileGrid(new Rect(0f, 0f, 100f, 100f), 0.0625f, false).Apron == 19,
+                $"leaves off: the border is as before (0.25 m: {grid.Apron}, 1/32 m: {finest.Apron})");
 
             // Which tiles to build: those the view's circle touches, nearest first, inside the map.
-            var big = new TileGrid(new Rect(0f, 0f, 1024f, 1024f), 1f);
+            var big = new TileGrid(new Rect(0f, 0f, 1024f, 1024f), 1f, false);
             var wanted = new List<TileKey>();
             big.Wanted(new Vector2(300f, 300f), 10f, wanted);
             Check(wanted.Count == 1 && wanted[0].Equals(new TileKey(1, 1)), "a small view inside one tile wants just that tile");
@@ -68,7 +81,7 @@ namespace Minimap.Dev
             var origin = new Vector2(10f, 20f);
             const float mpp = 0.5f;
             var field = new Rect(origin.x, origin.y, 4 * 16 * mpp, 3 * 16 * mpp);
-            var small = new TileGrid(field, mpp, 16);
+            var small = new TileGrid(field, mpp, false, 16);
             var polygon = new List<IReadOnlyList<Vector2>> { new List<Vector2> { origin + new Vector2(3f, 2f), origin + new Vector2(29f, 5f), origin + new Vector2(25f, 22f), origin + new Vector2(4f, 20f), origin + new Vector2(3f, 2f) } };
             var style = new MapStyle { WaterHeight = 4.2f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Boundary = true };
             var whole = new MapRaster(4 * 16, 3 * 16, mpp, origin);

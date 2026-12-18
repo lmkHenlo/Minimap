@@ -54,12 +54,12 @@ namespace Minimap
         private const float CanopyShading = 0.12f;
         /// <summary>What a canopy multiplies its ground's red, green and blue by: darker and a little greener.</summary>
         private const float CanopyTintR = 0.62f, CanopyTintG = 0.74f, CanopyTintB = 0.62f;
-        private const float GroundReachMetres = ShadeSpanMetres > BlendMetres / 2f ? ShadeSpanMetres : BlendMetres / 2f;
         /// <summary>
-        /// The furthest (metres) composing a pixel looks at its neighbours' samples: the ground's blends and shading, or a
-        /// canopy's softening (two blur passes, so twice its width).
+        /// The furthest (metres) composing a pixel looks at its neighbours' ground samples (blends and shading). With
+        /// leaves shown the canopy's softening reaches further: 2R + 1 pixels, R being <see cref="CanopySoftMetres"/>
+        /// rounded to whole pixels, so about twice <see cref="CanopySoftMetres"/>; <see cref="ReachPixels"/> has both.
         /// </summary>
-        internal const float ReachMetres = 2f * CanopySoftMetres > GroundReachMetres ? 2f * CanopySoftMetres : GroundReachMetres;
+        internal const float ReachMetres = ShadeSpanMetres > BlendMetres / 2f ? ShadeSpanMetres : BlendMetres / 2f;
 
         internal readonly int Width;
         internal readonly int Rows;
@@ -82,7 +82,7 @@ namespace Minimap
         internal bool HasCover => _cover != null;
         private byte[] _cover;
         private byte[] _coverTop;
-        // How the last drawing showed each pixel's cover or canopy (CoverHidden, CoverDrawn or CoverAsCanopy); made by composing.
+        // How the last drawing showed each pixel's cover or canopy (CoverHidden, CoverDrawn, CoverAsCanopy or CoverOverCanopy); made by composing.
         private byte[] _coverUp;
         /// <summary>Not drawn: its setting is off, its top is under the water, or there is none.</summary>
         private const byte CoverHidden = 0;
@@ -93,6 +93,8 @@ namespace Minimap
         /// them, a trunk or pole well under them, or other cover under the rim that is not drawn itself.
         /// </summary>
         private const byte CoverAsCanopy = 2;
+        /// <summary>A raised piece drawn as itself under the canopy's soft rim: its light tint over the canopy colour.</summary>
+        private const byte CoverOverCanopy = 3;
 
         // The soft canopy, rebuilt by composing when the cover changed since (_canopyStale). Only foliage counts.
         private bool _canopyStale = true;
@@ -102,7 +104,10 @@ namespace Minimap
         private ushort[] _canopyField;
         /// <summary>How much canopy each pixel shows (0..255): the blurred coverage, re-thresholded.</summary>
         private byte[] _canopy;
-        /// <summary>The highest leaves' top (as <see cref="CoverRules.EncodeTop"/>) within the canopy radius: the canopy goes under with it.</summary>
+        /// <summary>
+        /// The highest leaves' top (as <see cref="CoverRules.EncodeTop"/>) within twice the canopy radius (as far as the
+        /// blur reaches, so every pixel with canopy has leaves to go by): the canopy goes under with it.
+        /// </summary>
         private byte[] _canopyTop;
         // Scratch for the canopy passes: a strip of lines in and out, and one padded line for the max filter.
         private int[] _stripIn, _stripOut, _lineMax, _lineFrom, _lineTo;
@@ -302,15 +307,16 @@ namespace Minimap
         /// <summary>How much soft canopy pixel <paramref name="i"/> showed when last composed with cover on (0..255).</summary>
         internal byte CanopyAlphaAt(int i) => _hasCanopy ? _canopy[i] : (byte)0;
 
-        private bool CanopyHere(int i) => _hasCanopy && _canopy[i] != 0;
+        /// <summary>Whether pixel <paramref name="i"/> has canopy (built for the current cover, and not nothing there).</summary>
+        private bool CanopyHere(int i) => _hasCanopy && !_canopyStale && _canopy[i] != 0;
 
         /// <summary>The canopy radius in pixels: <see cref="CanopySoftMetres"/>, never under one pixel.</summary>
         private static int CanopyRadiusPixels(float mpp) => Mathf.Max(1, Mathf.RoundToInt(CanopySoftMetres / mpp));
 
         /// <summary>
         /// Works out the soft canopy from the leaves: their coverage blurred by two box passes of the canopy radius and
-        /// re-thresholded (smoothstep 0.3..0.7), and the highest leaves' top within the radius. Whole-raster passes, run
-        /// only when the cover changed; the arrays are kept for the next time.
+        /// re-thresholded (smoothstep 0.3..0.7), and the highest leaves' top within twice the radius. Whole-raster passes,
+        /// run only when leaves are shown and the cover changed; the arrays are kept for the next time.
         /// </summary>
         private void BuildCanopy()
         {
@@ -332,7 +338,7 @@ namespace Minimap
                 _canopyTop = new byte[n];
                 _canopyField = new ushort[n];
             }
-            int line = Mathf.Max(Width, Rows), padded = line + 2 * _canopyRadius;
+            int line = Mathf.Max(Width, Rows), padded = line + 4 * _canopyRadius;
             if (_stripIn == null || _stripIn.Length < CanopyStrip * line || _lineMax.Length < padded)
             {
                 _stripIn = new int[CanopyStrip * line];
@@ -403,7 +409,7 @@ namespace Minimap
                 for (int j = 0; j < count; j++)
                 {
                     if (max)
-                        MaxLine(src, dst, j * len, len);
+                        MaxLine(src, dst, j * len, len, 2 * _canopyRadius);
                     else
                         BlurLine(src, dst, j * len, len);
                 }
@@ -447,12 +453,12 @@ namespace Minimap
         }
 
         /// <summary>
-        /// The highest value within the canopy radius along one line, in time independent of the radius (van Herk /
-        /// Gil-Werman: running maxima within blocks of the window's width).
+        /// The highest value within <paramref name="r"/> pixels along one line, in time independent of the radius (van
+        /// Herk / Gil-Werman: running maxima within blocks of the window's width).
         /// </summary>
-        private void MaxLine(int[] src, int[] dst, int off, int len)
+        private void MaxLine(int[] src, int[] dst, int off, int len, int r)
         {
-            int r = _canopyRadius, w = 2 * r + 1, padded = len + 2 * r;
+            int w = 2 * r + 1, padded = len + 2 * r;
             int[] buf = _lineMax, from = _lineFrom, to = _lineTo;
             // Tops are never negative, so zeros beyond the ends leave the maxima alone.
             for (int p = 0; p < padded; p++)
@@ -514,15 +520,19 @@ namespace Minimap
         private static float BlendRadiusPixels(float mpp) => Mathf.Max(BlendMetres / 2f / mpp, 1f);
 
         /// <summary>
-        /// Pixels round an area that composing it reads (speckle clean-up, blending, shading, canopy softening): a tile
-        /// built with this much border comes out exactly as the same area of one big map.
+        /// Pixels round an area that composing it reads (speckle clean-up, blending, shading and, with
+        /// <paramref name="canopy"/> for leaves shown, canopy softening): a tile built with this much border comes out
+        /// exactly as the same area of one big map.
         /// </summary>
-        internal static int ReachPixels(float mpp)
+        internal static int ReachPixels(float mpp, bool canopy)
         {
             int blend = Mathf.CeilToInt(BlendRadiusPixels(mpp) + 0.5f) - 1 + 1; // + the clean-up's own neighbour
             int shade = Mathf.CeilToInt(ShadeSpanMetres / mpp) + 1;               // + bilinear's next sample
-            int canopy = 2 * CanopyRadiusPixels(mpp) + 1;                          // two blur passes + the canopy shading's next pixel
-            return Mathf.Max(Mathf.Max(blend, shade), canopy) + 1;
+            int reach = Mathf.Max(blend, shade);
+            // Two blur passes (and the tops' filter) reach 2R; the canopy shading reads the next pixel.
+            if (canopy)
+                reach = Mathf.Max(reach, 2 * CanopyRadiusPixels(mpp) + 1);
+            return reach + 1;
         }
 
         /// <summary>The world x/z at the centre of pixel (x, y).</summary>
@@ -604,7 +614,7 @@ namespace Minimap
             bool coverOn = CoverOn(style);
             if (coverOn && (_coverUp == null || _coverUp.Length != Width * Rows))
                 _coverUp = new byte[Width * Rows];
-            if (coverOn && _canopyStale)
+            if (coverOn && style.Foliage && _canopyStale)
                 BuildCanopy(); // whole-raster passes, on the worker, only after the cover changed
             int done = 0;
             for (int y = 0; y < Rows; y++)
@@ -907,7 +917,8 @@ namespace Minimap
         /// How a pixel with cover or canopy is drawn. The canopy shows when leaves are on and the highest leaves'
         /// top within the canopy radius is above the water; leaves are only ever drawn as the canopy, and a trunk or
         /// pole well under it (canopy over half strength) is too, so trees show no trunk dots. Other cover is drawn as
-        /// itself when its setting is on and its top is above the water, else the canopy over it (if any) shows.
+        /// itself when its setting is on and its top is above the water (a raised piece's light tint then goes over the
+        /// canopy there, if any), else the canopy over it (if any) shows.
         /// Depends on nothing but the pixel itself, so an in-place recolour need not look at neighbours.
         /// </summary>
         private byte CoverUpAt(int x, int y, int i, MapStyle style)
@@ -922,7 +933,7 @@ namespace Minimap
                 return CoverAsCanopy;
             if (kind != CoverKind.None && CoverRules.Shown(kind, style.Foliage, style.Structures) &&
                 !CoverRules.Submerged(ground, _coverTop[i], level))
-                return CoverDrawn;
+                return canopy && kind == CoverKind.Raised ? CoverOverCanopy : CoverDrawn;
             return canopy ? CoverAsCanopy : CoverHidden;
         }
 
@@ -1180,6 +1191,8 @@ namespace Minimap
         {
             if (_coverUp[i] == CoverAsCanopy)
                 return CanopyColour(x, y, i, ground);
+            if (_coverUp[i] == CoverOverCanopy)
+                return Blend(CanopyColour(x, y, i, ground), c.Raised, 0.35f);
             switch ((CoverKind)_cover[i])
             {
                 case CoverKind.Structure:

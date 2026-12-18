@@ -309,7 +309,8 @@ namespace Minimap
             float level = _level;
             _active = Levels.Get(level, () => new LevelTiles
             {
-                Grid = new TileGrid(extent, level),
+                // The style key includes the leaves setting, so the grid is made again when it changes.
+                Grid = new TileGrid(extent, level, MapBuilder.CurrentStyle().Foliage),
                 Tiles = new TileLru<Tile>(Capacity, t => Object.Destroy(t.Texture)),
                 HoleKey = MapCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, level, style),
             }, out bool made);

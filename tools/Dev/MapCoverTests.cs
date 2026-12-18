@@ -296,10 +296,58 @@ namespace Minimap.Dev
             InPlaceMatchesFull(RimAcrossBlocks, CoverStyle(water: 14f), CoverStyle(water: 11f), "and comes back");
             Color32[] shortUnder = Compose(RimAcrossBlocks(), CoverStyle(water: 14f));
             Check(Same(shortUnder[52 * 64 + 56], water) && !Same(shortUnder[52 * 64 + 41], water), "the short tree is under, the tall one is not");
-            // The canopy's top is the highest leaves' within its radius (2 px here): the gap at x = 49 is within reach of
-            // the tall tree (x 47), the short tree's x = 51 is not.
-            Check(!Same(shortUnder[52 * 64 + 49], water) && Same(shortUnder[52 * 64 + 51], water),
+            // The canopy's top is the highest leaves' within the blur's reach (twice the radius, 4 px here): x = 51 is
+            // within reach of the tall tree (x 47), the short tree's x = 52 is not.
+            Check(!Same(shortUnder[52 * 64 + 51], water) && Same(shortUnder[52 * 64 + 52], water),
                 "the rim between them goes under with the nearest taller leaves only");
+
+            // A concave rim: leaves all round a 5 x 5 clearing (1 m/px, radius 2 px) give its centre some canopy with no
+            // leaves within the radius; it still goes by the leaves around it, not by its own flooded ground.
+            System.Func<MapRaster> clearing = () =>
+            {
+                MapRaster r = FlatAt(32, 1f);
+                Fill(r, 12, 12, 20, 20, CoverKind.Foliage, 6f);
+                for (int y = 14; y <= 18; y++)
+                for (int x = 14; x <= 18; x++)
+                    r.SetCover(y * 32 + x, CoverKind.None, 0);
+                return r;
+            };
+            MapRaster cleared = clearing();
+            Color32[] flooded = Compose(cleared, CoverStyle(water: 11f));
+            int glade = 16 * 32 + 16;
+            Check(cleared.Cover[glade] == 0 && cleared.CanopyAlphaAt(glade) > 0 && !Same(flooded[glade], water),
+                $"a clearing's soft centre keeps its canopy over flooded ground (alpha {cleared.CanopyAlphaAt(glade)})");
+            InPlaceMatchesFull(clearing, CoverStyle(water: 11f), CoverStyle(water: 16.5f), "and goes under with the leaves round it, in place as in full");
+
+            // A raised piece under the soft rim: its light tint over the canopy colour, not a light spot on bare ground.
+            System.Func<bool, MapRaster> rimRaised = raised =>
+            {
+                MapRaster r = SquareCanopy();
+                if (raised)
+                    r.SetCover(rim, CoverKind.Raised, CoverRules.EncodeTop(0.5f));
+                return r;
+            };
+            Color32 canopyRim = Compose(rimRaised(false), CoverStyle())[rim];
+            Color32 raisedRim = Compose(rimRaised(true), CoverStyle())[rim];
+            MapRaster bareRaised = FlatAt(32, 0.5f);
+            bareRaised.SetCover(rim, CoverKind.Raised, CoverRules.EncodeTop(0.5f));
+            Color32 raisedBare = Compose(bareRaised, CoverStyle())[rim];
+            Check(Brightness(raisedRim) > Brightness(canopyRim) && Brightness(raisedRim) < Brightness(raisedBare),
+                $"a raised piece under the rim is tinted over the canopy ({raisedRim}; canopy {canopyRim}, on bare ground {raisedBare})");
+            InPlaceMatchesFull(() => rimRaised(true), CoverStyle(water: 11f), CoverStyle(water: 25f), "and goes under the same way in place");
+
+            // Cover with no leaves at all: with structures off it draws exactly as no cover, leaves on or off.
+            System.Func<MapRaster> leafless = () =>
+            {
+                MapRaster r = Covered();
+                for (int i = 0; i < r.Cover.Length; i++)
+                    if (r.Cover[i] == (byte)CoverKind.Foliage)
+                        r.SetCover(i, CoverKind.None, 0);
+                return r;
+            };
+            Check(SameAll(Compose(leafless(), CoverStyle(structures: false)), Compose(Flat(16, 16, TerrainLayer.Fairway), CoverStyle(structures: false))) &&
+                  SameAll(Compose(leafless(), CoverStyle(foliage: false, structures: false)), Compose(Flat(16, 16, TerrainLayer.Fairway), CoverStyle(foliage: false, structures: false))),
+                "cover without leaves, structures off: the same picture as no cover");
 
             TileEdgeContinuous();
         }
@@ -310,7 +358,7 @@ namespace Minimap.Dev
             var origin = new Vector2(10f, 20f);
             const float mpp = 0.5f;
             const int tile = 16;
-            var grid = new TileGrid(new Rect(origin.x, origin.y, 4 * tile * mpp, 4 * tile * mpp), mpp, tile);
+            var grid = new TileGrid(new Rect(origin.x, origin.y, 4 * tile * mpp, 4 * tile * mpp), mpp, true, tile);
             // Canopies crossing the tile edges at x = 26 m and y = 36 m, 6 m tall, with a trunk in one.
             var trees = new[] { new Vector3(26f, 32f, 3f), new Vector3(22.5f, 36.5f, 2.5f), new Vector3(34f, 44f, 4f), new Vector3(30f, 36f, 1.5f) };
             void Paint(MapRaster r)

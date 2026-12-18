@@ -49,13 +49,14 @@ namespace Minimap
         private int ByDistance(TileKey a, TileKey b) =>
             (TileRect(a).center - _sortCentre).sqrMagnitude.CompareTo((TileRect(b).center - _sortCentre).sqrMagnitude);
 
-        internal TileGrid(Rect extent, float metresPerPixel, int tilePx = DefaultTilePx)
+        /// <param name="canopy">Leaves are shown: the apron also covers the canopy's softening.</param>
+        internal TileGrid(Rect extent, float metresPerPixel, bool canopy, int tilePx = DefaultTilePx)
         {
             Extent = extent;
             MetresPerPixel = metresPerPixel;
             TilePx = tilePx;
             TileMetres = tilePx * metresPerPixel;
-            Apron = MapRaster.ReachPixels(metresPerPixel) + 1;
+            Apron = MapRaster.ReachPixels(metresPerPixel, canopy) + 1;
             Columns = Mathf.Max(1, Mathf.CeilToInt(extent.width / TileMetres - 1e-4f));
             Rows = Mathf.Max(1, Mathf.CeilToInt(extent.height / TileMetres - 1e-4f));
         }
