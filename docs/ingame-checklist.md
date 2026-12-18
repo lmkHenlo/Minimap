@@ -90,7 +90,7 @@ With `DebugDumpKey` set:
 
 - [ ] Line up at your ball and press the debug key: the log's `Shot check: largest difference` is 0.05 m or less, for a full swing and for a putt, on 3 holes.
 - [ ] Walk away from your ball once it has stopped: the reach area appears around it, tinted by where full power lands.
-- [ ] The log shows one `Reach fan: 32 directions in N ms` line per change (new ball spot, pitch, club), not every frame, and N is under 2 ms. If it is not, set the `ReachAreaDirections` default to 16 and note it in the CHANGELOG.
+- [ ] The log shows one `Reach area: 32 directions in N ms` line per change (new ball spot, pitch, club), not every frame, and N is under 2 ms. If it is not, set the `ReachAreaDirections` default to 16 and note it in the CHANGELOG.
 - [ ] Frame time with the reach area showing and hidden differs by less than 0.1 ms.
 
 ## Task 9: Layout editing, info strip, units
@@ -172,5 +172,7 @@ With `DebugDumpKey` set:
 
 - [ ] Start the game with a 0.1.0 settings file that has some changed values (layout, `FullMapMode`, `ShowRibbon = true`, `ZoomMeters`). The log says `Moved N settings from Minimap 0.1.0 ...` (40 when the team colours were empty, 42 when both were set); every value is the same under its new section and name (`ShowShotLine`, `ZoomMetres`); `com.lmkhenlo.minimap.cfg.bak` holds the old file.
 - [ ] Restart: no `Moved` line, and the `.bak` file is unchanged.
+- [ ] A 0.1.0 file with `RedTeamColour = #FFD700` loads as `FFD700FF`, and red-team markers are gold.
+- [ ] `TeammatesOnly = true` in a match without teams: other players and their balls still show.
 - [ ] The file has sections `[1. General]` to `[9. Troubleshooting]` in that order, and no old sections (`[General]`, `[Advanced]` ...).
 - [ ] In an in-game config editor, the Minimap sections are in the same order as the file, and so are the settings inside each; the team colours show a colour picker.

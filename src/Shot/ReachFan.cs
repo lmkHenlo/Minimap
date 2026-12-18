@@ -104,7 +104,7 @@ namespace Minimap
                     Model.SetDirection(d, _yaws[d], _copy, HoleContext.Polygons);
                 }
                 if (Settings.DebugDumpKey.Value.Length > 0)
-                    Plugin.Log.LogInfo($"Reach fan: {_scheduledDirections} directions in {_timer.Elapsed.TotalMilliseconds:0.00} ms.");
+                    Plugin.Log.LogInfo($"Reach area: {_scheduledDirections} directions in {_timer.Elapsed.TotalMilliseconds:0.00} ms.");
             }
             catch (Exception e)
             {

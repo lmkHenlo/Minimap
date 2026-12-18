@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `TeammatesOnly` hid every other player in matches without teams (and while spectating); it now only applies in team matches.
 - The minimap's keys and gamepad buttons (layout editing, full map, hide, dump) and its zoom no longer act while you type in the text chat, the dev console or any text box. Typing a word with a C in it no longer opens the full map.
 
 ## [0.1.0] - 2026-12-11

@@ -36,8 +36,8 @@ namespace Minimap
             public override string ToString() => Member == null ? Type : Type + "." + Member;
         }
 
-        internal const string ShotFeature = "shot ribbon";
-        internal const string FanFeature = "reach fan";
+        internal const string ShotFeature = "shot line";
+        internal const string FanFeature = "reach area";
         internal const string MapFeature = "hole map";
         internal const string HazardSkipFeature = "skipping the game's level hazard check while reading terrain heights (used when building maps on holes with level hazards)";
         internal const string ViewFeature = "minimap view";

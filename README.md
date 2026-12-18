@@ -97,7 +97,7 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 3. Layout | HeightPercent | 22 | Height in percent of the screen height (10–60). |
 | 3. Layout | Aspect | 1.3333 | Width divided by height: 1.33 is 4:3, 1 is square, 0.75 is taller than wide. |
 | 3. Layout | Opacity | 0.9 | How solid the minimap is: 1 is fully solid, 0.2 is faint. |
-| 3. Layout | ResetLayout | false | Set to true to put the minimap back in its default place and size; it turns itself off. |
+| 3. Layout | ResetLayout | false | Set to true to put the minimap back in its default place and height; it turns itself off. |
 | 4. Map | RotateWithCamera | true | Turn the map with the camera; off keeps north up. |
 | 4. Map | ZoomMetres | 160 | Metres of the hole shown from top to bottom (60–600), whatever `Units` is set to. |
 | 4. Map | AutoZoomWhileAiming | true | Zoom out while lined up so the whole shot line fits. Needs `ShowShotLine`. |
@@ -105,7 +105,7 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 4. Map | ShowBoundary | true | Shade a narrow band (about 2 m) just inside the edge of the playable area. Applies from the next hole. |
 | 5. Markers | ShowOwnBall | true | Show your ball. |
 | 5. Markers | ShowOtherPlayers | true | Show other players. Off also hides their balls. |
-| 5. Markers | TeammatesOnly | false | In team matches, show only teammates and their balls. Needs `ShowOtherPlayers`. |
+| 5. Markers | TeammatesOnly | false | In team matches, show only teammates and their balls; other matches show everyone. Needs `ShowOtherPlayers`. |
 | 5. Markers | ShowOtherBalls | false | Show other players' balls. Needs `ShowOtherPlayers`. |
 | 5. Markers | EdgePointers | true | Keep the flag, your ball and teammates on the edge when they are off the map. |
 | 5. Markers | ShowItemBoxes | true | Show item boxes as small crates in the game's colours: blue-violet regular, salmon-orange mobility, yellow-orange jump; dimmed while refilling. |
@@ -115,7 +115,7 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 5. Markers | BlueTeamColour | 3E8EECFF | Colour of the blue team's markers and balls (RRGGBBAA; transparency is ignored). |
 | 6. Shot Line | ShowShotLine | false | Show the shot line while lined up. The carry readout under the map works either way. |
 | 6. Shot Line | ShowFlagTick | true | Mark the power that reaches the flag on the shot line. Needs `ShowShotLine`. |
-| 6. Shot Line | ShowReachArea | false | Show the reach area when away from your ball. |
+| 6. Shot Line | ShowReachArea | false | Show the reach area when you are away from your ball and it has stopped. |
 | 6. Shot Line | ReachAreaDirections | 32 | Directions the reach area is worked out in (8–64). More is smoother but takes more work. |
 | 7. Info Strip | ShowDistanceToPin, ShowWind, ShowCarry | true | What the strip under the map shows. |
 | 7. Info Strip | Units | Metres | `Metres` (wind in km/h) or `Yards` (wind in mph). |

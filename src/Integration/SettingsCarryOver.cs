@@ -81,8 +81,9 @@ namespace Minimap
 
         /// <summary>
         /// Renames the 0.1.0 lines in <paramref name="orphans"/> to their new names and returns how many moved.
-        /// A new name already present wins (the old line is dropped). Colours become BepInEx's RRGGBBAA form;
-        /// an empty colour is dropped so the new default applies, and an invalid one is dropped with a warning.
+        /// A new name already present wins (the old line is dropped, with a warning when its value differed). Colours become
+        /// BepInEx's RRGGBBAA form; an empty colour is dropped so the new default applies, and an invalid one is dropped with a
+        /// warning. Any other line left under a 0.1.0 section (a typo, say) is dropped too, so the old sections leave the file.
         /// </summary>
         internal static int Apply(Dictionary<ConfigDefinition, string> orphans, List<string> warnings)
         {
@@ -95,8 +96,12 @@ namespace Minimap
                 orphans.Remove(oldDef);
 
                 var newDef = new ConfigDefinition(m.NewSection, m.NewKey);
-                if (orphans.ContainsKey(newDef))
+                if (orphans.TryGetValue(newDef, out string kept))
+                {
+                    if (kept != value)
+                        warnings.Add($"{m.NewKey} = {value} under [{m.OldSection}] was ignored: [{m.NewSection}] already has {m.NewKey} = {kept}.");
                     continue;
+                }
                 if (m.Colour)
                 {
                     value = CarryColour(value, m.NewKey, warnings);
@@ -106,6 +111,8 @@ namespace Minimap
                 orphans[newDef] = value;
                 moved++;
             }
+            foreach (ConfigDefinition stray in orphans.Keys.Where(k => OldSections.Contains(k.Section)).ToList())
+                orphans.Remove(stray);
             return moved;
         }
 
@@ -119,6 +126,10 @@ namespace Minimap
             warnings.Add($"{settingName} '{value.Trim()}' from Minimap 0.1.0 is not a hex colour like #E8483E, so it is back to its default.");
             return null;
         }
+
+        /// <summary>Whether BepInEx found any 0.1.0 setting under its old name.</summary>
+        internal static bool HasOldSettings(Dictionary<ConfigDefinition, string> orphans) =>
+            Moves.Any(m => orphans.ContainsKey(new ConfigDefinition(m.OldSection, m.OldKey)));
 
         /// <summary>Whether a settings file still has any of 0.1.0's section headers.</summary>
         internal static bool HasOldSections(string text)
@@ -134,35 +145,10 @@ namespace Minimap
 
         /// <summary>
         /// Carries 0.1.0 settings over before <see cref="Settings.Bind"/> binds them, keeping the old file as a .bak copy.
-        /// Returns whether anything moved (the caller then saves the file so the old lines go).
+        /// Returns whether anything changed (the caller then saves the file so the old lines go).
         /// </summary>
         internal static bool Run(ConfigFile cfg)
         {
-            string path = cfg.ConfigFilePath;
-            string text;
-            try
-            {
-                text = File.Exists(path) ? File.ReadAllText(path) : "";
-            }
-            catch (Exception e)
-            {
-                Plugin.Log?.LogWarning($"Couldn't read the settings file to check for Minimap 0.1.0 settings ({e.Message}).");
-                return false;
-            }
-            if (!HasOldSections(text))
-                return false;
-
-            string backup = path + ".bak";
-            try
-            {
-                if (!File.Exists(backup))
-                    File.Copy(path, backup);
-            }
-            catch (Exception e)
-            {
-                Plugin.Log?.LogWarning($"Couldn't save a copy of the Minimap 0.1.0 settings as {Path.GetFileName(backup)} ({e.Message}).");
-            }
-
             Dictionary<ConfigDefinition, string> orphans = null;
             try
             {
@@ -172,19 +158,60 @@ namespace Minimap
             catch (Exception)
             {
             }
+
+            string path = cfg.ConfigFilePath;
+            string backup = path + ".bak";
             if (orphans == null)
             {
+                // Without BepInEx's list, the file's section headers are the only way to tell a 0.1.0 file.
+                if (!ReadsAsOld(path))
+                    return false;
+                string kept = Backup(path, backup);
                 Plugin.Log?.LogWarning("Couldn't carry over the settings from Minimap 0.1.0 (this BepInEx keeps them differently), so they are back to their defaults. " +
-                                       $"The old settings are in {Path.GetFileName(backup)} next to the settings file.");
+                                       $"The old settings are {kept}.");
                 return false;
             }
+            if (!HasOldSettings(orphans))
+                return false;
 
+            string where = Backup(path, backup);
             var warnings = new List<string>();
             int moved = Apply(orphans, warnings);
             foreach (string w in warnings)
                 Plugin.Log?.LogWarning(w);
-            Plugin.Log?.LogInfo($"Moved {moved} settings from Minimap 0.1.0 to their new sections and names. The old file is kept as {Path.GetFileName(backup)}.");
+            Plugin.Log?.LogInfo($"Moved {moved} {(moved == 1 ? "setting" : "settings")} from Minimap 0.1.0 to their new sections and names. The old settings are {where}.");
             return true;
+        }
+
+        private static bool ReadsAsOld(string path)
+        {
+            try
+            {
+                return File.Exists(path) && HasOldSections(File.ReadAllText(path));
+            }
+            catch (Exception e)
+            {
+                Plugin.Log?.LogWarning($"Couldn't read the settings file to check for Minimap 0.1.0 settings ({e.Message}).");
+                return false;
+            }
+        }
+
+        /// <summary>Copies the settings file to <paramref name="backup"/> unless one is there already; says where the old settings are.</summary>
+        private static string Backup(string path, string backup)
+        {
+            string name = Path.GetFileName(backup);
+            try
+            {
+                if (File.Exists(backup))
+                    return $"in the earlier copy, {name}, next to the settings file (it was not replaced)";
+                File.Copy(path, backup);
+                return $"kept in {name} next to the settings file";
+            }
+            catch (Exception e)
+            {
+                Plugin.Log?.LogWarning($"Couldn't save a copy of the Minimap 0.1.0 settings as {name} ({e.Message}).");
+                return "not kept (the copy failed)";
+            }
         }
     }
 }

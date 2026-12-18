@@ -153,6 +153,17 @@ namespace Minimap.Dev
             var noTeams = new OthersOptions { LocalTeam = Team.None, ShowOthers = true };
             ViewModel.Build(inputs, state, s => ViewModel.AddOthers(s, solo, noTeams, inputs.LocalPos));
             Check(CountKind(state, MarkerKind.Opponent) == 0 && CountKind(state, MarkerKind.Teammate) == 0, "without teams an invisible player is not drawn");
+
+            // Teammates-only applies in team matches only: without a team (free for all, or while spectating) everyone shows.
+            frame[0] = Snap(14, new Vector3(5f, 0f, 5f), team: Team.None);
+            frame[0].HasBall = true;
+            frame[0].Ball = new Vector3(3f, 0f, 3f);
+            var ffa = new PlayerTable();
+            ffa.Update(frame, 1, dt);
+            var ffaTeamOnly = new OthersOptions { LocalTeam = Team.None, ShowOthers = true, TeammatesOnly = true, ShowOtherBalls = true };
+            ViewModel.Build(inputs, state, s => ViewModel.AddOthers(s, ffa, ffaTeamOnly, inputs.LocalPos));
+            Check(CountKind(state, MarkerKind.Opponent) == 1 && CountKind(state, MarkerKind.OtherBall) == 1,
+                  "teammates-only does nothing outside team matches: other players and balls still show");
         }
     }
 }

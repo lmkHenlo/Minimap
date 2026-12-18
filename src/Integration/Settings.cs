@@ -5,7 +5,7 @@ namespace Minimap
 {
     /// <summary>
     /// Every setting of the mod, bound in one place. Saved in BepInEx/config/com.lmkhenlo.minimap.cfg.
-    /// Sections are numbered because BepInEx and config editors sort them by name; settings are listed in the order they
+    /// Sections are numbered because BepInEx and config editors sort them by name (a tenth section would need "01." style numbers, as "10." sorts before "2."); settings are listed in the order they
     /// are bound here. Renaming a section or setting needs a move in <see cref="SettingsCarryOver"/>, or players lose it.
     /// </summary>
     internal static class Settings
@@ -94,7 +94,7 @@ namespace Minimap
             ToggleKey = BindOne(SectionGeneral, "ToggleKey", "",
                 "Key that hides or shows the minimap. " + KeyNames);
             EditLayoutKey = BindOne(SectionGeneral, "EditLayoutKey", "F7",
-                "Key that turns layout editing on and off. While editing, the cursor is free: drag the minimap to move it, drag its top-right handle to resize it, scroll over it to zoom, and right-click it to reset. " + KeyNames);
+                "Key that turns layout editing on and off. While editing, the cursor is free: drag the minimap to move it, drag its top-right handle to resize it, scroll over it to zoom, and right-click it for Reset position. " + KeyNames);
 
             FullMapKey = BindOne(SectionFullMap, "FullMapKey", "C",
                 "Key for the full map: a large map of the whole hole, turned so the tee is straight below the pin. Hold it or press it, depending on FullMapMode. " + KeyNames);
@@ -123,7 +123,7 @@ namespace Minimap
                 "How solid the minimap is: 1 is fully solid, 0.2 is faint.",
                 new AcceptableValueRange<float>(0.2f, 1f));
             ResetLayout = BindOne(SectionLayout, "ResetLayout", false,
-                "Set to true to put the minimap back in its default place and size. It turns itself off again.");
+                "Set to true to put the minimap back in its default place and height. It turns itself off again.");
 
             RotateWithCamera = BindOne(SectionMap, "RotateWithCamera", true,
                 "Turn the map with the camera so the way you look is always up. Off keeps north up.");
@@ -159,11 +159,11 @@ namespace Minimap
                 "Colour of the blue team's markers and balls, as a hex code (RRGGBBAA). Transparency is ignored, so markers stay solid.");
 
             ShowShotLine = BindOne(SectionShotLine, "ShowShotLine", false,
-                "While you are lined up at your ball, show where your shot lands at each power. The carry readout under the map doesn't need this.");
+                "While you are lined up at your ball, show where your shot lands at each power. Also shows which way a player you spectate is aiming. The carry readout under the map doesn't need this.");
             ShowFlagTick = BindOne(SectionShotLine, "ShowFlagTick", true,
                 "Mark the power that reaches the flag on the shot line. Needs ShowShotLine.");
             ShowReachArea = BindOne(SectionShotLine, "ShowReachArea", false,
-                "While you are away from your ball, show how far it can go in every direction.");
+                "While you are away from your ball and it has stopped, show how far it can go at full power in every direction.");
             ReachAreaDirections = BindOne(SectionShotLine, "ReachAreaDirections", 32,
                 "How many directions the reach area is worked out in. More gives a smoother outline but takes more work.",
                 new AcceptableValueRange<int>(8, 64));
@@ -173,7 +173,7 @@ namespace Minimap
             ShowWind = BindOne(SectionInfoStrip, "ShowWind", true,
                 "Show the wind direction and speed under the map.");
             ShowCarry = BindOne(SectionInfoStrip, "ShowCarry", true,
-                "Show how far the shot you are charging will carry, under the map.");
+                "While you are lined up, show under the map how far your shot will carry at full power, or at the power you are charging (ROLL for putts).");
             Units = BindOne(SectionInfoStrip, "Units", DistanceUnit.Metres,
                 "Units for the distances and wind under the map: Metres shows wind in km/h, Yards in mph.");
 

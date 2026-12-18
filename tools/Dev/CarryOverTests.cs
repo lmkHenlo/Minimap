@@ -59,6 +59,35 @@ namespace Minimap.Dev
             Check(o.Count == 0 && warnings.Count == 1 && warnings[0].Contains("nope") && warnings[0].Contains("RedTeamColour"),
                   "an invalid colour is dropped with a warning that names it");
 
+            string[] v010 =
+            {
+                "General.Enabled", "General.ToggleKey", "General.FullMapKey", "General.FullMapButton", "General.FullMapMode", "General.FullMapPosition", "General.EditLayoutKey",
+                "Layout.AnchorX", "Layout.AnchorY", "Layout.HeightPercent", "Layout.Aspect", "Layout.Opacity", "Layout.ResetLayout",
+                "Map.RotateWithCamera", "Map.ZoomMeters", "Map.AutoZoomWhileAiming", "Map.Hillshade", "Map.ShowBoundary",
+                "Markers.ShowOtherPlayers", "Markers.TeammatesOnly", "Markers.ShowOtherBalls", "Markers.ShowOwnBall", "Markers.ShowItemBoxes",
+                "Markers.ShowCheckpoints", "Markers.ShowJumpPads", "Markers.EdgePointers", "Markers.RedTeamColour", "Markers.BlueTeamColour",
+                "ShotRange.ShowRibbon", "ShotRange.ShowReachFan", "ShotRange.ShowFlagTick", "ShotRange.FanDirections",
+                "InfoStrip.ShowDistanceToPin", "InfoStrip.ShowWind", "InfoStrip.ShowCarry", "InfoStrip.Units",
+                "Advanced.MapDetailOverride", "Advanced.MapBudgetMs", "Advanced.WaterStepMetres", "Advanced.ClearMapCache", "Advanced.DebugDumpKey", "Advanced.LogTimings",
+            };
+            Check(new HashSet<string>(SettingsCarryOver.Moves.Select(m => m.OldSection + "." + m.OldKey)).SetEquals(v010) && SettingsCarryOver.Moves.Length == 42,
+                  "every one of 0.1.0's 42 settings has exactly one move");
+
+            warnings.Clear();
+            o = new Dictionary<ConfigDefinition, string> { [D("Layout", "Opacity")] = "0.5", [D(Settings.SectionLayout, "Opacity")] = "0.7",
+                                                          [D("Layout", "Aspect")] = "1", [D(Settings.SectionLayout, "Aspect")] = "1" };
+            SettingsCarryOver.Apply(o, warnings);
+            Check(warnings.Count == 1 && warnings[0].Contains("Opacity") && warnings[0].Contains("0.5") && warnings[0].Contains("0.7"),
+                  "a different old value that loses to the new one is reported; an equal one is not");
+
+            o = new Dictionary<ConfigDefinition, string> { [D("General", "Enabeld")] = "true", [D("Other", "Thing")] = "1" };
+            Check(!SettingsCarryOver.HasOldSettings(o), "a stray line in an old section is not a 0.1.0 setting");
+            o[D("Map", "ZoomMeters")] = "200";
+            Check(SettingsCarryOver.HasOldSettings(o), "a 0.1.0 setting is recognised");
+            SettingsCarryOver.Apply(o, warnings);
+            Check(!o.ContainsKey(D("General", "Enabeld")) && o.ContainsKey(D("Other", "Thing")),
+                  "stray lines in old sections go with the carry-over; other sections are left alone");
+
             Check(SettingsCarryOver.HasOldSections("[General]\nEnabled = true\n") && SettingsCarryOver.HasOldSections("x\n  [Advanced]  \n"),
                   "a 0.1.0 file is recognised by its section headers");
             Check(!SettingsCarryOver.HasOldSections("[1. General]\nEnabled = true\n") && !SettingsCarryOver.HasOldSections(""),
@@ -90,7 +119,12 @@ namespace Minimap.Dev
             Check(File.Exists(path + ".bak") && SettingsCarryOver.HasOldSections(File.ReadAllText(path + ".bak")),
                   "the 0.1.0 file is kept as a .bak copy");
 
+            File.AppendAllText(path, "\n[General]\nTypo = 1\n");
             File.WriteAllText(path + ".bak", "earlier");
+            cfg = new ConfigFile(path, false);
+            Settings.Bind(cfg);
+            Check(File.ReadAllText(path + ".bak") == "earlier", "a stray line under an old section header alone does not start a carry-over");
+
             cfg = new ConfigFile(path, false);
             Settings.Bind(cfg);
             Check(File.ReadAllText(path + ".bak") == "earlier" && Near(Settings.ZoomMetres.Value, 307.2f),
