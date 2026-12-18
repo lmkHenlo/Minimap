@@ -33,6 +33,7 @@ namespace Minimap.Dev
             ShorelineTests();
             SpectateTests();
             TeamColourTests();
+            CoverTests();
             FullMapTests();
             FullMapInputTests();
             FullMapZoomTests();
