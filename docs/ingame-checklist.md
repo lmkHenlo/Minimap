@@ -170,7 +170,7 @@ With `DebugDumpKey` set:
 
 ## Settings (0.1.1)
 
-- [ ] Start the game with a 0.1.0 settings file that has some changed values (layout, `FullMapMode`, `ShowRibbon = true`, `ZoomMeters`). The log says `Moved 42 settings from Minimap 0.1.0 ...`; every value is the same under its new section and name (`ShowShotLine`, `ZoomMetres`); `com.lmkhenlo.minimap.cfg.bak` holds the old file.
+- [ ] Start the game with a 0.1.0 settings file that has some changed values (layout, `FullMapMode`, `ShowRibbon = true`, `ZoomMeters`). The log says `Moved N settings from Minimap 0.1.0 ...` (40 when the team colours were empty, 42 when both were set); every value is the same under its new section and name (`ShowShotLine`, `ZoomMetres`); `com.lmkhenlo.minimap.cfg.bak` holds the old file.
 - [ ] Restart: no `Moved` line, and the `.bak` file is unchanged.
 - [ ] The file has sections `[1. General]` to `[9. Troubleshooting]` in that order, and no old sections (`[General]`, `[Advanced]` ...).
 - [ ] In an in-game config editor, the Minimap sections are in the same order as the file, and so are the settings inside each; the team colours show a colour picker.
