@@ -67,8 +67,14 @@ namespace Minimap
         internal bool HasCover => _cover != null;
         private byte[] _cover;
         private byte[] _coverTop;
-        // 1 where the last drawing showed the pixel's cover (its setting on, its top above the water); made by composing.
+        // How the last drawing showed each pixel's cover (CoverHidden, CoverDrawn or CoverAsCanopy); made by composing.
         private byte[] _coverUp;
+        /// <summary>Not drawn: its setting is off, its top is under the water, or there is none.</summary>
+        private const byte CoverHidden = 0;
+        /// <summary>Drawn as itself: its setting is on and its top is above the water.</summary>
+        private const byte CoverDrawn = 1;
+        /// <summary>A hidden trunk or pole beside drawn leaves (structures off): drawn as the canopy around it.</summary>
+        private const byte CoverAsCanopy = 2;
         private int _busy;
         // What the last full composition drew, so a later level change can patch it in place (RecolourInPlace).
         private bool _composed;
@@ -670,13 +676,35 @@ namespace Minimap
         /// <summary>Whether any cover is drawn in this style: the raster has cover and one of its settings is on.</summary>
         private bool CoverOn(MapStyle style) => _cover != null && (style.Foliage || style.Structures);
 
-        /// <summary>1 when the cover at a pixel (not none) is drawn: its setting is on and its top is above the water.</summary>
+        /// <summary>
+        /// How the cover at a pixel (not none) is drawn: as itself when its setting is on and its top is above the
+        /// water; as canopy when it is a hidden trunk or pole beside drawn leaves (so trunks don't punch holes in a
+        /// canopy with structures off); otherwise not at all.
+        /// </summary>
         private byte CoverUpAt(int x, int y, int i, MapStyle style)
         {
-            if (!CoverRules.Shown((CoverKind)_cover[i], style.Foliage, style.Structures))
-                return 0;
+            var kind = (CoverKind)_cover[i];
+            if (!CoverRules.Shown(kind, style.Foliage, style.Structures))
+                return (kind == CoverKind.Trunk || kind == CoverKind.Pole) && style.Foliage && CanopyBeside(x, y, style)
+                    ? CoverAsCanopy : CoverHidden;
             float ground = _height[i];
-            return CoverRules.Submerged(ground, _coverTop[i], WaterLevelAt(x, y, ground, style)) ? (byte)0 : (byte)1;
+            return CoverRules.Submerged(ground, _coverTop[i], WaterLevelAt(x, y, ground, style)) ? CoverHidden : CoverDrawn;
+        }
+
+        /// <summary>Whether any of a pixel's four neighbours shows leaves (sampled, leaves on, top above the water).</summary>
+        private bool CanopyBeside(int x, int y, MapStyle style) =>
+            (x > 0 && CanopyAt(x - 1, y, style)) || (x < Width - 1 && CanopyAt(x + 1, y, style)) ||
+            (y > 0 && CanopyAt(x, y - 1, style)) || (y < Rows - 1 && CanopyAt(x, y + 1, style));
+
+        private bool CanopyAt(int x, int y, MapStyle style)
+        {
+            int j = y * Width + x;
+            // The raw layer, not the cleaned one: it is out of bounds exactly when the cleaned one is, and is ready
+            // for rows not yet cleaned.
+            if (_cover[j] != (byte)CoverKind.Foliage || _layer[j] == NoTerrain)
+                return false;
+            float ground = _height[j];
+            return !CoverRules.Submerged(ground, _coverTop[j], WaterLevelAt(x, y, ground, style));
         }
 
         /// <summary>The most common ground type in the 3 x 3 around a pixel; a tie keeps the pixel's own.</summary>
@@ -822,6 +850,19 @@ namespace Minimap
                     }
                 }
             }
+            // A trunk or pole drawn as canopy follows its leafy neighbours, which may lie in a block not looked at.
+            if (coverOn && style.Foliage && !style.Structures)
+                for (int k = 0, n = _changed.Count; k < n; k++)
+                {
+                    int i = _changed[k];
+                    if (_cover[i] != (byte)CoverKind.Foliage)
+                        continue;
+                    int y = i / w, x = i - y * w;
+                    if (x > 0) RecheckHidden(x - 1, y, style);
+                    if (x < w - 1) RecheckHidden(x + 1, y, style);
+                    if (y > 0) RecheckHidden(x, y - 1, style);
+                    if (y < h - 1) RecheckHidden(x, y + 1, style);
+                }
 
             if (_dirty == null || _dirty.Length != w * h)
             {
@@ -874,6 +915,20 @@ namespace Minimap
             return _changed.Count;
         }
 
+        /// <summary>Redecides a hidden trunk or pole's drawing beside leaves that changed; records it if it changed.</summary>
+        private void RecheckHidden(int x, int y, MapStyle style)
+        {
+            int j = y * Width + x;
+            var kind = (CoverKind)_cover[j];
+            if ((kind != CoverKind.Trunk && kind != CoverKind.Pole) || _clean[j] == NoTerrain)
+                return;
+            byte up = CoverUpAt(x, y, j, style);
+            if (up == _coverUp[j])
+                return;
+            _coverUp[j] = up;
+            _changed.Add(j);
+        }
+
         /// <summary>True when everything within the blend reach shows the same as this pixel: no blending needed.</summary>
         private bool Uniform(int x, int y)
         {
@@ -907,7 +962,7 @@ namespace Minimap
                     float shade = c.Style.Hillshade ? Shade(x, y) : 1f;
                     colour = Uniform(x, y) ? Solid(i, shade, ref c) : Blended(x, y, shade, ref c);
                     // What stands on the ground, only inside the playable area and above the water.
-                    if (c.Cover && centreInside && _coverUp[i] != 0)
+                    if (c.Cover && centreInside && _coverUp[i] != CoverHidden)
                         colour = CoverColour(x, y, i, colour, ref c);
                 }
                 // The edge of the playable area: out of bounds blends in over the same width as ground types.
@@ -926,10 +981,13 @@ namespace Minimap
 
         /// <summary>
         /// A drawn cover pixel over its ground colour: leaves tint the ground, structures are solid with a dark edge
-        /// where they end, trunks and poles are solid, raised pieces tint the shaded ground lightly.
+        /// where they end, trunks and poles are solid (or, hidden beside drawn leaves, canopy), raised pieces tint the
+        /// shaded ground lightly.
         /// </summary>
         private Color32 CoverColour(int x, int y, int i, Color32 ground, ref Context c)
         {
+            if (_coverUp[i] == CoverAsCanopy)
+                return Blend(ground, c.Canopy, 0.75f);
             switch ((CoverKind)_cover[i])
             {
                 case CoverKind.Foliage:
@@ -949,10 +1007,10 @@ namespace Minimap
             }
         }
 
-        /// <summary>Whether a pixel shows a structure, trunk or pole (drawn: setting on, above the water).</summary>
+        /// <summary>Whether a pixel shows a structure, trunk or pole (drawn as itself: setting on, above the water).</summary>
         private bool SolidAt(int j)
         {
-            if (_coverUp[j] == 0)
+            if (_coverUp[j] != CoverDrawn)
                 return false;
             var k = (CoverKind)_cover[j];
             return k == CoverKind.Structure || k == CoverKind.Trunk || k == CoverKind.Pole;

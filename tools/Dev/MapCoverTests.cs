@@ -120,6 +120,20 @@ namespace Minimap.Dev
             InPlaceMatchesFull(poolLow, poolHigh, "a rising pool hides cover the same way in place");
             InPlaceMatchesFull(CoverStyle(water: 11f), CoverStyle(water: 13.9f), "water below the top leaves it the same way in place");
 
+            // A trunk under a canopy with structures off is drawn as canopy, not as a hole down to the ground.
+            Color32[] canopyOnly = Compose(UnderCanopy(16, 3, 3), CoverStyle(structures: false));
+            Check(Same(At(canopyOnly, 3, 3), At(canopyOnly, 2, 3)) && Same(At(canopyOnly, 3, 3), At(canopyOnly, 4, 3)) && !Same(At(canopyOnly, 3, 3), ground),
+                "structures off: a trunk under a canopy shows the canopy, not the ground");
+            Check(Same(At(Compose(UnderCanopy(16, 3, 3), CoverStyle()), 3, 3), Palette.Trunk(false)), "structures on: the trunk is drawn");
+            Check(Same(At(Compose(UnderCanopy(16, 3, 3), CoverStyle(foliage: false, structures: false)), 3, 3), ground), "both off: ground");
+            InPlaceMatchesFull(() => UnderCanopy(16, 3, 3), CoverStyle(water: 11f, structures: false), CoverStyle(water: 16.5f, structures: false),
+                "structures off: a trunk drawn as canopy goes under with it, in place as in full");
+            InPlaceMatchesFull(() => UnderCanopy(16, 3, 3), CoverStyle(water: 16.5f, structures: false), CoverStyle(water: 11f, structures: false),
+                "and comes back with it");
+            // The canopy at x = 31 and the trunk at x = 32 lie in different 32 px blocks; only the canopy's block reaches the water.
+            InPlaceMatchesFull(() => UnderCanopy(64, 32, 8), CoverStyle(water: 11f, structures: false), CoverStyle(water: 16.5f, structures: false),
+                "a trunk drawn as canopy follows a canopy pixel in the next block");
+
             MapRaster flags = Covered();
             Color32[] flagsOut = Compose(flags, CoverStyle());
             Check(!flags.CanRecolourInPlace(CoverStyle(foliage: false), flagsOut) && !flags.CanRecolourInPlace(CoverStyle(structures: false), flagsOut) &&
@@ -127,13 +141,35 @@ namespace Minimap.Dev
                 "a change of the cover settings needs a full redraw");
         }
 
-        private static void InPlaceMatchesFull(MapStyle before, MapStyle after, string what)
+        /// <summary>
+        /// A size x size map, 1 m/px, fairway at 10 m: a canopy 6 m tall ending at x = <paramref name="tx"/> - 1 (r2 around
+        /// (tx - 2, ty)) and one trunk pixel 0.5 m tall at (tx, ty), so the trunk's only canopy neighbour is to its left
+        /// (for tx = 3 the canopy is centred on the trunk instead).
+        /// </summary>
+        private static MapRaster UnderCanopy(int size, int tx, int ty)
         {
-            MapRaster r = Covered();
+            MapRaster r = Flat(size, size, TerrainLayer.Fairway);
+            r.EnsureCover();
+            Vector2 centre = tx == 3 ? r.PixelCentreWorld(tx, ty) : r.PixelCentreWorld(tx - 2, ty);
+            r.StampCover(centre, 2f, CoverKind.Foliage, CoverRules.EncodeTop(6f));
+            if (tx != 3)
+                for (int y = 0; y < size; y++)
+                for (int x = tx; x < size; x++)
+                    if (r.Cover[y * size + x] != 0)
+                        r.SetCover(y * size + x, CoverKind.None, 0);
+            r.SetCover(ty * size + tx, CoverKind.Trunk, CoverRules.EncodeTop(0.5f));
+            return r;
+        }
+
+        private static void InPlaceMatchesFull(MapStyle before, MapStyle after, string what) => InPlaceMatchesFull(Covered, before, after, what);
+
+        private static void InPlaceMatchesFull(System.Func<MapRaster> make, MapStyle before, MapStyle after, string what)
+        {
+            MapRaster r = make();
             Color32[] inPlace = Compose(r, before);
             bool can = r.CanRecolourInPlace(after, inPlace);
             int changed = can ? r.RecolourInPlace(after, inPlace, null) : -1;
-            Color32[] full = Compose(Covered(), after);
+            Color32[] full = Compose(make(), after);
             Check(can && changed >= 0 && SameAll(inPlace, full), $"{what} (in place {can}, changed {changed})");
         }
     }
