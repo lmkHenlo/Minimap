@@ -80,6 +80,11 @@ namespace Minimap.Dev
             var onlyF = plain; onlyF.Foliage = true; var onlyS = plain; onlyS.Structures = true;
             Check(MapBuilder.StyleKey(onlyF) != MapBuilder.StyleKey(onlyS), "each setting has its own saved map");
 
+            // GroundFirstThenCover
+            Check(MapBuilder.NextAfterGround(true, true, true) == AfterGround.ShowThenCover, "with cover wanted, the ground shows first");
+            Check(MapBuilder.NextAfterGround(true, true, false) == AfterGround.ShowAndSave, "without cover, as before");
+            Check(MapBuilder.NextAfterGround(true, false, true) == AfterGround.Nothing && MapBuilder.NextAfterGround(false, true, true) == AfterGround.Nothing, "a stale or failed build shows nothing");
+
             // CacheKeyChangesWithInputs
             var cup = new Vector3(10f, 5f, 20f);
             string key = MapCache.Key("Course1_Hole3", "1.5.0-850", cup, 0.75f, 7);

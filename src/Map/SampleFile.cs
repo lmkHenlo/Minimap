@@ -145,7 +145,10 @@ namespace Minimap
             }
         }
 
-        /// <summary>Encodes and writes on a worker; the arrays must not change until it is done (samples never do).</summary>
+        /// <summary>
+        /// Encodes and writes on a worker; the arrays must not change until it is done (samples never do once sampled,
+        /// nor the cover arrays once their pass has finished, so call it only after the cover job, never during it).
+        /// </summary>
         internal static void SaveInBackground(string path, byte[] layer, float[] height, byte[] cover, byte[] coverTop, int width, int rows, float waterHeight, int poolsKey)
         {
             System.Threading.ThreadPool.QueueUserWorkItem(_ =>

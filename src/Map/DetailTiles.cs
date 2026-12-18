@@ -55,6 +55,8 @@ namespace Minimap
         private static Rect _gridExtent;
 
         private static BakeJob _job;
+        /// <summary>The running job's trees-and-structures pass, if it has one (to tell its failures apart).</summary>
+        private static CoverSampler _jobCover;
         private static TileKey _jobTile;
         private static Tile _jobReplaces;
         private static int _jobWater;
@@ -98,6 +100,9 @@ namespace Minimap
             float dt = Time.unscaledDeltaTime * 1000f;
             _frameMs = _frameMs <= 0f ? dt : Mathf.Lerp(_frameMs, dt, 0.1f);
             Shown.Clear();
+            // A job for a hole that is gone is dropped at once, so its cover pass frees what it holds.
+            if (_job != null && _job.Generation != HoleContext.Generation)
+                CancelJob();
             if (!_show || HoleContext.Hole == null || MapBuilder.Current == null)
                 return;
             // While the whole-hole map is being (re)drawn - rising water - keep showing tiles but build none,
@@ -189,7 +194,11 @@ namespace Minimap
                         Vector2 p = raster.PixelCentreWorld(x, y);
                         return TerrainSampler.Sample(p.x, p.y);
                     };
-                _job = new BakeJob(generation, raster, sample, MapBuilder.CurrentStyle(), HoleContext.Polygons, () => MapBuilder.StillValid(generation));
+                // Tiles are small: trees and structures are added in the same job (also for a redraw, which keeps no cover).
+                MapStyle style = MapBuilder.CurrentStyle();
+                _jobCover = style.Foliage || style.Structures ? new CoverSampler(raster, CoverLayers.Current) : null;
+                _job = new BakeJob(generation, raster, sample, style, HoleContext.Polygons, () => MapBuilder.StillValid(generation),
+                                   cover: _jobCover);
                 _jobTile = key;
                 _jobReplaces = have;
                 _jobWater = water;
@@ -202,12 +211,18 @@ namespace Minimap
         private static void FinishJob()
         {
             BakeJob job = _job;
+            CoverSampler cover = _jobCover;
             _job = null;
+            _jobCover = null;
             _steps = null;
             Tile replaces = _jobReplaces;
             _jobReplaces = null;
             if (job.Error != null)
             {
+                // A failed trees-and-structures pass turns them off for the session; tiles are off for the rest of
+                // this hole as for any failed tile, and from the next hole are drawn without them.
+                if (cover != null && ReferenceEquals(job.Error, cover.Error))
+                    CoverLayers.Disable($"Trees and structures could not be added to the map: {job.Error}");
                 // Retrying would fail the same way every frame; the whole-hole map still shows.
                 _failedGeneration = job.Generation;
                 Plugin.Log.LogWarning($"Detail tiles are off for this hole: a tile could not be drawn ({job.Error.GetType().Name}: {job.Error.Message}).");
@@ -287,6 +302,7 @@ namespace Minimap
         {
             _job?.Cancel();
             _job = null;
+            _jobCover = null;
             _steps = null;
             _jobReplaces = null;
         }

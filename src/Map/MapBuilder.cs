@@ -26,7 +26,16 @@ namespace Minimap
         private static readonly Stopwatch Budget = new Stopwatch();
         private static readonly Stopwatch Total = new Stopwatch();
         private static string _key;
-        private static bool _saveWhenDone;
+        /// <summary>
+        /// What a map job is for: a new map with no cover (shown and saved); a new map's ground with a cover job to
+        /// follow (shown only); that cover job (shown and saved); or a recolour for a new water level (shown only).
+        /// </summary>
+        private enum JobKind { Map, Ground, Cover, Recolour }
+
+        /// <summary>What the running job is for, and so what its finish does.</summary>
+        private static JobKind _jobKind;
+        /// <summary>Times a new map from the start of its ground job to its saving (after the cover job, if any).</summary>
+        private static readonly Stopwatch Build = new Stopwatch();
         private static bool _wanted;
         private static MapRaster _lastRaster;
         private static int _lastRasterGeneration = -1;
@@ -113,7 +122,7 @@ namespace Minimap
             _recolourWanted = false;
             int generation = HoleContext.Generation;
             StartJob(new BakeJob(generation, _lastRaster, null, CurrentStyle(), HoleContext.Polygons, () => StillValid(generation),
-                                 buildMips: true, buffers: _spare), null);
+                                 buildMips: true, buffers: _spare), null, JobKind.Recolour);
             _spare = null; // the new job owns them now
         }
 
@@ -297,7 +306,10 @@ namespace Minimap
             Bake(_pending.Style);
         }
 
-        /// <summary>Samples the hole afresh and builds its map with <paramref name="style"/> (which the saved picture will show).</summary>
+        /// <summary>
+        /// Samples the hole afresh and builds its map with <paramref name="style"/> (which the saved picture will show).
+        /// With trees or structures wanted, the ground map is shown first and saved only once a second job has added them.
+        /// </summary>
         private static void Bake(MapStyle style)
         {
             _pending.Style = style;
@@ -313,7 +325,9 @@ namespace Minimap
                 Vector2 c = raster.PixelCentreWorld(x, y);
                 return TerrainSampler.Sample(c.x, c.y);
             }, p.Style, HoleContext.Polygons, () => StillValid(generation), buildMips: true);
-            StartJob(job, p.Key);
+            bool coverWanted = p.Style.Foliage || p.Style.Structures;
+            Build.Restart();
+            StartJob(job, p.Key, coverWanted ? JobKind.Ground : JobKind.Map);
             Plugin.Log.LogInfo($"Building the map for {HoleContext.SceneName} ({p.Width}x{p.Height} at {p.MetresPerPixel:0.##} m/px)...");
         }
 
@@ -335,11 +349,20 @@ namespace Minimap
         internal static bool StillValid(int generation) =>
             generation == HoleContext.Generation && HoleContext.Hole != null && TerrainManager.TerrainSize != Vector2.zero;
 
-        private static void StartJob(BakeJob job, string cacheKey)
+        /// <summary>What a finished ground job leads to (see <see cref="AfterGround"/>).</summary>
+        internal static AfterGround NextAfterGround(bool completed, bool stillValid, bool coverWanted)
         {
+            if (!completed || !stillValid)
+                return AfterGround.Nothing;
+            return coverWanted ? AfterGround.ShowThenCover : AfterGround.ShowAndSave;
+        }
+
+        private static void StartJob(BakeJob job, string cacheKey, JobKind kind)
+        {
+            CancelJob(); // never drop a running job without cancelling it (its cover pass holds native arrays)
             _job = job;
             _key = cacheKey;
-            _saveWhenDone = cacheKey != null;
+            _jobKind = kind;
             _steps = job.Steps(Budget, Settings.MapBudgetMs.Value).GetEnumerator();
             Total.Restart();
         }
@@ -347,10 +370,16 @@ namespace Minimap
         private static void Finish()
         {
             BakeJob job = _job;
+            JobKind kind = _jobKind;
             _job = null;
             _steps = null;
             if (job.Error != null)
             {
+                if (kind == JobKind.Cover)
+                {
+                    CoverFailed(job.Error);
+                    return;
+                }
                 Plugin.Log.LogWarning($"The map could not be drawn: {job.Error}");
                 // Its samples may be half filled: never recolour them into a map later.
                 if (ReferenceEquals(job.Raster, _lastRaster))
@@ -359,32 +388,75 @@ namespace Minimap
                     _lastRasterGeneration = -1;
                 }
             }
-            // Never show or cache a map for a hole that is no longer the live one.
+            MapRaster r = job.Raster;
+            var rect = new Rect(r.OriginWorld.x, r.OriginWorld.y, r.Width * r.MetresPerPixel, r.Rows * r.MetresPerPixel);
+            if (kind == JobKind.Map || kind == JobKind.Ground)
+            {
+                // Never show or cache a map for a hole that is no longer the live one.
+                AfterGround next = NextAfterGround(job.Completed, StillValid(job.Generation), kind == JobKind.Ground);
+                if (next == AfterGround.Nothing)
+                    return;
+                Show(job.Output, job.Mips, r.Width, r.Rows, rect, null);
+                if (next == AfterGround.ShowThenCover)
+                {
+                    // The ground picture is still going to the GPU, so the cover job draws into arrays of its own; it
+                    // is not a recolour, and its samples are saved only with the finished map.
+                    StartCover(job.Generation, r);
+                    return;
+                }
+                SaveMap(job.Output, r);
+                SaveSamplesIfWanted(r);
+                return;
+            }
+
             if (!job.Completed || !StillValid(job.Generation))
                 return;
-            MapRaster r = job.Raster;
+            if (kind == JobKind.Cover)
+            {
+                Show(job.Output, job.Mips, r.Width, r.Rows, rect, null);
+                Plugin.Log.LogInfo($"Added trees and structures in {Total.Elapsed.TotalSeconds:0.0} s ({HoleContext.SceneName}).");
+                SaveMap(job.Output, r);
+                SaveSamplesIfWanted(r);
+                return;
+            }
+
+            // A recolour for a new water level.
             float colourMs = (float)Total.Elapsed.TotalMilliseconds;
             var upload = Stopwatch.StartNew();
-            var rect = new Rect(r.OriginWorld.x, r.OriginWorld.y, r.Width * r.MetresPerPixel, r.Rows * r.MetresPerPixel);
             Show(job.Output, job.Mips, r.Width, r.Rows, rect, job.InPlace ? job.ChangedBlocks : null);
-            if (!_saveWhenDone)
-            {
-                _statsScene = HoleContext.SceneName;
-                Recolours.Add((float)upload.Elapsed.TotalMilliseconds, colourMs, job.InPlace);
-            }
-            if (_saveWhenDone)
-            {
-                // The saving worker reads the picture, so it is not handed on for reuse.
-                MapCache.SaveInBackground(MapCache.MapPath(_key), job.Output, r.Width, r.Rows);
-                _samplesSaved = false; // a new picture: its samples (if wanted) go with it
-                _spare = null;
-                Plugin.Log.LogInfo($"Map built in {Total.Elapsed.TotalSeconds:0.0} s ({HoleContext.SceneName}).");
-            }
-            else
-            {
-                _spare = new BakeBuffers(job.Output, job.Mips);
-            }
+            _statsScene = HoleContext.SceneName;
+            Recolours.Add((float)upload.Elapsed.TotalMilliseconds, colourMs, job.InPlace);
+            _spare = new BakeBuffers(job.Output, job.Mips);
             SaveSamplesIfWanted(r);
+        }
+
+        /// <summary>Starts the second job for a shown ground map: trees and structures, then the whole picture again.</summary>
+        private static void StartCover(int generation, MapRaster raster)
+        {
+            var cover = new CoverSampler(raster, CoverLayers.Current);
+            // No buffers: the ground picture's arrays are still being uploaded.
+            StartJob(new BakeJob(generation, raster, null, _pending.Style, HoleContext.Polygons, () => StillValid(generation),
+                                 buildMips: true, cover: cover, fullCompose: true), _key, JobKind.Cover);
+        }
+
+        /// <summary>
+        /// The cover job failed: trees and structures are off for the session (said once), and the ground map stays
+        /// shown but is never saved, since its key is for a map with them. Its ground samples are sound and the
+        /// half-made cover is not drawn once the feature is off, so it can still follow the water.
+        /// </summary>
+        private static void CoverFailed(System.Exception error)
+        {
+            CoverLayers.Disable($"Trees and structures could not be added to the map: {error}");
+            _pending.Key = null;
+        }
+
+        /// <summary>Writes a new map's picture to disk; the saving worker reads it, so it is not handed on for reuse.</summary>
+        private static void SaveMap(Color32[] pixels, MapRaster r)
+        {
+            MapCache.SaveInBackground(MapCache.MapPath(_key), pixels, r.Width, r.Rows);
+            _samplesSaved = false; // a new picture: its samples (if wanted) go with it
+            _spare = null;
+            Plugin.Log.LogInfo($"Map built in {Build.Elapsed.TotalSeconds:0.0} s ({HoleContext.SceneName}).");
         }
 
         private static void LogRecolours()
@@ -395,7 +467,8 @@ namespace Minimap
 
         /// <summary>
         /// Once the water or lava has moved on this hole, saves its samples next to its saved map (once), so later
-        /// visits can recolour the saved map. Samples never change after sampling, so the worker can read them safely.
+        /// visits can recolour the saved map. Samples never change after sampling, nor cover after its job, so the worker
+        /// can read them safely; never called after a ground job that a cover job follows (its cover is still to come).
         /// </summary>
         private static void SaveSamplesIfWanted(MapRaster raster)
         {
@@ -511,4 +584,10 @@ namespace Minimap
 
     /// <summary>What a change of water or lava level leads to (see <see cref="MapBuilder.WaterAction"/>).</summary>
     internal enum WaterResponse { None, Wait, Recolour, Rebuild }
+
+    /// <summary>
+    /// What a finished ground job leads to (see <see cref="MapBuilder.NextAfterGround"/>): show and save it; show it
+    /// and then add trees and structures in a second job (saved after that); or nothing (stale or failed).
+    /// </summary>
+    internal enum AfterGround { ShowAndSave, ShowThenCover, Nothing }
 }
