@@ -139,6 +139,13 @@ namespace Minimap.Dev
             poolHigh.Pools = new List<WaterPool> { new WaterPool(Matrix4x4.identity, Vector2.zero, new Vector2(16f, 16f), 14.5f, OutOfBoundsHazard.Water) };
             InPlaceMatchesFull(poolLow, poolHigh, "a rising pool hides cover the same way in place");
             InPlaceMatchesFull(CoverStyle(water: 11f), CoverStyle(water: 13.9f), "water below the top leaves it the same way in place");
+            // Two structures side by side, 2 m and 6 m tall: water at 13 m covers only the lower one, and the taller
+            // one's edge against it must appear the same way in place as in a full redraw.
+            InPlaceMatchesFull(TwoStructures, CoverStyle(water: 11f), CoverStyle(water: 13f), "water covering one of two touching structures, in place as in full");
+            InPlaceMatchesFull(TwoStructures, CoverStyle(water: 13f), CoverStyle(water: 11f), "and uncovering it again");
+            Color32[] half = Compose(TwoStructures(), CoverStyle(water: 13f));
+            Check(Same(At(half, 4, 8), water) && Same(At(half, 8, 8), Palette.StructureEdge(false)) && Same(At(half, 10, 8), Palette.Structure(false)),
+                "the low one is under water, the tall one now has an edge where they met");
 
             // A trunk under a canopy with structures off is drawn as canopy, not as a hole down to the ground.
             Color32[] canopyOnly = Compose(UnderCanopy(16, 3, 3), CoverStyle(structures: false));
@@ -178,6 +185,17 @@ namespace Minimap.Dev
                     if (r.Cover[y * size + x] != 0)
                         r.SetCover(y * size + x, CoverKind.None, 0);
             r.SetCover(ty * size + tx, CoverKind.Trunk, CoverRules.EncodeTop(0.5f));
+            return r;
+        }
+
+        /// <summary>16 x 16, 1 m/px, fairway at 10 m: a structure 2 m tall over x 0..7 and one 6 m tall over x 8..15 (rows 4..11).</summary>
+        private static MapRaster TwoStructures()
+        {
+            MapRaster r = Flat(16, 16, TerrainLayer.Fairway);
+            r.EnsureCover();
+            for (int y = 4; y < 12; y++)
+            for (int x = 0; x < 16; x++)
+                r.SetCover(y * 16 + x, CoverKind.Structure, CoverRules.EncodeTop(x < 8 ? 2f : 6f));
             return r;
         }
 

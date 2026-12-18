@@ -90,6 +90,14 @@ namespace Minimap.Dev
                   "a saved map with samples loads with a raster for recolouring");
             Check(withSamples.SavedWater.HasValue && Mathf.Approximately(withSamples.SavedWater.Value, 3.25f) && withSamples.SavedPoolsKey == 1234,
                   "and knows which water level its picture shows");
+            File.WriteAllBytes(SampleFile.PathFor(png), withCover);
+            MapLoad coverLoad = MapLoad.Start(png, w, h, 0.5f, Vector2.zero);
+            wait.Restart();
+            while (!coverLoad.Done && wait.ElapsedMilliseconds < 5000) System.Threading.Thread.Sleep(1);
+            bool coverLoaded = coverLoad.Pixels != null && coverLoad.Raster != null && coverLoad.Raster.HasCover;
+            for (int i = 0; coverLoaded && i < cover.Length; i++)
+                coverLoaded = coverLoad.Raster.Cover[i] == cover[i] && coverLoad.Raster.CoverTop[i] == coverTop[i];
+            Check(coverLoaded, "a saved map whose samples carry cover loads with that cover (through the worker load)");
             File.Delete(SampleFile.PathFor(png));
             MapLoad plain = MapLoad.Start(png, w, h, 0.5f, Vector2.zero);
             wait.Restart();
