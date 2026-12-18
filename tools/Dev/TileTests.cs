@@ -211,7 +211,50 @@ namespace Minimap.Dev
                 stale.SetDrawn(drawnPx);
                 Check(Wait(() => { stale.Step(); return stale.Ready || stale.Failed; }) && stale.Failed && stale.Output == null,
                     $"a render for {what} is dropped and the tile is not composed");
+                Check(stale.Dropped, $"a render for {what} counts as dropped (the tile is redone), not as a broken render");
             }
+
+            // PairOutcome: what a finished pair means for its tile.
+            RenderPair Landed(int g, int wk, int size)
+            {
+                var p = new RenderPair(world, size, size, g, wk) { With = new Color32[size * size], Without = new Color32[size * size], Done = true };
+                return p;
+            }
+            Check(TileStyleJob.PairOutcome(Landed(5, 9, px), 5, 9, px) == TilePairOutcome.Use, "a finished pair for this tile is used");
+            RenderPair replacedPair = Landed(5, 9, px);
+            replacedPair.Fail();
+            Check(TileStyleJob.PairOutcome(replacedPair, 5, 9, px) == TilePairOutcome.Dropped,
+                "a failed pair (replaced, cleared, or the game not loaded) is dropped, not broken");
+            Check(TileStyleJob.PairOutcome(Landed(4, 9, px), 5, 9, px) == TilePairOutcome.Dropped &&
+                  TileStyleJob.PairOutcome(Landed(5, 8, px), 5, 9, px) == TilePairOutcome.Dropped,
+                "a pair for another hole or water level is dropped");
+            Check(TileStyleJob.PairOutcome(Landed(5, 9, px + 1), 5, 9, px) == TilePairOutcome.Broken, "a pair of the wrong size is broken");
+            RenderPair halfPair = Landed(5, 9, px);
+            halfPair.Without = null;
+            Check(TileStyleJob.PairOutcome(halfPair, 5, 9, px) == TilePairOutcome.Broken, "a finished pair missing a layer is broken");
+
+            // AfterStyleFailure: only real errors turn the hole's tiles plain; a dropped pair redoes its tile (a bounded number of times).
+            Check(DetailTiles.AfterStyleFailure(true, true, 0) == StyleFailure.Retry, "a first dropped pair: the tile is redone");
+            Check(DetailTiles.AfterStyleFailure(true, true, DetailTiles.TileRenderTries - 1) == StyleFailure.GiveUpTile,
+                "dropped again: that tile is left to the whole-hole map at this water level, the others stay styled");
+            Check(DetailTiles.AfterStyleFailure(false, true, 0) == StyleFailure.PlainForHole, "a broken render: the hole's tiles go plain");
+            Check(DetailTiles.AfterStyleFailure(true, false, 0) == StyleFailure.None && DetailTiles.AfterStyleFailure(false, false, 0) == StyleFailure.None,
+                "renders turned off: nothing to do here (the grid goes plain on its own)");
+
+            // CachedWhileWaiting: while a tile waits for its render, other tiles already composed on disk still load.
+            var waitingKey = new TileKey(2, 3);
+            Check(DetailTiles.MayLoadCachedWhileWaiting(new TileKey(1, 3), waitingKey, false), "another tile with no known miss may load from disk meanwhile");
+            Check(!DetailTiles.MayLoadCachedWhileWaiting(waitingKey, waitingKey, false), "the waiting tile itself is not loaded again");
+            Check(!DetailTiles.MayLoadCachedWhileWaiting(new TileKey(1, 3), waitingKey, true), "a tile known missing from disk is not looked for again");
+
+            // Tiles get no mipmaps from the compose job (the texture makes its own).
+            ComposeJob noMips = ComposeJob.Start(MapView.Satellite, px, px, null, cut, false, with, null, buildMips: false);
+            Check(Wait(() => noMips.Done) && noMips.Error == null && noMips.Mips == null && noMips.Output != null,
+                "a compose job asked for no mipmaps builds none");
+
+            // GridKeyInvariant: every drawn style key sits below the map style's offset, so keys never collide.
+            var allFlags = new MapStyle { Hillshade = true, Boundary = true, Night = true, Foliage = true, Structures = true };
+            Check(MapBuilder.StyleKey(allFlags) < 0x1000000, "the drawn style key stays below the grid key's map style offset");
         }
 
         private static BakeJob BakeAll(BakeJob job)

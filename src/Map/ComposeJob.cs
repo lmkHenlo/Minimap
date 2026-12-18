@@ -21,6 +21,7 @@ namespace Minimap
         private readonly BoundaryShape _shadeFrom;
         private readonly Color32[] _reuseOutput;
         private readonly Color32[][] _reuseMips;
+        private readonly bool _buildMips;
         private volatile bool _done;
         private volatile bool _cancelled;
 
@@ -31,14 +32,16 @@ namespace Minimap
         internal Exception Error { get; private set; }
         /// <summary>The composed picture (Width x Height, bottom row first), or null if it failed or was cancelled.</summary>
         internal Color32[] Output { get; private set; }
-        /// <summary>The smaller levels of <see cref="Output"/>, as <see cref="MipChain.Build"/> makes them.</summary>
+        /// <summary>The smaller levels of <see cref="Output"/>, as <see cref="MipChain.Build"/> makes them (null when none were asked for).</summary>
         internal Color32[][] Mips { get; private set; }
         /// <summary>The boundary shade the satellite picture used: the one given, or the one worked out from the boundary.</summary>
         internal byte[] EdgeShade { get; private set; }
 
         private ComposeJob(MapView view, int width, int height, Color32[] drawn, Color32[] cutout, bool night,
-                           Color32[] satellite, byte[] edgeShade, BoundaryShape shadeFrom, Color32[] reuseOutput, Color32[][] reuseMips)
+                           Color32[] satellite, byte[] edgeShade, BoundaryShape shadeFrom, Color32[] reuseOutput, Color32[][] reuseMips,
+                           bool buildMips)
         {
+            _buildMips = buildMips;
             View = view;
             Width = width;
             Height = height;
@@ -57,13 +60,14 @@ namespace Minimap
         /// darkened on <paramref name="night"/> holes; Satellite: <paramref name="satellite"/> shaded by
         /// <paramref name="edgeShade"/>, or by the shade worked out from <paramref name="shadeFrom"/> when that is null
         /// and it is given; neither = no shade). Arrays in <paramref name="reuseOutput"/> and <paramref name="reuseMips"/>
-        /// of the right sizes are filled instead of new ones.
+        /// of the right sizes are filled instead of new ones. Without <paramref name="buildMips"/> no mipmaps are made
+        /// (detail tiles: their texture makes its own).
         /// </summary>
         internal static ComposeJob Start(MapView view, int width, int height, Color32[] drawn, Color32[] cutout, bool night,
                                          Color32[] satellite, byte[] edgeShade, BoundaryShape shadeFrom = null,
-                                         Color32[] reuseOutput = null, Color32[][] reuseMips = null)
+                                         Color32[] reuseOutput = null, Color32[][] reuseMips = null, bool buildMips = true)
         {
-            var job = new ComposeJob(view, width, height, drawn, cutout, night, satellite, edgeShade, shadeFrom, reuseOutput, reuseMips);
+            var job = new ComposeJob(view, width, height, drawn, cutout, night, satellite, edgeShade, shadeFrom, reuseOutput, reuseMips, buildMips);
             ThreadPool.QueueUserWorkItem(_ => job.Run());
             return job;
         }
@@ -89,7 +93,7 @@ namespace Minimap
                     SceneImage.ComposeDrawn(_drawn, _cutout, _night, output);
                 if (_cancelled)
                     return;
-                Color32[][] mips = MipChain.Build(output, Width, Height, _reuseMips);
+                Color32[][] mips = _buildMips ? MipChain.Build(output, Width, Height, _reuseMips) : null;
                 if (_cancelled)
                     return;
                 Mips = mips;

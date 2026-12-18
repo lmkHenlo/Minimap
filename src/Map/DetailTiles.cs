@@ -77,8 +77,16 @@ namespace Minimap
         private static TileStyleJob _style;
         private static MapRaster _styleSamples;
         private static Tile _styleReplaces;
-        /// <summary>The hole on which a tile's render failed: its tiles are plain from then on (the whole-hole map's style still shows).</summary>
+        /// <summary>The hole on which a tile's render broke: its tiles are plain from then on (the whole-hole map's style still shows).</summary>
         private static int _styleFailedGeneration = -1;
+        /// <summary>How many times each tile's render pair was dropped at this level and water level (see <see cref="AfterStyleFailure"/>).</summary>
+        private static readonly Dictionary<TileKey, int> Drops = new Dictionary<TileKey, int>();
+        /// <summary>Tiles found missing from disk at this level and water level, so a wait doesn't look for them every frame.</summary>
+        private static readonly HashSet<TileKey> NotOnDisk = new HashSet<TileKey>();
+        private static int _memoWater;
+        private static LevelTiles _memoLevel;
+        /// <summary>Tries at a tile's render (at one water level) before that tile is left to the whole-hole map.</summary>
+        internal const int TileRenderTries = 2;
         /// <summary>The hole whose tiles failed to draw: none more are built for it (the whole-hole map still shows).</summary>
         private static int _failedGeneration = -1;
 
@@ -110,6 +118,9 @@ namespace Minimap
             _active = null;
             _gridGeneration = -1;
             Shown.Clear();
+            Drops.Clear();
+            NotOnDisk.Clear();
+            _memoLevel = null;
         }
 
         /// <summary>Builds tiles within this frame's budget. Runs only once the whole-hole map is finished.</summary>
@@ -132,6 +143,13 @@ namespace Minimap
                 return;
 
             int water = WaterKey();
+            if (water != _memoWater || !ReferenceEquals(_memoLevel, _active))
+            {
+                Drops.Clear();
+                NotOnDisk.Clear();
+                _memoWater = water;
+                _memoLevel = _active;
+            }
             Grid.Wanted(_centre, _radius, Wanted);
             if (_fullMap)
             {
@@ -181,8 +199,13 @@ namespace Minimap
                 if (_style != null)
                 {
                     _style.Step();
-                    if (!FinishStyle())
-                        return; // still waiting for its render or composition (or its render failed)
+                    if (FinishStyle())
+                        continue;
+                    if (_style == null)
+                        return; // its render broke: the grid is keyed afresh (plain) next frame
+                    // Still waiting for its render or composition: tiles already composed on disk load meanwhile.
+                    if (!StartNext(water, cachedOnly: true))
+                        return;
                     continue;
                 }
                 if (!StartNext(water))
@@ -190,16 +213,30 @@ namespace Minimap
             }
         }
 
-        /// <summary>Starts (or loads from disk) the nearest wanted tile that is missing or out of date.</summary>
-        private static bool StartNext(int water)
+        /// <summary>
+        /// Starts (or loads from disk) the nearest wanted tile that is missing or out of date; with
+        /// <paramref name="cachedOnly"/> (while a tile waits for its render) only loads one saved on disk.
+        /// </summary>
+        private static bool StartNext(int water, bool cachedOnly = false)
         {
             foreach (TileKey key in Wanted)
             {
                 Tiles.TryGet(key, out Tile have);
                 if (have != null && have.WaterKey == water)
                     continue;
+                if (Drops.TryGetValue(key, out int drops) && drops >= TileRenderTries)
+                    continue; // its render kept being dropped: the whole-hole map shows there at this water level
+                bool knownMissing = NotOnDisk.Contains(key);
+                if (cachedOnly && !MayLoadCachedWhileWaiting(key, _jobTile, knownMissing))
+                    continue;
                 string path = MapCache.TilePath(_active.HoleKey, key, water);
-                if (MapCache.TryLoadFile(path, out Texture2D loaded))
+                if (knownMissing || !MapCache.TryLoadFile(path, out Texture2D loaded))
+                {
+                    NotOnDisk.Add(key);
+                    if (cachedOnly)
+                        continue;
+                }
+                else
                 {
                     try
                     {
@@ -272,6 +309,24 @@ namespace Minimap
         internal static MapView TileView(MapView chosen, bool renderWorks, bool failedThisHole) =>
             renderWorks && !failedThisHole ? chosen : MapView.Plain;
 
+        /// <summary>Whether, while <paramref name="waitingTile"/> waits for its render, <paramref name="key"/> may be loaded from disk meanwhile.</summary>
+        internal static bool MayLoadCachedWhileWaiting(TileKey key, TileKey waitingTile, bool knownMissing) =>
+            !key.Equals(waitingTile) && !knownMissing;
+
+        /// <summary>
+        /// What follows a tile's failed style step: nothing when renders turned off (the grid goes plain by itself); the
+        /// hole's tiles go plain for a broken render, cut-out or composition; a dropped pair (replaced, cleared, the game
+        /// not loaded) redoes the tile, until it has been dropped <see cref="TileRenderTries"/> times at this water level.
+        /// </summary>
+        internal static StyleFailure AfterStyleFailure(bool dropped, bool renderWorks, int dropsSoFar)
+        {
+            if (!renderWorks)
+                return StyleFailure.None;
+            if (!dropped)
+                return StyleFailure.PlainForHole;
+            return dropsSoFar + 1 < TileRenderTries ? StyleFailure.Retry : StyleFailure.GiveUpTile;
+        }
+
         /// <summary>Whether a style step's tile may be stored: composed, not replaced, for this hole and a grid of the same key.</summary>
         internal static bool MayStoreStyled(TileStyleJob job, int liveGeneration, int jobGridKey, int gridKey) =>
             job != null && job.Ready && !job.Cancelled && job.Output != null && job.Generation == liveGeneration &&
@@ -335,13 +390,24 @@ namespace Minimap
             if (style.Failed)
             {
                 CancelStyle();
-                // Renders turned off for the session say so themselves; otherwise this hole's tiles go plain, said once.
-                if (SceneRender.Works && _styleFailedGeneration != style.Generation)
+                Drops.TryGetValue(_jobTile, out int drops);
+                switch (AfterStyleFailure(style.Dropped, SceneRender.Works, drops))
                 {
-                    _styleFailedGeneration = style.Generation;
-                    Plugin.Log.LogInfo($"Detail tiles show the plain drawn style on {HoleContext.SceneName}: a tile's overhead view was not made ({style.Why}).");
+                    case StyleFailure.Retry:
+                    case StyleFailure.GiveUpTile:
+                        Drops[_jobTile] = drops + 1; // StartNext redoes it, or leaves it to the whole-hole map
+                        return true;
+                    case StyleFailure.PlainForHole:
+                        // This hole's tiles go plain, said once (renders turned off for the session say so themselves).
+                        if (_styleFailedGeneration != style.Generation)
+                        {
+                            _styleFailedGeneration = style.Generation;
+                            Plugin.Log.LogInfo($"Detail tiles show the plain drawn style on {HoleContext.SceneName}: a tile's overhead view was not made ({style.Why}).");
+                        }
+                        return false;
+                    default:
+                        return false;
                 }
-                return false;
             }
             if (!style.Ready)
                 return false;
@@ -366,6 +432,7 @@ namespace Minimap
             tex.SetPixels32(pixels);
             tex.Apply(true, false);
             MapCache.SaveInBackground(MapCache.TilePath(_active.HoleKey, _jobTile, _jobWater), pixels, Grid.TilePx, Grid.TilePx);
+            NotOnDisk.Remove(_jobTile);
             Store(_jobTile, tex, _jobWater, samples, replaces);
         }
 
@@ -499,12 +566,27 @@ namespace Minimap
         /// <summary>No tile will come (its render failed or was dropped, or it could not be cut out or composed); see <see cref="Why"/>.</summary>
         internal bool Failed { get; private set; }
         internal bool Cancelled { get; private set; }
+        /// <summary>With <see cref="Failed"/>: its render pair was dropped (replaced, cleared, stale or the game not loaded), not broken, so the tile may be redone.</summary>
+        internal bool Dropped { get; private set; }
         internal string Why { get; private set; }
         /// <summary>The composed tile (Px x Px, bottom row first) once <see cref="Ready"/>.</summary>
         internal Color32[] Output { get; private set; }
 
         /// <summary>Only Drawn and Satellite tiles are composed with renders; Plain tiles are the drawn tiles alone.</summary>
         internal static bool Wanted(MapView view) => view != MapView.Plain;
+
+        /// <summary>
+        /// What a finished (done or failed) pair means for a tile: used; dropped (failed, which is how replaced, cleared
+        /// and not-rendered pairs end, or for another hole or water level); or broken (done but not whole, or the wrong size).
+        /// </summary>
+        internal static TilePairOutcome PairOutcome(RenderPair pair, int generation, int waterKey, int px)
+        {
+            if (pair == null || pair.Failed || !pair.Done || pair.Generation != generation || pair.WaterKey != waterKey)
+                return TilePairOutcome.Dropped;
+            if (pair.Width != px || pair.Height != px || !MapBuilder.RenderIsCurrent(pair, generation, waterKey))
+                return TilePairOutcome.Broken;
+            return TilePairOutcome.Use;
+        }
 
         /// <summary>Drawn tiles lay the cut-out over the drawn tile; Satellite tiles are the render alone.</summary>
         internal bool NeedsDrawn => View == MapView.Drawn;
@@ -577,10 +659,15 @@ namespace Minimap
                     if (!pair.Done && !pair.Failed)
                         return;
                     _pair = null;
-                    if (!MapBuilder.RenderIsCurrent(pair, Generation, WaterKey) || pair.Width != Px || pair.Height != Px)
+                    switch (PairOutcome(pair, Generation, WaterKey, Px))
                     {
-                        Fail("it could not be rendered");
-                        return;
+                        case TilePairOutcome.Dropped:
+                            Dropped = true;
+                            Fail("its render was dropped");
+                            return;
+                        case TilePairOutcome.Broken:
+                            Fail("its render came back incomplete");
+                            return;
                     }
                     _cut = CutoutJob.Start(pair.With, pair.Without);
                 }
@@ -605,7 +692,7 @@ namespace Minimap
                 if (_compose == null)
                 {
                     _compose = ComposeJob.Start(View, Px, Px, _drawn, _cutout, _night, _satellite, null,
-                                                View == MapView.Satellite ? _boundary : null);
+                                                View == MapView.Satellite ? _boundary : null, buildMips: false);
                     return;
                 }
                 if (!_compose.Done)
@@ -638,4 +725,10 @@ namespace Minimap
             _cutout = null;
         }
     }
+
+    /// <summary>What a finished render pair means for its tile (see <see cref="TileStyleJob.PairOutcome"/>).</summary>
+    internal enum TilePairOutcome { Use, Dropped, Broken }
+
+    /// <summary>What follows a tile's failed style step (see <see cref="DetailTiles.AfterStyleFailure"/>).</summary>
+    internal enum StyleFailure { None, Retry, GiveUpTile, PlainForHole }
 }
