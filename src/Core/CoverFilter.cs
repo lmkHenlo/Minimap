@@ -16,6 +16,8 @@ namespace Minimap
         /// <summary>
         /// Sets to <see cref="CoverKind.None"/> (top 0) every group of 4-connected <see cref="CoverKind.Structure"/>
         /// pixels whose area is under max(2 m², 3 pixels) and whose tallest top is under 2 m. Other kinds are untouched.
+        /// A group touching the raster's outer edge always stays: it may go on past the edge, so its size isn't known
+        /// (this keeps a tile built with a border the same as that area of one big map).
         /// Returns the number of pixels dropped.
         /// </summary>
         internal static int DropSmallStructures(byte[] cover, byte[] coverTop, int width, int rows, float metresPerPixel)
@@ -34,23 +36,30 @@ namespace Minimap
             {
                 if (seen[start] || cover[start] != (byte)CoverKind.Structure)
                     continue;
-                int sp = 0, count = 0;
+                int sp = 0, count = 0, total = 0;
                 byte tallest = 0;
+                bool atEdge = false, big = false;
                 Push(ref stack, ref sp, start);
                 seen[start] = true;
                 while (sp > 0)
                 {
                     int i = stack[--sp];
-                    Push(ref members, ref count, i);
+                    total++;
                     if (coverTop[i] > tallest)
                         tallest = coverTop[i];
                     int x = i % width;
+                    if (x == 0 || x == width - 1 || i < width || i >= n - width)
+                        atEdge = true;
+                    // Once the group is known to stay, stop listing its pixels (it only needs marking as seen).
+                    big = big || atEdge || total * pixelArea >= minArea || CoverRules.DecodeTop(tallest) >= KeepTopMetres;
+                    if (!big)
+                        Push(ref members, ref count, i);
                     if (x > 0) Visit(i - 1, cover, seen, ref stack, ref sp);
                     if (x < width - 1) Visit(i + 1, cover, seen, ref stack, ref sp);
                     if (i >= width) Visit(i - width, cover, seen, ref stack, ref sp);
                     if (i < n - width) Visit(i + width, cover, seen, ref stack, ref sp);
                 }
-                if (count * pixelArea < minArea && CoverRules.DecodeTop(tallest) < KeepTopMetres)
+                if (!big)
                 {
                     for (int k = 0; k < count; k++)
                     {

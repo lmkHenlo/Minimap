@@ -448,6 +448,51 @@ namespace Minimap.Dev
                 "cover without leaves, structures off: the same picture as no cover");
 
             TileEdgeContinuous();
+            TileEdgeLowWall();
+        }
+
+        /// <summary>A low wall cut by a tile edge isn't dropped as "small" in the tile: each tile matches that piece of one big map.</summary>
+        private static void TileEdgeLowWall()
+        {
+            var origin = new Vector2(10f, 20f);
+            const float mpp = 0.5f;
+            const int tile = 16;
+            var grid = new TileGrid(new Rect(origin.x, origin.y, 4 * tile * mpp, 4 * tile * mpp), mpp, false, tile);
+            // A wall 0.5 m wide and 1 m tall from x = 12 m, crossing the tile edge at x = 18 m and ending 1 m inside tile (1, 1).
+            void Paint(MapRaster r)
+            {
+                r.EnsureCover();
+                for (int y = 0; y < r.Rows; y++)
+                for (int x = 0; x < r.Width; x++)
+                {
+                    int i = y * r.Width + x;
+                    Vector2 w = r.PixelCentreWorld(x, y);
+                    (byte l, float h) = Ground(w);
+                    r.Layer[i] = l;
+                    r.Height[i] = h;
+                    r.Sampled[i] = true;
+                    if (w.x >= 12f && w.x < 19f && w.y >= 30f && w.y < 30.5f)
+                        r.SetCover(i, CoverKind.Structure, CoverRules.EncodeTop(1f));
+                }
+            }
+            var style = new MapStyle { WaterHeight = -1000f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Foliage = false, Structures = true };
+            var whole = new MapRaster(4 * tile, 4 * tile, mpp, origin);
+            Paint(whole);
+            Color32[] wholeOut = Compose(whole, style);
+            MapRaster tileRaster = grid.NewRaster(new TileKey(1, 1));
+            Paint(tileRaster);
+            Color32[] cut = grid.Crop(Compose(tileRaster, style));
+            int differ = 0, wallPixels = 0;
+            for (int y = 0; y < tile; y++)
+            for (int x = 0; x < tile; x++)
+            {
+                int g = (tile + y) * whole.Width + tile + x;
+                if (whole.Cover[g] != 0)
+                    wallPixels++;
+                if (cut[y * tile + x].r != wholeOut[g].r || cut[y * tile + x].g != wholeOut[g].g || cut[y * tile + x].b != wholeOut[g].b)
+                    differ++;
+            }
+            Check(wallPixels > 0 && differ == 0, $"a low wall crossing a tile edge is the same in the tile as in the whole map ({differ} pixels differ, {wallPixels} wall pixels)");
         }
 
         /// <summary>A canopy cut by a tile edge shades the same on both sides: each tile matches that piece of one big map.</summary>

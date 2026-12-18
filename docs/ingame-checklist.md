@@ -187,6 +187,9 @@ Switch `9. Troubleshooting > LogTimings` on for the timing checks. Delete a hole
 - [ ] Crosswalk: barriers and sidewalks are tinted light stone across their whole surface (not just a thin ring at their edges), lampposts and poles are dots at any zoom (none showing through roofs or bridges above them), benches and short posts are gone, cranes and parked cars are a darker, desaturated version of the ground with shaded edges, and traffic is not drawn.
 - [ ] A lava hole: structures vanish exactly as the lava rises past their top; a structure standing in the lava or water but taller than it is still drawn.
 - [ ] A night hole: trees and structures use the night colours, like the ground.
+- [ ] Zoom in on a low wall or fence crossing a tile edge: it isn't cut off at the edge.
+- [ ] Small bushes and thin hedges soften away: decide whether that's the look you want.
+- [ ] Thin straight fences: do they look the same at every zoom? (Decide whether they should.)
 - [ ] `ShowFoliage = false`: after the next hole, canopies are gone and structures remain. `ShowStructures = false`: after the next hole, structures, trunks, poles and raised pieces are gone and canopies remain. Each change rebuilds that hole's saved map once. With `ShowStructures = false`, tree trunks and poles under a canopy show as canopy, not as bare-ground holes in it.
 - [ ] First visit to a hole: the ground map appears first, then trees and structures. The log says `Added trees and structures in N s (Scene).`, followed by `Map built in N s (Scene).` (or check that the saved map's file in `BepInEx/cache/lmkHenlo-Minimap/` is newer than the `Added trees and structures` line).
 - [ ] Second visit to the same hole: the map loads complete, with no `Added trees and structures` line.
