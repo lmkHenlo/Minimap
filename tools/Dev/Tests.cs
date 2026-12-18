@@ -56,6 +56,7 @@ namespace Minimap.Dev
             FrameGateTests();
             GuardedStepTests();
             BakeFailureTests();
+            BakeCoverTests();
             SaveFileTests();
             LevelSlotsTests();
             BadHeightTests();
