@@ -52,6 +52,10 @@ namespace Minimap
         private const float CanopyStrength = 0.6f;
         /// <summary>A canopy's lit rim is this much lighter, its shaded rim this much darker.</summary>
         private const float CanopyShading = 0.12f;
+        // Structures: the ground half desaturated, then this much darker; shading from the tops; edge darker again.
+        private const float StructureDesaturate = 0.5f, StructureDarken = 0.62f, StructureShading = 0.15f, StructureEdgeDarken = 0.7f;
+        /// <summary>Trunks and thin poles drawn as themselves: the ground this much darker.</summary>
+        private const float TrunkDarken = 0.45f;
         /// <summary>What a canopy multiplies its ground's red, green and blue by: darker and a little greener.</summary>
         private const float CanopyTintR = 0.62f, CanopyTintG = 0.74f, CanopyTintB = 0.62f;
         /// <summary>
@@ -701,15 +705,12 @@ namespace Minimap
             internal readonly Color32[] Layers;
             /// <summary>Whether any cover is drawn (the raster has cover and a cover setting is on).</summary>
             internal readonly bool Cover;
-            internal readonly Color32 Structure, StructureEdge, Trunk, Raised;
+            internal readonly Color32 Raised;
 
             internal Context(MapStyle style, bool cover)
             {
                 Style = style;
                 Cover = cover;
-                Structure = Palette.Structure(style.Night);
-                StructureEdge = Palette.StructureEdge(style.Night);
-                Trunk = Palette.Trunk(style.Night);
                 Raised = Palette.Raised(style.Night);
                 Waters = new Color32[3];
                 for (int t = 0; t < Waters.Length; t++)
@@ -1220,10 +1221,10 @@ namespace Minimap
                     // The raster's own edge counts as more structure, so tiles cut through one draw no edge there.
                     bool inner = (x == 0 || SolidAt(i - 1)) && (x == Width - 1 || SolidAt(i + 1)) &&
                                  (y == 0 || SolidAt(i - Width)) && (y == Rows - 1 || SolidAt(i + Width));
-                    return inner ? c.Structure : c.StructureEdge;
+                    return StructureColour(x, y, i, ground, inner);
                 case CoverKind.Trunk:
                 case CoverKind.Pole:
-                    return c.Trunk;
+                    return Scale(ground, TrunkDarken);
                 case CoverKind.Raised:
                     return Blend(ground, c.Raised, 0.35f);
                 default:
@@ -1252,6 +1253,38 @@ namespace Minimap
                 ToByte(ground.b * CanopyTintB * shade), ground.a);
             return Blend(ground, tint, CanopyStrength * _canopy[i] / 255f);
         }
+
+        /// <summary>
+        /// A structure pixel from the ground it stands on: the ground half desaturated and darkened, shaded from the
+        /// slope of the structure's tops against the north-west light (as the canopy is), and darker again at its edge.
+        /// A neighbour that is not structure counts as the pixel's own height, so an edge shows no false slope.
+        /// </summary>
+        private Color32 StructureColour(int x, int y, int i, Color32 ground, bool inner)
+        {
+            float own = _height[i] + CoverRules.DecodeTop(_coverTop[i]);
+            int west = x > 0 ? i - 1 : i, east = x < Width - 1 ? i + 1 : i;
+            int south = y > 0 ? i - Width : i, north = y < Rows - 1 ? i + Width : i;
+            float hw = StructureTop(west, own), he = StructureTop(east, own);
+            float hs = StructureTop(south, own), hn = StructureTop(north, own);
+            // Slope in metres per metre; a surface rising towards the south-east faces the north-west light.
+            float gx = (he - hw) * (0.5f / MetresPerPixel), gy = (hn - hs) * (0.5f / MetresPerPixel);
+            float lx = LightX / LightFlat, ly = LightZ / LightFlat;
+            float facing = Mathf.Clamp(-(gx * lx + gy * ly), -1f, 1f);
+            if (float.IsNaN(facing))
+                facing = 0f;
+            float lum = 0.299f * ground.r + 0.587f * ground.g + 0.114f * ground.b;
+            float k = StructureDarken * (1f + StructureShading * facing) * (inner ? 1f : StructureEdgeDarken);
+            float keep = 1f - StructureDesaturate;
+            return new Color32(ToByte((ground.r * keep + lum * StructureDesaturate) * k),
+                ToByte((ground.g * keep + lum * StructureDesaturate) * k),
+                ToByte((ground.b * keep + lum * StructureDesaturate) * k), ground.a);
+        }
+
+        /// <summary>A neighbour's roof height (ground plus top) if it shows a structure, else <paramref name="own"/>.</summary>
+        private float StructureTop(int j, float own) =>
+            _coverUp[j] == CoverDrawn && (CoverKind)_cover[j] == CoverKind.Structure
+                ? _height[j] + CoverRules.DecodeTop(_coverTop[j])
+                : own;
 
         /// <summary>Whether a pixel shows a structure, trunk or pole (drawn as itself: setting on, above the water).</summary>
         private bool SolidAt(int j)

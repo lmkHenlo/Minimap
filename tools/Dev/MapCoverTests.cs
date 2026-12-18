@@ -23,6 +23,49 @@ namespace Minimap.Dev
 
         private static Color32 At(Color32[] img, int x, int y) => img[y * 16 + x];
 
+        private static Color32 Scaled(Color32 c, float f) =>
+            new Color32((byte)Mathf.Clamp(Mathf.RoundToInt(c.r * f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(c.g * f), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(c.b * f), 0, 255), c.a);
+
+        /// <summary>The expected flat structure fill: the ground desaturated by half, then x 0.62.</summary>
+        private static Color32 StructureFill(Color32 g)
+        {
+            float lum = 0.299f * g.r + 0.587f * g.g + 0.114f * g.b;
+            return Scaled(new Color32((byte)Mathf.RoundToInt(g.r * 0.5f + lum * 0.5f), (byte)Mathf.RoundToInt(g.g * 0.5f + lum * 0.5f),
+                (byte)Mathf.RoundToInt(g.b * 0.5f + lum * 0.5f), 255), 0.62f);
+        }
+
+        /// <summary>Equal to within one level a channel (the edge is shaded in one step, the test rounds twice).</summary>
+        private static bool Close(Color32 a, Color32 b) => Mathf.Abs(a.r - b.r) <= 1 && Mathf.Abs(a.g - b.g) <= 1 && Mathf.Abs(a.b - b.b) <= 1;
+
+        private static float Warmth(Color32 c) => (c.r - c.b) / (float)Mathf.Max(1, c.r + c.g + c.b);
+
+        /// <summary>A 5 x 5 rock on the given ground; with <paramref name="dome"/> its tops rise to the middle.</summary>
+        private static Color32[] RockOn(TerrainLayer layer, bool dome, bool night)
+        {
+            MapRaster r = Flat(16, 16, layer);
+            r.EnsureCover();
+            for (int y = 5; y <= 9; y++)
+            for (int x = 5; x <= 9; x++)
+                r.SetCover(y * 16 + x, CoverKind.Structure, CoverRules.EncodeTop(dome ? 4f - 0.5f * (Mathf.Abs(x - 7) + Mathf.Abs(y - 7)) : 4f));
+            return Compose(r, CoverStyle(night: night));
+        }
+
+        private static void StructureFromGroundTests()
+        {
+            Color32[] onSand = RockOn(TerrainLayer.Sand, false, false), onGrass = RockOn(TerrainLayer.Fairway, false, false);
+            Check(Warmth(onSand[7 * 16 + 7]) > Warmth(onGrass[7 * 16 + 7]) + 0.01f, "structures take their colour from the ground");
+            Check(Same(onSand[7 * 16 + 7], StructureFill(Palette.ForLayer(TerrainLayer.Sand, false))), "a flat roof is the desaturated ground x 0.62");
+            Color32 edge = onSand[7 * 16 + 5], fill = onSand[7 * 16 + 7];
+            Check(Brightness(edge) < Brightness(fill) && Brightness(edge) > Brightness(fill) * 0.6f, "a soft darker edge, not black");
+            Check(Close(edge, Scaled(fill, 0.7f)), "the edge is the fill x 0.7, with no false slope from the bare ground beside it");
+            Color32[] dome = RockOn(TerrainLayer.Sand, true, false);
+            Check(Brightness(dome[8 * 16 + 6]) > Brightness(dome[6 * 16 + 8]),
+                $"rocks are lit from the north-west (north-west {dome[8 * 16 + 6]}, south-east {dome[6 * 16 + 8]})");
+            Check(Close(dome[7 * 16 + 7], onSand[7 * 16 + 7]), "the crown of a dome is unshaded");
+            Check(Brightness(RockOn(TerrainLayer.Sand, false, true)[7 * 16 + 7]) < Brightness(fill), "night holes darken structures with the ground");
+        }
+
         private static float GreenShare(Color32 c) => c.g / (float)Mathf.Max(1, c.r + c.g + c.b);
 
         private static void MapCoverTests()
@@ -86,13 +129,14 @@ namespace Minimap.Dev
 
             // Drawing.
             Color32[] shown = Compose(Covered(), CoverStyle());
-            Check(!Same(At(shown, 8, 8), ground) && Same(At(shown, 8, 8), Palette.Structure(false)), "a structure is drawn in its colour");
-            Check(Brightness(At(shown, 7, 8)) < Brightness(Palette.Structure(false)) && Same(At(shown, 7, 8), Palette.StructureEdge(false)),
-                "a structure has a dark edge");
+            Color32 fill = StructureFill(ground);
+            Check(!Same(At(shown, 8, 8), ground) && Same(At(shown, 8, 8), fill), "a structure is drawn from its ground (desaturated, x 0.62)");
+            Check(Brightness(At(shown, 7, 8)) < Brightness(fill) && Close(At(shown, 7, 8), Scaled(fill, 0.7f)),
+                "a structure has a soft darker edge (fill x 0.7)");
             Check(GreenShare(At(shown, 3, 3)) > GreenShare(ground) + 0.01f && Brightness(At(shown, 3, 3)) < Brightness(ground),
                 $"foliage darkens the ground and tints it a little greener ({At(shown, 3, 3)} on {ground})");
             Check(!Same(At(shown, 12, 3), ground) && Brightness(At(shown, 12, 3)) > Brightness(ground), "a raised piece is tinted");
-            Check(Same(At(shown, 3, 12), Palette.Trunk(false)), "a trunk is drawn");
+            Check(Same(At(shown, 3, 12), Scaled(ground, 0.45f)), "a trunk is drawn as the ground x 0.45");
             Check(Same(At(shown, 0, 15), ground), "ground without cover is unchanged");
             Check(Same(At(Compose(Covered(), CoverStyle(structures: false)), 8, 8), ground) &&
                   Same(At(Compose(Covered(), CoverStyle(foliage: false)), 3, 3), ground) &&
@@ -100,8 +144,9 @@ namespace Minimap.Dev
                   Same(At(Compose(Covered(), CoverStyle(structures: false)), 12, 3), ground) &&
                   Same(At(Compose(Covered(), CoverStyle(structures: false)), 3, 12), ground),
                 "each setting hides its cover");
-            Check(Same(At(Compose(Covered(), CoverStyle(night: true)), 8, 8), Palette.Structure(true)) &&
-                  Brightness(Palette.Structure(true)) < Brightness(Palette.Structure(false)) &&
+            Color32 nightGround8 = Palette.ForLayer(TerrainLayer.Fairway, true);
+            Check(Same(At(Compose(Covered(), CoverStyle(night: true)), 8, 8), StructureFill(nightGround8)) &&
+                  Brightness(StructureFill(nightGround8)) < Brightness(fill) &&
                   Brightness(At(Compose(Covered(), CoverStyle(night: true)), 3, 3)) < Brightness(At(shown, 3, 3)) &&
                   Brightness(Palette.Raised(true)) < Brightness(Palette.Raised(false)),
                 "night holes use night colours");
@@ -144,10 +189,13 @@ namespace Minimap.Dev
             InPlaceMatchesFull(TwoStructures, CoverStyle(water: 11f), CoverStyle(water: 13f), "water covering one of two touching structures, in place as in full");
             InPlaceMatchesFull(TwoStructures, CoverStyle(water: 13f), CoverStyle(water: 11f), "and uncovering it again");
             Color32[] half = Compose(TwoStructures(), CoverStyle(water: 13f));
-            Check(Same(At(half, 4, 8), water) && Same(At(half, 8, 8), Palette.StructureEdge(false)) && Same(At(half, 10, 8), Palette.Structure(false)),
+            // Here the ground is all under water, so the tall one takes its colour from the water.
+            Color32 wet = StructureFill(water);
+            Check(Same(At(half, 4, 8), water) && Close(At(half, 10, 8), wet) && Close(At(half, 8, 8), Scaled(wet, 0.7f)),
                 "the low one is under water, the tall one now has an edge where they met");
 
             SoftCanopyTests(ground, water);
+            StructureFromGroundTests();
 
             MapRaster flags = Covered();
             Color32[] flagsOut = Compose(flags, CoverStyle());
@@ -271,11 +319,11 @@ namespace Minimap.Dev
             Color32[] trunkOn = Compose(trunked, CoverStyle());
             int centre = 24 * 48 + 24;
             Check(trunked.Cover[centre] == (byte)CoverKind.Trunk && trunked.CanopyAlphaAt(centre) > 127 &&
-                  SameAll(trunkOn, Compose(TrunkInCanopy(false), CoverStyle())) && !Same(trunkOn[centre], Palette.Trunk(false)),
+                  SameAll(trunkOn, Compose(TrunkInCanopy(false), CoverStyle())) && !Same(trunkOn[centre], Scaled(ground, 0.45f)),
                 "no trunk dot under leaves, even with structures on");
             Check(SameAll(Compose(TrunkInCanopy(true), CoverStyle(structures: false)), Compose(TrunkInCanopy(false), CoverStyle(structures: false))),
                 "nor with structures off");
-            Check(Same(Compose(TrunkInCanopy(true), CoverStyle(foliage: false))[centre], Palette.Trunk(false)), "leaves off: the trunk is drawn");
+            Check(Same(Compose(TrunkInCanopy(true), CoverStyle(foliage: false))[centre], Scaled(ground, 0.45f)), "leaves off: the trunk is drawn");
             Check(Same(Compose(TrunkInCanopy(true), CoverStyle(foliage: false, structures: false))[centre], ground), "both off: ground");
 
             // Water: the soft rim (pixels with no leaves of their own) goes under with its canopy, in place as in full.
