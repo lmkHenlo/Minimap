@@ -52,7 +52,7 @@ namespace Minimap
         internal const string PlaceHooksFeature = "finding item boxes, checkpoints and jump pads without searching the scene";
         internal const string HudHookFeature = "finding the game's wind readout without searching the scene";
         internal const string AimLineFeature = "the watched player's aim line";
-        internal const string TypingFeature = "ignoring the minimap's keys while the chat or dev console is open";
+        internal const string TypingFeature = "check that ignores the minimap's keys while the chat or dev console is open";
         internal const string FullMapZoomFeature = "pausing swing pitch and gamepad look while the full map is up";
 
         /// <summary>The game's pitch check, a compiler-named local function of PlayerInput.Update (its number changes between builds).</summary>

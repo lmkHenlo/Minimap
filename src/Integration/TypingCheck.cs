@@ -21,7 +21,9 @@ namespace Minimap
         private static bool _typing;
         private static bool _gameModeBroken, _uiBroken, _imguiBroken;
         private static bool _resolved;
-        private static InputMode _textChat, _devConsole;
+        // Held as ints, not InputMode: a field of a game type that went missing would stop this whole class loading
+        // (and with it every key), where a missing member inside GameTextMode only turns that one check off.
+        private static int _textChat, _devConsole;
 
         /// <summary>True while the player is typing in the chat, the dev console or a text box.</summary>
         internal static bool Typing
@@ -65,12 +67,12 @@ namespace Minimap
         {
             if (!_resolved)
             {
-                _textChat = (InputMode)Enum.Parse(typeof(InputMode), "TextChat");
-                _devConsole = (InputMode)Enum.Parse(typeof(InputMode), "DevConsole");
+                _textChat = (int)(InputMode)Enum.Parse(typeof(InputMode), "TextChat");
+                _devConsole = (int)(InputMode)Enum.Parse(typeof(InputMode), "DevConsole");
                 _resolved = true;
             }
             InputMode mask = InputManager.CurrentModeMask;
-            return mask.HasMode(_textChat) || mask.HasMode(_devConsole);
+            return mask.HasMode((InputMode)_textChat) || mask.HasMode((InputMode)_devConsole);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
