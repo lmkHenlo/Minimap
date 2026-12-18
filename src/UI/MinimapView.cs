@@ -158,7 +158,7 @@ namespace Minimap
             UpdateMap();
             _ribbon.SetAimLine(_aimShow, _aimBall, _aimYaw);
             _ribbon.Refresh(EstimateReader.Model, Fan?.Model, Fan != null && Fan.Visible, _state.Frame, Time.unscaledTime, Settings.ShowFlagTick.Value,
-                            Settings.ShowShotLine.Value);
+                            Settings.ShowShotLine.Value, HostCheck.Hosting);
             _markers.Apply(_state, Time.unscaledTime);
         }
 

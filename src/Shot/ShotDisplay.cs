@@ -15,5 +15,12 @@ namespace Minimap
         /// <summary>The reach area shows only while no shot is lined up, whether or not the line is drawn.</summary>
         internal static bool FanShown(RibbonState state, bool fanVisible, bool fanComplete) =>
             state == RibbonState.None && fanVisible && fanComplete;
+
+        /// <summary>
+        /// The dot on the shot line that follows your charge: only on a live line while the power is changing, and only
+        /// in a lobby you host, so it is no help in someone else's lobby. The line and CARRY work in any lobby.
+        /// </summary>
+        internal static bool ChargeDotShown(RibbonState drawn, bool chargeVisible, bool hosting) =>
+            drawn == RibbonState.Live && chargeVisible && hosting;
     }
 }
