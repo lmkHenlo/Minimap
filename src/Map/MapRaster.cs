@@ -129,10 +129,18 @@ namespace Minimap
         // What the last full composition drew, so a later level change can patch it in place (RecolourInPlace).
         private bool _composed;
         private Color32[] _composedInto;
+        private byte[] _edgeShadeBuffer;
         private bool _composedHillshade, _composedBoundary, _composedNight, _composedFoliage, _composedStructures;
         private byte[] _dirty;
         private bool[] _dirtyRows;
         private readonly List<int> _changed = new List<int>();
+
+        /// <summary>
+        /// The darkening the drawn picture applies in its soft shadow just inside the playable area, as a factor x 255
+        /// (255 = none), one byte per pixel (Width x Rows); null when the last composition drew no boundary shadow.
+        /// Kept equal to the picture by both a full composition and an in-place recolour.
+        /// </summary>
+        internal byte[] EdgeShade { get; private set; }
 
         /// <summary>The 32 px blocks the last in-place recolour changed (for patching mipmaps); cleared by the patch.</summary>
         internal bool[] DirtyBlocks { get; private set; }
@@ -637,6 +645,14 @@ namespace Minimap
             RepairHeights();
             PreparePools(style.Pools);
             _composed = false;
+            if (style.Boundary)
+            {
+                if (_edgeShadeBuffer == null || _edgeShadeBuffer.Length != Width * Rows)
+                    _edgeShadeBuffer = new byte[Width * Rows];
+                EdgeShade = _edgeShadeBuffer;
+            }
+            else
+                EdgeShade = null;
             bool coverOn = CoverOn(style);
             if (_filterStale && coverOn)
                 FilterCover(); // before the canopy and the block ranges, so they see the filtered cover
@@ -1180,6 +1196,9 @@ namespace Minimap
             float lineMetres = _lineDist[i] * MetresPerPixel;
             bool bounded = _polygons.Count > 0;
             float edgeHalf = Mathf.Max(BlendMetres / 2f, MetresPerPixel);
+            byte[] edgeShade = EdgeShade;
+            if (edgeShade != null)
+                edgeShade[i] = 255;
             Color32 colour;
             if (bounded && !centreInside && lineMetres >= edgeHalf)
                 colour = c.Oob; // wholly outside: no need to work out the ground
@@ -1204,7 +1223,10 @@ namespace Minimap
                 {
                     float t = lineMetres / ShadowMetres;
                     float fade = t * t * (3f - 2f * t);
-                    colour = Scale(colour, 1f - ShadowStrength * (1f - fade));
+                    float factor = 1f - ShadowStrength * (1f - fade);
+                    colour = Scale(colour, factor);
+                    if (edgeShade != null)
+                        edgeShade[i] = ToByte(factor * 255f);
                 }
             }
             return colour;
