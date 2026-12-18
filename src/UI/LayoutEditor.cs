@@ -194,7 +194,7 @@ namespace Minimap
 
             float wheel = TypingGate.Zoom(mouse.scroll.ReadValue().y, TypingCheck.Typing);
             if (wheel != 0f && frame.Contains(p))
-                Settings.ZoomMeters.Value = Settings.ZoomMeters.Value * (wheel > 0f ? 1f / 1.25f : 1.25f);
+                Settings.ZoomMetres.Value = Settings.ZoomMetres.Value * (wheel > 0f ? 1f / 1.25f : 1.25f);
         }
     }
 }

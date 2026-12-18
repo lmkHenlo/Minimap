@@ -33,7 +33,7 @@ namespace Minimap
         {
             get
             {
-                if (_disabled || !Settings.ShowReachFan.Value || !Model.Complete || Model.Key.Generation != HoleContext.Generation)
+                if (_disabled || !Settings.ShowReachArea.Value || !Model.Complete || Model.Key.Generation != HoleContext.Generation)
                     return false;
                 if (EstimateReader.Model.State(Time.unscaledTime) != RibbonState.None)
                     return false;
@@ -48,7 +48,7 @@ namespace Minimap
 
         internal void Update()
         {
-            if (_disabled || _scheduled || !Settings.ShowReachFan.Value || !GameAccess.ReachFanReady)
+            if (_disabled || _scheduled || !Settings.ShowReachArea.Value || !GameAccess.ReachFanReady)
                 return;
             if (EstimateReader.Model.State(Time.unscaledTime) != RibbonState.None)
                 return;
@@ -59,7 +59,7 @@ namespace Minimap
 
             try
             {
-                int directions = Settings.FanDirections.Value;
+                int directions = Settings.ReachAreaDirections.Value;
                 SwingType swingType = SwingTypeOf(golfer);
                 bool isPutt = golfer.SwingPitch <= 0f;
                 float powerRule = MatchSetupRules.GetValue(MatchSetupRules.Rule.SwingPower);

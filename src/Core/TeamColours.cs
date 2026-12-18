@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Minimap
 {
-    /// <summary>The marker colours for the red and blue teams: the defaults, or hex codes from the settings.</summary>
+    /// <summary>The marker colours for the red and blue teams, from the settings (by default the usual red and blue).</summary>
     internal static class TeamColours
     {
         internal static readonly Color32 DefaultRed = new Color32(0xE8, 0x48, 0x3E, 255);
@@ -12,28 +12,21 @@ namespace Minimap
         internal static Color32 Red { get; private set; } = DefaultRed;
         internal static Color32 Blue { get; private set; } = DefaultBlue;
 
-        /// <summary>Sets both colours from the settings' text; empty or invalid codes keep the default (invalid ones are logged).</summary>
-        internal static void Apply(string redHex, string blueHex)
+        /// <summary>Sets both colours from the settings, always fully opaque so markers stay readable.</summary>
+        internal static void Apply(Color red, Color blue)
         {
-            Red = Resolve(redHex, DefaultRed, "RedTeamColour", out string redWarning);
-            Blue = Resolve(blueHex, DefaultBlue, "BlueTeamColour", out string blueWarning);
-            if (redWarning != null) Plugin.Log?.LogWarning(redWarning);
-            if (blueWarning != null) Plugin.Log?.LogWarning(blueWarning);
+            Red = Opaque(red);
+            Blue = Opaque(blue);
         }
 
-        /// <summary>The colour a setting asks for, or <paramref name="fallback"/> when it is empty or not a hex code (with a warning).</summary>
-        internal static Color32 Resolve(string hex, Color32 fallback, string settingName, out string warning)
+        private static Color32 Opaque(Color c)
         {
-            warning = null;
-            if (string.IsNullOrWhiteSpace(hex))
-                return fallback;
-            if (TryParse(hex, out Color32 c))
-                return c;
-            warning = $"{settingName} '{hex.Trim()}' is not a hex colour like #E8483E; using the default.";
-            return fallback;
+            Color32 c32 = c;
+            c32.a = 255;
+            return c32;
         }
 
-        /// <summary>Reads "#RRGGBB" or "RRGGBB" (any case, spaces around ignored).</summary>
+        /// <summary>Reads "#RRGGBB" or "RRGGBB" (any case, spaces around ignored): 0.1.0 saved team colours this way.</summary>
         internal static bool TryParse(string hex, out Color32 colour)
         {
             colour = default;

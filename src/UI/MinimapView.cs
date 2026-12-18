@@ -158,17 +158,17 @@ namespace Minimap
             UpdateMap();
             _ribbon.SetAimLine(_aimShow, _aimBall, _aimYaw);
             _ribbon.Refresh(EstimateReader.Model, Fan?.Model, Fan != null && Fan.Visible, _state.Frame, Time.unscaledTime, Settings.ShowFlagTick.Value,
-                            Settings.ShowRibbon.Value);
+                            Settings.ShowShotLine.Value);
             _markers.Apply(_state, Time.unscaledTime);
         }
 
         /// <summary>Zooms out while lined up so the whole shot line fits, then back to the set zoom.</summary>
         private void UpdateZoom(float dt)
         {
-            float baseMetres = Settings.ZoomMeters.Value;
+            float baseMetres = Settings.ZoomMetres.Value;
             float target = baseMetres;
             RibbonModel ribbon = EstimateReader.Model;
-            if (Settings.AutoZoomWhileAiming.Value && Settings.ShowRibbon.Value && ribbon.State(Time.unscaledTime) == RibbonState.Live)
+            if (Settings.AutoZoomWhileAiming.Value && Settings.ShowShotLine.Value && ribbon.State(Time.unscaledTime) == RibbonState.Live)
                 target = MapFrame.FitMetres(baseMetres, ribbon.MaxDistance, OffsetFraction);
             _zoom = _zoom <= 0f ? target : ViewModel.EaseZoom(_zoom, target, dt);
             MetresAcross = _zoom;
@@ -189,7 +189,7 @@ namespace Minimap
             {
                 RotateWithCamera = Settings.RotateWithCamera.Value,
                 SizePx = _content.rect.size,
-                MetresAcross = MetresAcross > 0f ? MetresAcross : Settings.ZoomMeters.Value,
+                MetresAcross = MetresAcross > 0f ? MetresAcross : Settings.ZoomMetres.Value,
                 OffsetFraction = OffsetFraction,
                 EdgePointers = Settings.EdgePointers.Value,
                 ShowOwnBall = Settings.ShowOwnBall.Value,
@@ -223,7 +223,7 @@ namespace Minimap
                     inputs.SpectatedBall = theirs.transform.position;
                     inputs.SpectatedBallMoving = !theirs.IsStationary;
                     // Their aim, direction only: the shot line's setting turns it on and off.
-                    if (Settings.ShowRibbon.Value && GameAccess.FeatureWorks(GameAccess.AimLineFeature) && IsAimingSwing(watched.AsGolfer))
+                    if (Settings.ShowShotLine.Value && GameAccess.FeatureWorks(GameAccess.AimLineFeature) && IsAimingSwing(watched.AsGolfer))
                     {
                         _aimShow = true;
                         _aimBall = new Vector2(theirs.transform.position.x, theirs.transform.position.z);
@@ -287,7 +287,7 @@ namespace Minimap
             float viewPx = size.y * scale;
             // The tiles' detail suits the closest zoom: the minimap's setting, or the full map's closest zoom. At the
             // whole-hole view the hole map alone is sharp enough, so tiles only come in as the full map zooms in.
-            float closest = FullMap.HasValue ? FullMapZoom.MinMetres : Settings.ZoomMeters.Value;
+            float closest = FullMap.HasValue ? FullMapZoom.MinMetres : Settings.ZoomMetres.Value;
             float level = TileGrid.Level(closest, viewPx);
             _tilesShown = TileGrid.ShouldShow(world.width / tex.width, level, f.MetresAcross, viewPx, _tilesShown);
             DetailTiles.Request(f.MapToWorld(Vector2.zero), 0.5f * f.SizePx.magnitude / f.PixelsPerMetre, level, _tilesShown,
