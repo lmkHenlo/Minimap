@@ -1188,7 +1188,7 @@ namespace Minimap
                     colour = Uniform(x, y) ? Solid(i, shade, ref c) : Blended(x, y, shade, ref c);
                     // What stands on the ground, only inside the playable area and above the water.
                     if (c.Cover && centreInside && _coverUp[i] != CoverHidden)
-                        colour = CoverColour(x, y, i, colour, ref c);
+                        colour = CoverColour(x, y, i, colour, shade != 1f ? Scale(c.Layers[_clean[i]], shade) : c.Layers[_clean[i]], ref c);
                 }
                 // The edge of the playable area: out of bounds blends in over the same width as ground types.
                 if (bounded && lineMetres < edgeHalf)
@@ -1206,10 +1206,10 @@ namespace Minimap
 
         /// <summary>
         /// A drawn cover pixel over its ground colour: the canopy darkens and greens the ground (<see cref="CanopyColour"/>),
-        /// structures are solid with a dark edge where they end, trunks and poles are solid, raised pieces tint the
+        /// structures and trunks take the pixel's own dry ground type (shaded, never blended or water), structures with a dark edge where they end, trunks and poles are solid, raised pieces tint the
         /// shaded ground lightly.
         /// </summary>
-        private Color32 CoverColour(int x, int y, int i, Color32 ground, ref Context c)
+        private Color32 CoverColour(int x, int y, int i, Color32 ground, Color32 dry, ref Context c)
         {
             if (_coverUp[i] == CoverAsCanopy)
                 return CanopyColour(x, y, i, ground);
@@ -1221,10 +1221,10 @@ namespace Minimap
                     // The raster's own edge counts as more structure, so tiles cut through one draw no edge there.
                     bool inner = (x == 0 || SolidAt(i - 1)) && (x == Width - 1 || SolidAt(i + 1)) &&
                                  (y == 0 || SolidAt(i - Width)) && (y == Rows - 1 || SolidAt(i + Width));
-                    return StructureColour(x, y, i, ground, inner);
+                    return StructureColour(x, y, i, dry, inner);
                 case CoverKind.Trunk:
                 case CoverKind.Pole:
-                    return Scale(ground, TrunkDarken);
+                    return Scale(dry, TrunkDarken);
                 case CoverKind.Raised:
                     return Blend(ground, c.Raised, 0.35f);
                 default:

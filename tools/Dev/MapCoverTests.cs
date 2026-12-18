@@ -51,6 +51,41 @@ namespace Minimap.Dev
             return Compose(r, CoverStyle(night: night));
         }
 
+        /// <summary>Structures take their dry ground type's colour: not blended, not water, shaded like the bare ground.</summary>
+        private static void StructureBaseTests()
+        {
+            // Half on sand, half on grass, with a pond beside: each half has its own dry ground's fill, no blue or grey cast.
+            MapRaster r = Flat(32, 16, TerrainLayer.Fairway);
+            for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 12; x++)
+                r.Layer[y * 32 + x] = (byte)TerrainLayer.Sand;
+            r.EnsureCover();
+            for (int y = 5; y <= 9; y++)
+            for (int x = 6; x <= 17; x++)
+                r.SetCover(y * 32 + x, CoverKind.Structure, CoverRules.EncodeTop(4f));
+            Color32[] o = Compose(r, CoverStyle());
+            Color32 sandFill = StructureFill(Palette.ForLayer(TerrainLayer.Sand, false)), grassFill = StructureFill(Palette.ForLayer(TerrainLayer.Fairway, false));
+            Check(Close(o[7 * 32 + 8], sandFill) && Close(o[7 * 32 + 11], sandFill) && Close(o[7 * 32 + 12], grassFill) && Close(o[7 * 32 + 15], grassFill),
+                $"a structure on a ground-type boundary: each side takes its own ground, no blend ({o[7 * 32 + 11]} {o[7 * 32 + 12]})");
+
+            // On a slope with hillshading the structure is shaded like the bare ground beside it. The tops fall as the ground
+            // rises so the roof is level and only the ground's shade shows.
+            MapRaster slope = Flat(16, 16, TerrainLayer.Sand);
+            for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+                slope.Height[y * 16 + x] = 10f + 0.5f * x;
+            slope.EnsureCover();
+            for (int y = 5; y <= 9; y++)
+            for (int x = 4; x <= 11; x++)
+                slope.SetCover(y * 16 + x, CoverKind.Structure, CoverRules.EncodeTop(8f - 0.5f * x));
+            MapStyle shaded = CoverStyle();
+            shaded.Hillshade = true;
+            Color32 bare = Compose(slope, new MapStyle { WaterHeight = -1000f, WaterType = OutOfBoundsHazard.Water, Hillshade = true })[7 * 16 + 8];
+            Color32 rock = Compose(slope, shaded)[7 * 16 + 8];
+            Check(Close(rock, StructureFill(bare)) && !Close(bare, Palette.ForLayer(TerrainLayer.Sand, false)),
+                $"a structure on a slope is shaded like the ground ({rock} vs fill of {bare})");
+        }
+
         private static void StructureFromGroundTests()
         {
             Color32[] onSand = RockOn(TerrainLayer.Sand, false, false), onGrass = RockOn(TerrainLayer.Fairway, false, false);
@@ -189,13 +224,14 @@ namespace Minimap.Dev
             InPlaceMatchesFull(TwoStructures, CoverStyle(water: 11f), CoverStyle(water: 13f), "water covering one of two touching structures, in place as in full");
             InPlaceMatchesFull(TwoStructures, CoverStyle(water: 13f), CoverStyle(water: 11f), "and uncovering it again");
             Color32[] half = Compose(TwoStructures(), CoverStyle(water: 13f));
-            // Here the ground is all under water, so the tall one takes its colour from the water.
-            Color32 wet = StructureFill(water);
-            Check(Same(At(half, 4, 8), water) && Close(At(half, 10, 8), wet) && Close(At(half, 8, 8), Scaled(wet, 0.7f)),
+            // The ground is all under water here, so the tall one takes its colour from the dry fairway beneath, not the water.
+            Color32 dry = StructureFill(ground);
+            Check(Same(At(half, 4, 8), water) && Close(At(half, 10, 8), dry) && Close(At(half, 8, 8), Scaled(dry, 0.7f)),
                 "the low one is under water, the tall one now has an edge where they met");
 
             SoftCanopyTests(ground, water);
             StructureFromGroundTests();
+            StructureBaseTests();
 
             MapRaster flags = Covered();
             Color32[] flagsOut = Compose(flags, CoverStyle());
