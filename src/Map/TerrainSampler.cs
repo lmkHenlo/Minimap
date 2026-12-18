@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace Minimap
@@ -6,7 +7,9 @@ namespace Minimap
     /// <summary>Reads the game's terrain: the dominant ground type and the height at a point.</summary>
     internal static class TerrainSampler
     {
-        private static float TerrainOnly(Vector3 p)
+        /// <summary>The terrain's own height at a point, leaving out terrain additions (raised pieces); <see cref="NoHeight"/> if not a number.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static float TerrainOnly(Vector3 p)
         {
             float h = TerrainManager.GetWorldHeightAtPoint(p, true, true);
             return float.IsNaN(h) || float.IsInfinity(h) ? NoHeight : h;

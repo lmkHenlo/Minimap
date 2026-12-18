@@ -5,16 +5,21 @@ namespace Minimap.Dev
     {
         private static void CoverTests()
         {
-            Check(CoverRules.Classify(10f, float.NaN, float.NaN, float.NaN) == CoverKind.None, "nothing hit: bare ground");
-            Check(CoverRules.Classify(10f, 18f, float.NaN, float.NaN) == CoverKind.Foliage, "leaves hit: foliage");
-            Check(CoverRules.Classify(10f, float.NaN, 14f, float.NaN) == CoverKind.Structure, "solid 4 m up: structure");
-            Check(CoverRules.Classify(10f, float.NaN, 10.3f, float.NaN) == CoverKind.None, "solid flush with the ground is not a structure");
-            Check(CoverRules.Classify(10f, 18f, 14f, float.NaN) == CoverKind.Foliage && CoverRules.Classify(10f, 12f, 14f, float.NaN) == CoverKind.Structure, "the higher of leaves and solid wins");
-            Check(CoverRules.Classify(10f, 14f, 14f, float.NaN) == CoverKind.Structure, "on an exact tie the structure wins");
-            Check(CoverRules.Classify(10f, float.NaN, float.NaN, 10.2f) == CoverKind.Raised && CoverRules.Classify(10f, float.NaN, float.NaN, 10.05f) == CoverKind.None, "raised only from 0.1 m");
-            Check(CoverRules.Classify(10f, float.NaN, 14f, 11f) == CoverKind.Structure, "a structure on a raised piece is a structure");
-            Check(CoverRules.Classify(10f, 18f, 10.3f, 11f) == CoverKind.Foliage, "leaves over a flush solid still show foliage");
-            Check(CoverRules.Classify(10f, 12f, 10.3f, 11f) == CoverKind.Foliage && CoverRules.TopOf(CoverKind.Foliage, 12f, 10.3f, 11f) == 12f, "leaves beat raised when no structure counts");
+            Check(CoverRules.Classify(10f, 10f, float.NaN, float.NaN, float.NaN) == CoverKind.None, "nothing hit: bare ground");
+            Check(CoverRules.Classify(10f, 10f, 18f, float.NaN, float.NaN) == CoverKind.Foliage, "leaves hit: foliage");
+            Check(CoverRules.Classify(10f, 10f, float.NaN, 14f, float.NaN) == CoverKind.Structure, "solid 4 m up: structure");
+            Check(CoverRules.Classify(10f, 10f, float.NaN, 10.3f, float.NaN) == CoverKind.None, "solid flush with the ground is not a structure");
+            Check(CoverRules.Classify(10f, 10f, 18f, 14f, float.NaN) == CoverKind.Foliage && CoverRules.Classify(10f, 10f, 12f, 14f, float.NaN) == CoverKind.Structure, "the higher of leaves and solid wins");
+            Check(CoverRules.Classify(10f, 10f, 14f, 14f, float.NaN) == CoverKind.Structure, "on an exact tie the structure wins");
+            Check(CoverRules.Classify(10f, 10f, float.NaN, float.NaN, 10.2f) == CoverKind.Raised && CoverRules.Classify(10f, 10f, float.NaN, float.NaN, 10.05f) == CoverKind.None, "raised only from 0.1 m");
+            Check(CoverRules.Classify(10f, 10f, float.NaN, 14f, 11f) == CoverKind.Structure, "a structure on a raised piece is a structure");
+            // Raised pieces are measured from the terrain alone: the map's ground already includes them.
+            Check(CoverRules.Classify(10f, 9.7f, float.NaN, float.NaN, 10f) == CoverKind.Raised, "a raised piece 0.3 m above the terrain shows, though the map ground is its top");
+            Check(CoverRules.Classify(10f, 10f, float.NaN, float.NaN, 10f) == CoverKind.None, "a piece flush with the terrain does not");
+            Check(CoverRules.Classify(10f, 5f, float.NaN, 10.3f, float.NaN) == CoverKind.None && CoverRules.Classify(10f, 5f, float.NaN, 14f, 10f) == CoverKind.Structure,
+                "structures still measure from the map ground");
+            Check(CoverRules.Classify(10f, 10f, 18f, 10.3f, 11f) == CoverKind.Foliage, "leaves over a flush solid still show foliage");
+            Check(CoverRules.Classify(10f, 10f, 12f, 10.3f, 11f) == CoverKind.Foliage && CoverRules.TopOf(CoverKind.Foliage, 12f, 10.3f, 11f) == 12f, "leaves beat raised when no structure counts");
             Check(CoverRules.TopOf(CoverKind.Structure, 12f, 14f, 11f) == 14f && CoverRules.TopOf(CoverKind.Raised, float.NaN, float.NaN, 11f) == 11f, "TopOf returns the top Classify used");
             Check(float.IsNaN(CoverRules.TopOf(CoverKind.None, 12f, 14f, 11f)), "no cover has no top");
             Check(CoverRules.EncodeTop(4f) == 16 && CoverRules.EncodeTop(-1f) == 0 && CoverRules.EncodeTop(100f) == 255 && Near(CoverRules.DecodeTop(16), 4f), "tops in quarter metres, capped");

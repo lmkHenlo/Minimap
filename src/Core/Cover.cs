@@ -22,7 +22,7 @@ namespace Minimap
         /// <summary>Solid scenery must stand this far above the ground to count as a structure.</summary>
         internal const float StructureMinMetres = 0.5f;
 
-        /// <summary>A raised piece must stand this far above the ground to be drawn.</summary>
+        /// <summary>A raised piece must stand this far above the terrain under it to be drawn.</summary>
         internal const float RaisedMinMetres = 0.1f;
 
         /// <summary>Stored tops are whole steps of this many metres.</summary>
@@ -30,16 +30,18 @@ namespace Minimap
 
         /// <summary>
         /// The cover at a sample. The higher of leaves and a counting structure wins (a tie goes to the structure,
-        /// the obstacle); a raised piece shows only when neither applies.
+        /// the obstacle); a raised piece shows only when neither applies. Structures are measured from the map's
+        /// <paramref name="ground"/>; raised pieces from <paramref name="terrainGround"/>, the terrain alone, since the
+        /// map's ground already includes them.
         /// </summary>
-        internal static CoverKind Classify(float ground, float foliageTop, float structureTop, float raisedTop)
+        internal static CoverKind Classify(float ground, float terrainGround, float foliageTop, float structureTop, float raisedTop)
         {
             bool structure = !float.IsNaN(structureTop) && structureTop - ground >= StructureMinMetres;
             bool foliage = !float.IsNaN(foliageTop);
             if (structure && foliage) return foliageTop > structureTop ? CoverKind.Foliage : CoverKind.Structure;
             if (structure) return CoverKind.Structure;
             if (foliage) return CoverKind.Foliage;
-            if (!float.IsNaN(raisedTop) && raisedTop - ground >= RaisedMinMetres) return CoverKind.Raised;
+            if (!float.IsNaN(raisedTop) && raisedTop - terrainGround >= RaisedMinMetres) return CoverKind.Raised;
             return CoverKind.None;
         }
 

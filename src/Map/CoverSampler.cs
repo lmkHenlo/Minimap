@@ -304,7 +304,9 @@ namespace Minimap
                     float foliageTop = TopOf(_foliageHits[slot]);
                     float structureTop = TopOf(_solidHits[slot]);
                     float raisedTop = TopOf(_raisedHits[slot]);
-                    CoverKind kind = CoverRules.Classify(ground, foliageTop, structureTop, raisedTop);
+                    // The map's ground already includes raised pieces, so they are measured from the terrain alone.
+                    float terrainGround = float.IsNaN(raisedTop) ? ground : TerrainGroundAt(i, ground);
+                    CoverKind kind = CoverRules.Classify(ground, terrainGround, foliageTop, structureTop, raisedTop);
                     byte top = kind == CoverKind.None ? (byte)0
                         : CoverRules.EncodeTop(CoverRules.TopOf(kind, foliageTop, structureTop, raisedTop) - ground);
                     _raster.SetCover(i, kind, top);
@@ -318,6 +320,16 @@ namespace Minimap
                 Error = e;
                 return false;
             }
+        }
+
+        /// <summary>The terrain's own height (without raised pieces) at pixel <paramref name="i"/>; the map's ground if the game gives none.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private float TerrainGroundAt(int i, float ground)
+        {
+            int w = _raster.Width;
+            Vector2 c = _raster.PixelCentreWorld(i % w, i / w);
+            float h = TerrainSampler.TerrainOnly(new Vector3(c.x, 1000f, c.y));
+            return h == TerrainSampler.NoHeight ? ground : h;
         }
 
         private static float TopOf(RaycastHit hit) => hit.colliderEntityId.IsValid() ? hit.point.y : float.NaN;
