@@ -32,6 +32,9 @@ namespace Minimap
         /// <summary>Raised when the map style changes, from the style key or a config editor.</summary>
         internal static event Action MapStyleChanged;
 
+        /// <summary>Drops every <see cref="MapStyleChanged"/> listener (when the plugin is unloaded).</summary>
+        internal static void ClearListeners() => MapStyleChanged = null;
+
         internal static ConfigEntry<string> FullMapKey;
         internal static ConfigEntry<string> FullMapButton;
         internal static ConfigEntry<FullMapMode> FullMapMode;

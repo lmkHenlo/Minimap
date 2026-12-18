@@ -68,6 +68,7 @@ namespace Minimap.Dev
             BadHeightTests();
             TileGateTests();
             SceneRenderTests();
+            ComposeJobTests();
 
             Console.WriteLine($"{_passed} passed, {_failed} failed");
             return _failed == 0 ? 0 : 1;

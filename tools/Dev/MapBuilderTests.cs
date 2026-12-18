@@ -133,6 +133,55 @@ namespace Minimap.Dev
             Check(key != MapCache.Key("Course1_Hole3", "1.5.0-850", cup, 0.5f, 7), "another resolution, another key");
             Check(key != MapCache.Key("Course1_Hole3", "1.5.0-850", cup, 0.75f, 8), "another style, another key");
             Check(key.Length == 40, "the key is a hex SHA-1");
+
+            MapStyleStepTests();
+        }
+
+        /// <summary>Which picture each map style shows, and when a finished render is still the one wanted.</summary>
+        private static void MapStyleStepTests()
+        {
+            // ComposeActionTable: Plain or no renders -> the drawn map; renders not ready -> drawn meanwhile; ready -> compose.
+            foreach (MapView view in new[] { MapView.Drawn, MapView.Satellite, MapView.Plain })
+            foreach (bool ready in new[] { false, true })
+            foreach (bool works in new[] { false, true })
+            {
+                ComposeAction expected = view == MapView.Plain || !works ? ComposeAction.ShowDrawn
+                    : !ready ? ComposeAction.WaitThenCompose : ComposeAction.Compose;
+                Check(MapBuilder.ComposeAction(view, ready, works) == expected,
+                      $"style {view}, renders ready {ready}, renders work {works}: {expected}");
+            }
+
+            // RenderIsCurrent: only a finished pair for this hole and this water level is used.
+            var rect = new Rect(0f, 0f, 4f, 2f);
+            RenderPair Finished(int generation, int water)
+            {
+                var p = new RenderPair(rect, 4, 2, generation, water) { With = new Color32[8], Without = new Color32[8], Done = true };
+                return p;
+            }
+            Check(MapBuilder.RenderIsCurrent(Finished(3, 7), 3, 7), "a finished render for this hole and water level is used");
+            Check(!MapBuilder.RenderIsCurrent(Finished(2, 7), 3, 7), "a render for the last hole is dropped");
+            Check(!MapBuilder.RenderIsCurrent(Finished(3, 6), 3, 7), "a render for an older water level is dropped");
+            Check(!MapBuilder.RenderIsCurrent(null, 3, 7), "no render, nothing to use");
+            RenderPair waiting = Finished(3, 7);
+            waiting.Done = false;
+            Check(!MapBuilder.RenderIsCurrent(waiting, 3, 7), "a render still being read back is not used yet");
+            RenderPair failed = Finished(3, 7);
+            failed.Fail();
+            Check(!MapBuilder.RenderIsCurrent(failed, 3, 7), "a failed (replaced or cleared) render is not used");
+            RenderPair shortLayer = Finished(3, 7);
+            shortLayer.Without = new Color32[7];
+            Check(!MapBuilder.RenderIsCurrent(shortLayer, 3, 7), "a render whose layer is the wrong size is not used");
+
+            // DrawnShownDirectly: a new drawn picture goes straight to the screen unless a composed one will replace it.
+            Check(MapBuilder.ShowDrawnNow(ComposeAction.ShowDrawn, true), "Plain or no renders: the drawn picture is shown");
+            Check(MapBuilder.ShowDrawnNow(ComposeAction.WaitThenCompose, true), "renders still coming: the drawn picture is shown meanwhile");
+            Check(!MapBuilder.ShowDrawnNow(ComposeAction.Compose, true), "renders at hand: the shown map stays until the composed one replaces it");
+            Check(MapBuilder.ShowDrawnNow(ComposeAction.Compose, false), "renders at hand but nothing on screen yet: the drawn picture is shown first");
+
+            // ChangedBlocksOnlyOverDrawn: copying only changed blocks is right only over the drawn picture they patch.
+            var blocks = new bool[4];
+            Check(MapBuilder.DrawnBlocks(true, blocks) == blocks, "over the drawn picture, only its changed blocks are copied");
+            Check(MapBuilder.DrawnBlocks(false, blocks) == null, "over a composed picture, the drawn picture is copied whole");
         }
     }
 }

@@ -196,6 +196,7 @@ namespace Minimap
                 new GuardedStep("reach area", _fan.Update),
                 new GuardedStep("minimap toggle key", ToggleKey),
                 new GuardedStep("overhead renders", SceneRender.Tick, SceneRender.TurnOff),
+                new GuardedStep("map style key", StyleKey),
             };
             _createStep = new GuardedStep("creating the minimap", CreateView, TurnViewOff);
             _lateSteps = new[]
@@ -223,6 +224,7 @@ namespace Minimap
                 _updateSteps[3].Run(Report);
                 _updateSteps[4].Run(Report);
                 _updateSteps[8].Run(Report);
+                _updateSteps[9].Run(Report);
             }
             if (GameAccess.ShotEstimateReady)
                 _updateSteps[5].Run(Report);
@@ -237,8 +239,6 @@ namespace Minimap
                 return;
             if (!_lateSteps[0].Off && Keys.Pressed(Settings.EditLayoutKey.Value))
                 _editor.Toggle();
-            if (!_lateSteps[0].Off && Keys.Pressed(Settings.MapStyleKey.Value))
-                Settings.MapStyleChoice.Value = MapViews.Next(Settings.MapStyleChoice.Value);
             // Editing whose per-frame update stopped running (an earlier step failed) gives the game its input back.
             if (LayoutEditor.Active && !LayoutEditor.Live)
             {
@@ -259,6 +259,13 @@ namespace Minimap
                 return;
             MapBuilder.Dump();
             _fan.ParityCheck();
+        }
+
+        /// <summary>Steps the map style (its own step, so it works whether or not the layout editor does).</summary>
+        private static void StyleKey()
+        {
+            if (Keys.Pressed(Settings.MapStyleKey.Value))
+                Settings.MapStyleChoice.Value = MapViews.Next(Settings.MapStyleChoice.Value);
         }
 
         private void ToggleKey()
@@ -466,6 +473,7 @@ namespace Minimap
             DetailTiles.Shutdown();
             MapBuilder.Shutdown();
             SceneRender.Shutdown();
+            Settings.ClearListeners();
             _view?.Destroy();
             Harmony?.UnpatchSelf();
         }

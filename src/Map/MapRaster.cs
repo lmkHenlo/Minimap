@@ -541,14 +541,62 @@ namespace Minimap
         /// <summary>Makes the arrays only composing needs, if not done yet.</summary>
         private void EnsureComposeBuffers()
         {
+            EnsureLineDist();
             if (_rowSame != null)
+                return;
+            int n = Width * Rows;
+            _clean = new byte[n];
+            _class = new short[n];
+            _rowSame = new byte[n];
+        }
+
+        /// <summary>Makes the boundary line distances, if not done yet (all the boundary needs on its own).</summary>
+        private void EnsureLineDist()
+        {
+            if (_lineDist != null)
                 return;
             int n = Width * Rows;
             _lineDist = new float[n];
             for (int i = 0; i < n; i++) _lineDist[i] = FarFromLine;
-            _clean = new byte[n];
-            _class = new short[n];
-            _rowSame = new byte[n];
+        }
+
+        /// <summary>
+        /// The boundary shade a composition with <see cref="MapStyle.Boundary"/> gives (as <see cref="EdgeShade"/>), worked
+        /// out from the boundary polygons alone, without samples: for a saved map read without its samples. Only the
+        /// line distances are made on the way (4 bytes a pixel, dropped after).
+        /// </summary>
+        internal static byte[] BoundaryShadeFor(int width, int rows, float metresPerPixel, Vector2 originWorld,
+            IReadOnlyList<IReadOnlyList<Vector2>> polygons)
+        {
+            var shade = new byte[width * rows];
+            for (int i = 0; i < shade.Length; i++) shade[i] = 255;
+            var r = new MapRaster(width, rows, metresPerPixel, originWorld);
+            if (polygons != null)
+                foreach (IReadOnlyList<Vector2> polygon in polygons)
+                    r.DrawBoundary(polygon);
+            if (r._polygons.Count == 0)
+                return shade;
+            var inside = new bool[width];
+            for (int y = 0; y < rows; y++)
+            {
+                r.FillInside(y, inside);
+                for (int x = 0; x < width; x++)
+                {
+                    int i = y * width + x;
+                    float lineMetres = r._lineDist[i] * metresPerPixel;
+                    if (inside[x] && lineMetres < ShadowMetres)
+                        shade[i] = ToByte(EdgeShadowFactor(lineMetres) * 255f);
+                }
+            }
+            return shade;
+        }
+
+        /// <summary>How much the soft shadow just inside the boundary keeps of a colour, this far inside it.</summary>
+        private static float EdgeShadowFactor(float lineMetres)
+        {
+            float t = lineMetres / ShadowMetres;
+            float fade = t * t * (3f - 2f * t);
+            return 1f - ShadowStrength * (1f - fade);
         }
 
         private static float BlendRadiusPixels(float mpp) => Mathf.Max(BlendMetres / 2f / mpp, 1f);
@@ -581,7 +629,7 @@ namespace Minimap
         {
             if (polylineWorld == null || polylineWorld.Count < 2)
                 return;
-            EnsureComposeBuffers();
+            EnsureLineDist();
             var px = new Vector2[polylineWorld.Count];
             for (int i = 0; i < px.Length; i++)
                 px[i] = (polylineWorld[i] - OriginWorld) / MetresPerPixel;
@@ -596,7 +644,7 @@ namespace Minimap
         /// <summary>Forgets the boundary polygons, so they can be drawn again for a new composition.</summary>
         internal void ClearBoundary()
         {
-            EnsureComposeBuffers();
+            EnsureLineDist();
             _polygons.Clear();
             for (int i = 0; i < _lineDist.Length; i++) _lineDist[i] = FarFromLine;
         }
@@ -1221,9 +1269,7 @@ namespace Minimap
                 // A soft shadow just inside it, instead of a line.
                 if (bounded && c.Style.Boundary && centreInside && lineMetres < ShadowMetres)
                 {
-                    float t = lineMetres / ShadowMetres;
-                    float fade = t * t * (3f - 2f * t);
-                    float factor = 1f - ShadowStrength * (1f - fade);
+                    float factor = EdgeShadowFactor(lineMetres);
                     colour = Scale(colour, factor);
                     if (edgeShade != null)
                         edgeShade[i] = ToByte(factor * 255f);

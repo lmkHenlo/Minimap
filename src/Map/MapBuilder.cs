@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using BepInEx;
 using UnityEngine;
+using StyleStep = Minimap.ComposeAction;
 
 namespace Minimap
 {
@@ -69,18 +70,67 @@ namespace Minimap
         private static Color32[][] _shownMips;
         private static int _shownWidth, _shownHeight;
 
+        // ---- Map styles (see StepStyles) ----
+
+        /// <summary>The drawn picture (what Plain shows and Drawn is built on), kept apart from what is shown.</summary>
+        private static Color32[] _drawnPixels;
+        private static Color32[][] _drawnMips;
+        private static int _drawnWidth, _drawnHeight;
+        private static int _drawnGeneration = -1;
+        /// <summary>Bumped for every new drawn picture (also one recoloured in place), so a composition of an older one is never shown.</summary>
+        private static int _drawnVersion;
+        private static Rect _drawnRect;
+        private static float _drawnMpp;
+        private static bool _drawnNight, _drawnBoundary;
+
+        /// <summary>What the shown map is: the drawn picture, or a style composed from it and the renders.</summary>
+        private enum ShownPicture { Nothing, Drawn, Composed }
+        private static ShownPicture _shownKind;
+        private static MapView _shownView;
+        private static int _shownDrawnVersion, _shownRenderVersion;
+
+        /// <summary>This hole's overhead renders at hand: the satellite picture and the object cut-out (never changed once made).</summary>
+        private static Color32[] _satellite, _cutout;
+        private static int _rendersGeneration = -1;
+        private static int _rendersWater;
+        /// <summary>Bumped whenever the renders at hand change.</summary>
+        private static int _renderVersion;
+
+        /// <summary>Getting renders for one water level: read from disk, else rendered, then cut out on a worker.</summary>
+        private static RenderLoad _renderLoad;
+        private static RenderPair _renderPair;
+        private static CutoutJob _cutJob;
+        private static int _fetchGeneration = -1, _fetchWater;
+        /// <summary>The level whose render failed on this hole: not tried again until the level moves.</summary>
+        private static int _failedGeneration = -1, _failedWater;
+        private static readonly Stopwatch RenderTime = new Stopwatch();
+        private static bool _renderTimeLogged;
+
+        private static ComposeJob _compose;
+        private static int _composeDrawnVersion, _composeRenderVersion;
+        /// <summary>The last composition's arrays, filled again by the next (never while they are on their way to the GPU).</summary>
+        private static Color32[] _composedPixels;
+        private static Color32[][] _composedMips;
+        /// <summary>The boundary shade for the satellite picture, worked out once per hole.</summary>
+        private static byte[] _edgeShade;
+        private static int _edgeShadeGeneration = -1;
+        private static bool _composeBroken, _fallbackLogged, _styleChanged;
+
         internal static void Init()
         {
             HoleContext.Changed += OnHoleChanged;
             HoleContext.WaterChanged += OnWaterChanged;
+            Settings.MapStyleChanged += OnMapStyleChanged;
         }
 
         internal static void Shutdown()
         {
             HoleContext.Changed -= OnHoleChanged;
             HoleContext.WaterChanged -= OnWaterChanged;
+            Settings.MapStyleChanged -= OnMapStyleChanged;
             LogRecolours();
             CancelJob();
+            ResetStyles();
             Uploader.Cancel();
             ReplaceCurrent(null, default);
             Uploader.ReleaseStaging();
@@ -92,6 +142,8 @@ namespace Minimap
             CancelJob();
             Uploader.Cancel();
             ReplaceCurrent(null, default); // staging textures are kept: the next hole's map needs them at once
+            SceneRender.Clear(); // the last hole's renders, waiting or in flight, are never shown on this one
+            ResetStyles();
             _lastRaster = null;
             _lastRasterGeneration = -1;
             _recolourWanted = false;
@@ -101,6 +153,8 @@ namespace Minimap
             _samplesSaved = false;
             _wanted = HoleContext.Hole != null;
         }
+
+        private static void OnMapStyleChanged() => _styleChanged = true;
 
         private static void OnWaterChanged()
         {
@@ -139,6 +193,22 @@ namespace Minimap
 
         internal static void Tick()
         {
+            TickMap();
+            try
+            {
+                StepStyles();
+            }
+            catch (System.Exception e) when (!_composeBroken)
+            {
+                // The styles turn off on their own (said once) and the drawn map shows; a second failure stops the step.
+                _composeBroken = true;
+                Plugin.Log.LogWarning($"The map styles stopped after an error ({e.GetType().Name}: {e.Message}), so the map shows the plain drawn style.\n{e.StackTrace}");
+            }
+        }
+
+        /// <summary>Loads, builds and recolours the drawn map, and puts pictures on the GPU.</summary>
+        private static void TickMap()
+        {
             if (Settings.ClearMapCache.Value)
             {
                 MapCache.Clear();
@@ -173,7 +243,8 @@ namespace Minimap
             {
                 bool haveRaster = _lastRaster != null && _lastRasterGeneration == HoleContext.Generation;
                 bool haveMap = Current != null && _pending.Generation == HoleContext.Generation && _pending.Key != null;
-                switch (WaterAction(_recolourWanted, false, haveRaster && _lastRaster.Busy, haveRaster, haveMap))
+                // A composition reads the drawn picture a recolour would write into: the change waits for it.
+                switch (WaterAction(_recolourWanted, _compose != null, haveRaster && _lastRaster.Busy, haveRaster, haveMap))
                 {
                     case WaterResponse.Recolour:
                         Recolour();
@@ -310,7 +381,7 @@ namespace Minimap
                 return;
             if (load.Pixels != null)
             {
-                Show(load.Pixels, load.Mips, load.Width, load.Height, _pending.Rect, null);
+                ShowDrawn(load.Pixels, load.Mips, load.Width, load.Height, _pending.Rect, null);
                 if (load.Raster != null)
                 {
                     // Saved with its samples: recolour at once if the level differs from the picture's.
@@ -349,8 +420,10 @@ namespace Minimap
             int w = _pending.Width, h = _pending.Height;
             if (MapCache.TryLoad(_pending.Key, out Texture2D cached) && cached.width == w && cached.height == h)
             {
-                _shownPixels = null; // read straight into a texture: no CPU copy to refill from
+                _shownPixels = null; // read straight into a texture: no CPU copy to refill from (nor to compose styles from)
                 ReplaceCurrent(cached, _pending.Rect);
+                _drawnPixels = null;
+                _shownKind = ShownPicture.Drawn;
                 Plugin.Log.LogInfo($"map from cache ({HoleContext.SceneName}, {w}x{h}, read on the main thread)");
                 return;
             }
@@ -468,11 +541,11 @@ namespace Minimap
                     // Otherwise the ground picture is still going to the GPU, so the cover job draws into arrays of its
                     // own. Not a recolour, and its samples are saved only with the finished map.
                     if (_showGround)
-                        Show(job.Output, job.Mips, r.Width, r.Rows, rect, null);
+                        ShowDrawn(job.Output, job.Mips, r.Width, r.Rows, rect, null);
                     StartCover(job.Generation, r);
                     return;
                 }
-                Show(job.Output, job.Mips, r.Width, r.Rows, rect, null);
+                ShowDrawn(job.Output, job.Mips, r.Width, r.Rows, rect, null);
                 SaveMap(job.Output, r);
                 SaveSamplesIfWanted(r);
                 return;
@@ -482,7 +555,7 @@ namespace Minimap
                 return;
             if (kind == JobKind.Cover)
             {
-                Show(job.Output, job.Mips, r.Width, r.Rows, rect, null);
+                ShowDrawn(job.Output, job.Mips, r.Width, r.Rows, rect, null);
                 Plugin.Log.LogInfo($"Added trees and structures in {Total.Elapsed.TotalSeconds:0.0} s ({HoleContext.SceneName}).");
                 SaveMap(job.Output, r);
                 SaveSamplesIfWanted(r);
@@ -492,7 +565,7 @@ namespace Minimap
             // A recolour for a new water level.
             float colourMs = (float)Total.Elapsed.TotalMilliseconds;
             var upload = Stopwatch.StartNew();
-            Show(job.Output, job.Mips, r.Width, r.Rows, rect, job.InPlace ? job.ChangedBlocks : null);
+            ShowDrawn(job.Output, job.Mips, r.Width, r.Rows, rect, job.InPlace ? job.ChangedBlocks : null);
             _statsScene = HoleContext.SceneName;
             Recolours.Add((float)upload.Elapsed.TotalMilliseconds, colourMs, job.InPlace);
             _spare = new BakeBuffers(job.Output, job.Mips);
@@ -636,6 +709,300 @@ namespace Minimap
             CurrentWorldRect = rect;
         }
 
+        /// <summary>
+        /// What the map shows for a style: the drawn picture for Plain or when renders can't be made; the drawn picture
+        /// while the renders are still coming; the composed style once they are at hand.
+        /// </summary>
+        internal static ComposeAction ComposeAction(MapView view, bool rendersReady, bool renderWorks)
+        {
+            if (view == MapView.Plain || !renderWorks)
+                return StyleStep.ShowDrawn;
+            return rendersReady ? StyleStep.Compose : StyleStep.WaitThenCompose;
+        }
+
+        /// <summary>
+        /// Whether a finished render pair is the one wanted now: done (not failed or replaced), for this hole and this
+        /// water or lava level, with both layers whole. Anything else that lands is dropped.
+        /// </summary>
+        internal static bool RenderIsCurrent(RenderPair pair, int generation, int waterKey) =>
+            pair != null && pair.Done && !pair.Failed && pair.Generation == generation && pair.WaterKey == waterKey &&
+            pair.With != null && pair.Without != null &&
+            pair.With.Length == pair.Width * pair.Height && pair.Without.Length == pair.Width * pair.Height;
+
+        /// <summary>
+        /// Whether a new drawn picture goes straight to the screen: yes unless renders are at hand and a map is already
+        /// shown, which then stays until the composed style replaces it (so the trees never blink off and on).
+        /// </summary>
+        internal static bool ShowDrawnNow(ComposeAction action, bool mapShown) => action != StyleStep.Compose || !mapShown;
+
+        /// <summary>The blocks of a recoloured drawn picture to copy: only over the drawn picture they patch, else all of it.</summary>
+        internal static bool[] DrawnBlocks(bool shownIsDrawn, bool[] changedBlocks) => shownIsDrawn ? changedBlocks : null;
+
+        /// <summary>
+        /// Keeps a new drawn picture (from a job or the cache) as the base of the styles, and shows it unless a composed
+        /// style will replace it.
+        /// </summary>
+        private static void ShowDrawn(Color32[] pixels, Color32[][] mips, int width, int height, Rect rect, bool[] changedBlocks)
+        {
+            int generation = HoleContext.Generation;
+            bool pending = _pending.Generation == generation;
+            MapStyle style = pending ? _pending.Style : CurrentStyle();
+            _drawnPixels = pixels;
+            _drawnMips = mips;
+            _drawnWidth = width;
+            _drawnHeight = height;
+            _drawnRect = rect;
+            _drawnMpp = pending ? _pending.MetresPerPixel : rect.width / width;
+            _drawnNight = style.Night;
+            _drawnBoundary = style.Boundary;
+            _drawnGeneration = generation;
+            _drawnVersion++;
+            if (!ShowDrawnNow(StyleActionNow(), Current != null && _shownKind != ShownPicture.Nothing))
+                return; // StepStyles composes it with the renders
+            Show(pixels, mips, width, height, rect, DrawnBlocks(_shownKind == ShownPicture.Drawn, changedBlocks));
+            _shownKind = ShownPicture.Drawn;
+            _shownDrawnVersion = _drawnVersion;
+        }
+
+        private static bool RenderWorks => SceneRender.Works && !_composeBroken;
+
+        private static StyleStep StyleActionNow() => ComposeAction(Settings.MapStyleChoice.Value, HaveRenders(HoleContext.Generation), RenderWorks);
+
+        /// <summary>Renders for this hole, the size of its drawn picture, are at hand (at any water level).</summary>
+        private static bool HaveRenders(int generation) =>
+            _satellite != null && _cutout != null && _rendersGeneration == generation &&
+            _satellite.Length == _drawnWidth * _drawnHeight && _cutout.Length == _satellite.Length;
+
+        /// <summary>
+        /// Each frame, after the drawn map's step: gets the renders the chosen style needs (cache first), and makes the
+        /// shown map match the chosen style, from what is at hand. The style setting itself is the truth, so a key
+        /// pressed many times, or while a composition runs, always ends in the last chosen style.
+        /// </summary>
+        private static void StepStyles()
+        {
+            int generation = HoleContext.Generation;
+            if (_drawnPixels == null || _drawnGeneration != generation)
+                return;
+            MapView view = Settings.MapStyleChoice.Value;
+            if (_styleChanged)
+            {
+                _styleChanged = false;
+                Plugin.Log.LogInfo($"Map style: {view}.");
+            }
+            bool works = RenderWorks;
+            if (view != MapView.Plain && !works && !_fallbackLogged && !_composeBroken)
+            {
+                _fallbackLogged = true;
+                Plugin.Log.LogInfo("Overhead renders aren't available, so the map shows the plain drawn style.");
+            }
+            FetchRenders(view != MapView.Plain && works, generation);
+
+            // A picture on its way to the GPU comes first; a recolour is writing the drawn picture.
+            bool drawnBusy = _job != null && _jobKind == JobKind.Recolour;
+            if (_compose != null)
+            {
+                if (!_compose.Done || Uploader.Busy)
+                    return;
+                FinishCompose(generation);
+                return;
+            }
+            if (Uploader.Busy || drawnBusy || _load != null)
+                return;
+            StyleStep action = ComposeAction(view, HaveRenders(generation), works);
+            if (action != StyleStep.Compose)
+            {
+                if (_shownKind != ShownPicture.Drawn || _shownDrawnVersion != _drawnVersion)
+                {
+                    Show(_drawnPixels, _drawnMips, _drawnWidth, _drawnHeight, _drawnRect, null);
+                    _shownKind = ShownPicture.Drawn;
+                    _shownDrawnVersion = _drawnVersion;
+                }
+                return;
+            }
+            if (_shownKind == ShownPicture.Composed && _shownView == view &&
+                _shownDrawnVersion == _drawnVersion && _shownRenderVersion == _renderVersion)
+                return;
+            StartCompose(view, generation);
+        }
+
+        private static void StartCompose(MapView view, int generation)
+        {
+            int n = _drawnWidth * _drawnHeight;
+            byte[] edge = null;
+            BoundaryShape shape = null;
+            if (view == MapView.Satellite && _drawnBoundary)
+            {
+                // Worked out from the boundary on the worker (once per hole), never read from the raster a job may be using.
+                if (_edgeShade != null && _edgeShadeGeneration == generation && _edgeShade.Length == n)
+                    edge = _edgeShade;
+                else
+                    shape = new BoundaryShape(_drawnWidth, _drawnHeight, _drawnMpp, _drawnRect.min, HoleContext.Polygons);
+            }
+            if (_shownPixels != null && ReferenceEquals(_shownPixels, _composedPixels))
+            {
+                // The worker is about to fill these again: a lost GPU copy is refilled from the drawn picture meanwhile.
+                _shownPixels = _drawnPixels;
+                _shownMips = _drawnMips;
+            }
+            _compose = ComposeJob.Start(view, _drawnWidth, _drawnHeight, _drawnPixels, _cutout, _drawnNight, _satellite, edge, shape,
+                                        _composedPixels, _composedMips);
+            _composeDrawnVersion = _drawnVersion;
+            _composeRenderVersion = _renderVersion;
+        }
+
+        /// <summary>A finished composition: shown if it is still what is wanted, else dropped (the next frame starts the right one).</summary>
+        private static void FinishCompose(int generation)
+        {
+            ComposeJob job = _compose;
+            _compose = null;
+            if (job.Error != null)
+            {
+                _composeBroken = true; // the drawn map shows from the next frame on
+                Plugin.Log.LogWarning($"The map style could not be composed ({job.Error.GetType().Name}: {job.Error.Message}), so the map shows the plain drawn style.");
+                return;
+            }
+            if (job.Output == null)
+                return;
+            _composedPixels = job.Output;
+            _composedMips = job.Mips;
+            if (job.View == MapView.Satellite && _drawnBoundary && job.EdgeShade != null)
+            {
+                _edgeShade = job.EdgeShade;
+                _edgeShadeGeneration = generation;
+            }
+            MapView view = Settings.MapStyleChoice.Value;
+            bool current = job.View == view && _composeDrawnVersion == _drawnVersion && _composeRenderVersion == _renderVersion &&
+                           job.Width == _drawnWidth && job.Height == _drawnHeight;
+            if (!current || ComposeAction(view, HaveRenders(generation), RenderWorks) != StyleStep.Compose)
+                return;
+            Show(job.Output, job.Mips, job.Width, job.Height, _drawnRect, null);
+            _shownKind = ShownPicture.Composed;
+            _shownView = job.View;
+            _shownDrawnVersion = _composeDrawnVersion;
+            _shownRenderVersion = _composeRenderVersion;
+        }
+
+        /// <summary>
+        /// Gets this hole's renders for the current water or lava level, one step a frame: the saved pair if there is
+        /// one, else a render (then the cut-out on a worker, then saved). A level that moves on drops the getting of the
+        /// old one, so only the newest level is rendered and kept; the renders at hand stay meanwhile.
+        /// </summary>
+        private static void FetchRenders(bool wanted, int generation)
+        {
+            int water = DetailTiles.WaterKey();
+            bool fetching = _renderLoad != null || _renderPair != null || _cutJob != null;
+            if (fetching && (_fetchGeneration != generation || _fetchWater != water))
+                DropFetch(); // a pair already in flight lands unwatched and is dropped
+            if (_renderLoad != null)
+            {
+                if (!_renderLoad.Done)
+                    return;
+                RenderLoad load = _renderLoad;
+                _renderLoad = null;
+                if (!load.Missing)
+                {
+                    KeepRenders(load.Satellite, load.Cutout, water, generation);
+                    return;
+                }
+                if (load.Error != null)
+                    Plugin.Log.LogInfo($"The saved overhead view for {HoleContext.SceneName} could not be used ({load.Error}); rendering it again.");
+                _renderPair = SceneRender.Request(_drawnRect, _drawnWidth, _drawnHeight, generation, water);
+                RenderTime.Restart();
+                return;
+            }
+            if (_renderPair != null)
+            {
+                RenderPair pair = _renderPair;
+                if (!pair.Done && !pair.Failed)
+                    return;
+                _renderPair = null;
+                if (RenderIsCurrent(pair, generation, water))
+                {
+                    if (!_renderTimeLogged)
+                    {
+                        _renderTimeLogged = true;
+                        Plugin.Log.LogInfo($"Rendered the overhead view in {RenderTime.Elapsed.TotalMilliseconds:0} ms ({HoleContext.SceneName}, {pair.Width}x{pair.Height}).");
+                    }
+                    _cutJob = CutoutJob.Start(pair.With, pair.Without);
+                    return;
+                }
+                FetchFailed(generation, water, SceneRender.Works ? "it could not be rendered" : null);
+                return;
+            }
+            if (_cutJob != null)
+            {
+                if (!_cutJob.Done)
+                    return;
+                CutoutJob cut = _cutJob;
+                _cutJob = null;
+                if (cut.Error != null)
+                {
+                    FetchFailed(generation, water, $"its trees and structures could not be cut out ({cut.Error.Message})");
+                    return;
+                }
+                // Saved as the satellite picture and the cut-out; never changed after this, so the saving worker reads them safely.
+                RenderCache.Save(RenderKey(water), cut.Satellite, cut.Cutout, _drawnWidth, _drawnHeight);
+                KeepRenders(cut.Satellite, cut.Cutout, water, generation);
+                return;
+            }
+            if (!wanted || (HaveRenders(generation) && _rendersWater == water) || (_failedGeneration == generation && _failedWater == water))
+                return;
+            _fetchGeneration = generation;
+            _fetchWater = water;
+            _renderLoad = RenderCache.Start(RenderKey(water), _drawnWidth, _drawnHeight);
+        }
+
+        private static string RenderKey(int water) =>
+            RenderCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, _drawnMpp, water);
+
+        private static void KeepRenders(Color32[] satellite, Color32[] cutout, int water, int generation)
+        {
+            _satellite = satellite;
+            _cutout = cutout;
+            _rendersWater = water;
+            _rendersGeneration = generation;
+            _renderVersion++;
+        }
+
+        /// <summary>No renders for this level: the drawn map shows (said once a hole; nothing when the renders turned off, which says so itself).</summary>
+        private static void FetchFailed(int generation, int water, string why)
+        {
+            bool first = _failedGeneration != generation;
+            _failedGeneration = generation;
+            _failedWater = water;
+            if (first && why != null)
+                Plugin.Log.LogInfo($"The overhead view of {HoleContext.SceneName} was not made ({why}), so the map shows the plain drawn style.");
+        }
+
+        private static void DropFetch()
+        {
+            _renderLoad = null; // its worker finishes on its own
+            _renderPair = null;
+            _cutJob = null;
+        }
+
+        /// <summary>Forgets every style picture, render and running step (on hole change and shutdown); late results are never used.</summary>
+        private static void ResetStyles()
+        {
+            DropFetch();
+            _compose?.Cancel();
+            _compose = null;
+            _drawnPixels = null;
+            _drawnMips = null;
+            _drawnGeneration = -1;
+            _satellite = null;
+            _cutout = null;
+            _rendersGeneration = -1;
+            _failedGeneration = -1;
+            _fetchGeneration = -1;
+            _composedPixels = null;
+            _composedMips = null;
+            _edgeShade = null;
+            _edgeShadeGeneration = -1;
+            _renderTimeLogged = false;
+            _shownKind = ShownPicture.Nothing;
+        }
+
         /// <summary>Writes the current map to BepInEx/Minimap_dump_&lt;scene&gt;.png.</summary>
         internal static void Dump()
         {
@@ -657,6 +1024,12 @@ namespace Minimap
             Plugin.Log.LogInfo($"Map saved to {path}");
         }
     }
+
+    /// <summary>
+    /// What the map shows for the chosen style (see <see cref="MapBuilder.ComposeAction(MapView, bool, bool)"/>): the drawn
+    /// picture; the drawn picture until the renders are at hand; or the style composed from them.
+    /// </summary>
+    internal enum ComposeAction { ShowDrawn, WaitThenCompose, Compose }
 
     /// <summary>What a change of water or lava level leads to (see <see cref="MapBuilder.WaterAction"/>).</summary>
     internal enum WaterResponse { None, Wait, Recolour, Rebuild }
