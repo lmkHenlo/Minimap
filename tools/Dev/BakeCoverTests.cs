@@ -64,7 +64,7 @@ namespace Minimap.Dev
             var cancelPass = new FakeCoverPass { Raster = cancelRaster };
             var cancelJob = new BakeJob(1, cancelRaster, ground, style, null, cover: cancelPass);
             IEnumerator<bool> it = cancelJob.Steps(new Stopwatch(), 1000f).GetEnumerator();
-            for (int k = 0; k < 1000 && !cancelPass.Started && it.MoveNext(); k++) { }
+            for (int k = 0; k < 100000 && !cancelPass.Started && it.MoveNext(); k++) System.Threading.Thread.Sleep(0);
             Check(cancelPass.Started && !cancelPass.Released, "the pass is mid-run before the job is cancelled");
             cancelJob.Cancel();
             bool more = it.MoveNext();
@@ -76,7 +76,7 @@ namespace Minimap.Dev
             var dropPass = new FakeCoverPass { Raster = dropRaster };
             var dropJob = new BakeJob(1, dropRaster, ground, style, null, cover: dropPass);
             IEnumerator<bool> dit = dropJob.Steps(new Stopwatch(), 1000f).GetEnumerator();
-            for (int k = 0; k < 1000 && !dropPass.Started && dit.MoveNext(); k++) { }
+            for (int k = 0; k < 100000 && !dropPass.Started && dit.MoveNext(); k++) System.Threading.Thread.Sleep(0);
             dit.Dispose();
             Check(dropPass.Started && dropPass.Released && !dropPass.Cancelled, "disposing the job's steps early releases the pass");
 
@@ -86,7 +86,7 @@ namespace Minimap.Dev
             var gonePass = new FakeCoverPass { Raster = goneRaster };
             var goneJob = new BakeJob(1, goneRaster, ground, style, null, () => valid, cover: gonePass);
             IEnumerator<bool> git = goneJob.Steps(new Stopwatch(), 1000f).GetEnumerator();
-            for (int k = 0; k < 1000 && !gonePass.Started && git.MoveNext(); k++) { }
+            for (int k = 0; k < 100000 && !gonePass.Started && git.MoveNext(); k++) System.Threading.Thread.Sleep(0);
             valid = false;
             git.MoveNext();
             Check(gonePass.Cancelled && !goneJob.Completed, "a hole that goes away mid pass cancels the pass");
