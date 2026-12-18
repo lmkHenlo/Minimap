@@ -71,10 +71,10 @@ namespace Minimap
             boundsSize.x < 2f * metresPerPixel && boundsSize.z < 2f * metresPerPixel;
 
         /// <summary>
-        /// Whether a trunk of this footprint radius is drawn: only from half a pixel, so trunks are never enlarged and
-        /// show only on fine maps (poles, by contrast, always mark at least one pixel).
+        /// Whether a trunk of this footprint radius is drawn: only from one pixel, since a stamp is never smaller, so
+        /// trunks are never enlarged and show only on fine maps (poles, by contrast, always mark at least one pixel).
         /// </summary>
-        internal static bool StampsTrunk(float radiusMetres, float metresPerPixel) => radiusMetres >= 0.5f * metresPerPixel;
+        internal static bool StampsTrunk(float radiusMetres, float metresPerPixel) => radiusMetres >= metresPerPixel;
 
         public void Cancel()
         {
@@ -398,7 +398,7 @@ namespace Minimap
                 return; // buried: nothing shows from above
             float radius = kind == CoverKind.Trunk ? Mathf.Max(b.extents.x, b.extents.z) : mpp;
             if (kind == CoverKind.Trunk && !StampsTrunk(radius, mpp))
-                return; // thinner than half a pixel: drawing it would enlarge it
+                return; // under a pixel in radius: drawing it would enlarge it
             _raster.StampCover(centre, radius, kind, CoverRules.EncodeTop(above));
         }
 

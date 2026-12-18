@@ -10,9 +10,9 @@ namespace Minimap.Dev
             Check(CoverSampler.IsPole(new Vector3(0.3f, 6f, 0.3f), 0.5f) && !CoverSampler.IsPole(new Vector3(3f, 6f, 0.3f), 0.5f), "thin in both directions is a pole");
             Check(CoverSampler.IsPole(new Vector3(0.9f, 6f, 0.9f), 0.5f) && !CoverSampler.IsPole(new Vector3(1.1f, 6f, 0.9f), 0.5f), "under two pixels wide");
 
-            // Trunks are never enlarged: only one at least half a pixel across (radius) is stamped.
-            Check(CoverSampler.StampsTrunk(0.25f, 0.5f) && CoverSampler.StampsTrunk(0.4f, 0.5f) && !CoverSampler.StampsTrunk(0.24f, 0.5f),
-                "a trunk is stamped only from half a pixel wide");
+            // Trunks are never enlarged: only one whose radius is at least a pixel is stamped (a stamp is never under one).
+            Check(CoverSampler.StampsTrunk(0.5f, 0.5f) && CoverSampler.StampsTrunk(0.6f, 0.5f) && !CoverSampler.StampsTrunk(0.3f, 0.5f),
+                "a trunk is stamped only from a radius of one pixel (0.6 px no, 1.0 px yes)");
             Check(CoverSampler.StampsTrunk(0.3f, 0.25f) && !CoverSampler.StampsTrunk(0.3f, 1f), "a trunk shows on a fine map, not a coarse one");
 
             // SetCover writes one pixel and, like StampCover, makes the shown picture out of date.
