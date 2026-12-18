@@ -46,18 +46,68 @@ namespace Minimap.Dev
                 Check(cover[4 * 6 + 4] == (byte)CoverKind.Structure && cover[3 * 6 + 3] == 0, "diagonal pixels are separate groups");
             }
 
+            // Thresholds: area is in square metres (pixels x mpp^2), top is strict (2.0 m stays).
+            Check(Strip(8, 0.5f, 0.3f) == 0 && Strip(7, 0.5f, 0.3f) == 7, "0.5 m/px: 8 px (2.0 m2) stays, 7 px goes");
+            Check(Strip(3, 1f, 0.3f) == 0 && Strip(2, 1f, 0.3f) == 2, "1 m/px: 3 px stays, 2 px goes");
+            Check(Strip(1, 2f, 0.3f) == 1 && Strip(2, 2f, 0.3f) == 2 && Strip(3, 2f, 0.3f) == 0, "2 m/px: 1 and 2 px go, 3 px (12 m2) stays");
+            Check(Strip(1, 0.5f, 1.75f) == 1 && Strip(1, 0.5f, 2f) == 0, "top 1.75 m goes, exactly 2.0 m stays");
+            // Growth path: a component over 64 px (full slab) and a tall one stay; a long small-top strip of 2 m2 does too.
+            {
+                var (cover, top) = FilterGrid(16, 16);
+                FilterPut(cover, top, 16, 0, 0, 15, 15, 1f);
+                Check(CoverFilter.DropSmallStructures(cover, top, 16, 16, 0.5f) == 0 && cover[255] == (byte)CoverKind.Structure, "a 16x16 slab (64 m2) stays");
+                (cover, top) = FilterGrid(16, 16);
+                FilterPut(cover, top, 16, 0, 0, 15, 15, 0.3f);
+                FilterPut(cover, top, 16, 8, 8, 8, 8, 3f);
+                Check(CoverFilter.DropSmallStructures(cover, top, 16, 16, 0.08f) == 0, "a big small-top slab with one tall pixel stays");
+                (cover, top) = FilterGrid(16, 16);
+                FilterPut(cover, top, 16, 0, 0, 15, 15, 0.3f);
+                Check(CoverFilter.DropSmallStructures(cover, top, 16, 16, 0.08f) == 256 && cover[255] == 0, "a 256 px component under 2 m2 goes (growth path)");
+            }
+
             Check(!CoverSampler.IsPole(new Vector3(0.3f, 1.2f, 0.3f), 0.5f) && CoverSampler.IsPole(new Vector3(0.3f, 4f, 0.3f), 0.5f), "only posts 2 m or taller");
 
-            // The raster runs the filter once per cover change, before the canopy sees it.
+            // The raster runs the filter once per cover change, before the canopy and block ranges see it.
             {
-                var r = FlatAt(16, 0.5f);
-                Fill(r, 2, 2, 2, 2, CoverKind.Structure, 0.5f);
-                Fill(r, 8, 8, 11, 11, CoverKind.Structure, 3f);
-                var style = new MapStyle { WaterHeight = -1000f, WaterType = OutOfBoundsHazard.Water, Foliage = true, Structures = true };
-                var output = new Color32[16 * 16];
-                foreach (bool _ in r.ComposeSteps(style, output, 4)) { }
-                Check(r.Cover[2 * 16 + 2] == 0 && r.Cover[9 * 16 + 9] == (byte)CoverKind.Structure, "compose drops the pebble, keeps the building");
+                var style = new MapStyle { WaterHeight = -1000f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Foliage = true, Structures = true };
+                var with = FlatAt(16, 0.5f);
+                Fill(with, 2, 2, 2, 2, CoverKind.Structure, 0.5f);
+                Fill(with, 8, 8, 11, 11, CoverKind.Structure, 3f);
+                var without = FlatAt(16, 0.5f);
+                Fill(without, 8, 8, 11, 11, CoverKind.Structure, 3f);
+                var outWith = new Color32[256];
+                var outWithout = new Color32[256];
+                foreach (bool _ in with.ComposeSteps(style, outWith, 4)) { }
+                foreach (bool _ in without.ComposeSteps(style, outWithout, 4)) { }
+                Check(with.Cover[2 * 16 + 2] == 0 && with.Cover[9 * 16 + 9] == (byte)CoverKind.Structure, "compose drops the pebble, keeps the building");
+                bool same = true;
+                for (int i = 0; i < 256; i++)
+                    same &= outWith[i].r == outWithout[i].r && outWith[i].g == outWithout[i].g && outWith[i].b == outWithout[i].b;
+                Check(same, "the picture matches a map that never had the pebble");
+
+                // A second compose with no cover change doesn't filter again (a pebble written straight into the array stays).
+                with.Cover[5 * 16 + 5] = (byte)CoverKind.Structure;
+                with.CoverTop[5 * 16 + 5] = CoverRules.EncodeTop(0.3f);
+                foreach (bool _ in with.ComposeSteps(style, outWith, 4)) { }
+                Check(with.Cover[5 * 16 + 5] == (byte)CoverKind.Structure, "no cover change, no second filter pass");
+
+                // With cover off nothing is filtered, and it runs once cover is shown.
+                var off = FlatAt(16, 0.5f);
+                Fill(off, 2, 2, 2, 2, CoverKind.Structure, 0.5f);
+                var hidden = new MapStyle { WaterHeight = -1000f, WaterType = OutOfBoundsHazard.Water, Hillshade = true };
+                foreach (bool _ in off.ComposeSteps(hidden, new Color32[256], 4)) { }
+                Check(off.Cover[2 * 16 + 2] == (byte)CoverKind.Structure, "cover not drawn: not filtered");
+                foreach (bool _ in off.ComposeSteps(style, new Color32[256], 4)) { }
+                Check(off.Cover[2 * 16 + 2] == 0, "filtered once cover is shown");
             }
+        }
+
+        /// <summary>Drops from a 1-row strip of this many structure pixels; returns how many were dropped.</summary>
+        private static int Strip(int pixels, float mpp, float topMetres)
+        {
+            var (cover, top) = FilterGrid(16, 1);
+            FilterPut(cover, top, 16, 0, 0, pixels - 1, 0, topMetres);
+            return CoverFilter.DropSmallStructures(cover, top, 16, 1, mpp);
         }
 
         private static (byte[], byte[]) FilterGrid(int w, int h) => (new byte[w * h], new byte[w * h]);

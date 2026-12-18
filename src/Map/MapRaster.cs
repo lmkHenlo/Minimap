@@ -309,7 +309,7 @@ namespace Minimap
 
         /// <summary>
         /// Drops small structures from the cover (pebbles, rubble, short posts) when the cover changed since last time.
-        /// Runs on the compose worker; marks the picture, block ranges and canopy stale like any cover change, but not
+        /// Runs on the compose worker; marks the block ranges and canopy stale like any cover change (the picture is already unset by the compose prologue), but not
         /// itself, so it doesn't run again until the cover is next changed.
         /// </summary>
         private void FilterCover()
@@ -319,7 +319,6 @@ namespace Minimap
                 return;
             if (CoverFilter.DropSmallStructures(_cover, _coverTop, Width, Rows, MetresPerPixel) == 0)
                 return;
-            _composed = false;
             _blockStatsValid = false;
             _canopyStale = true;
         }
@@ -632,7 +631,7 @@ namespace Minimap
             PreparePools(style.Pools);
             _composed = false;
             bool coverOn = CoverOn(style);
-            if (_filterStale)
+            if (_filterStale && coverOn)
                 FilterCover(); // before the canopy and the block ranges, so they see the filtered cover
             if (coverOn && (_coverUp == null || _coverUp.Length != Width * Rows))
                 _coverUp = new byte[Width * Rows];
