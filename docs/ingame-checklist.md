@@ -176,3 +176,25 @@ With `DebugDumpKey` set:
 - [ ] `TeammatesOnly = true` in a match without teams: other players and their balls still show.
 - [ ] The file has sections `[1. General]` to `[9. Troubleshooting]` in that order, and no old sections (`[General]`, `[Advanced]` ...).
 - [ ] In an in-game config editor, the Minimap sections are in the same order as the file, and so are the settings inside each; the team colours show a colour picker.
+
+## Trees and structures (0.2.0)
+
+Switch `9. Troubleshooting > LogTimings` on for the timing checks. Delete a hole's saved map, or play a hole for the first time, to see the first-visit steps.
+
+- [ ] Copse: tree and bush canopies are darker green and about their real size on the map. Zoom in: trunk dots appear once a trunk is a map pixel across, and they never look enlarged.
+- [ ] Crosswalk: barriers and sidewalks are tinted light stone, lampposts and poles are dots at any zoom, cranes are grey-brown outlines with a dark edge, parked cars are drawn, and traffic is not.
+- [ ] A lava hole: structures vanish exactly as the lava rises past their top, and nothing under the lava or water is drawn.
+- [ ] A night hole: trees and structures use the night colours, like the ground.
+- [ ] `ShowFoliage = false`: after the next hole, canopies are gone and structures remain. `ShowStructures = false`: after the next hole, structures, trunks, poles and raised pieces are gone and canopies remain. Each change rebuilds that hole's saved map once.
+- [ ] First visit to a hole: the ground map appears first, then trees and structures. The log says `Added trees and structures in N s (Scene).` and the saved map is written after that line.
+- [ ] Second visit to the same hole: the map loads complete, with no `Added trees and structures` line.
+- [ ] A saved map from 0.1.x is rebuilt once (first visit shows ground, then cover), then loads complete.
+- [ ] Item boxes, jump pads, checkpoints, the tee and the hole are not drawn as structures (non-networked markers need checking: no grey-brown outline or dot under them). Traffic and carts are not drawn as structures either.
+- [ ] Objects under a networked parent are not drawn as structures, and nothing is cleared wrongly around the tee or hole.
+- [ ] A ray that misses never shows a stale structure from elsewhere: on a big map, spot-check open ground next to structures.
+- [ ] A paused zoomed-in tile scan (zoom out mid-scan, or open the full map then close it) gives no job-safety or physics warnings in the log.
+- [ ] Change hole, or quit the game, during a scan: the log has no "leak" or "NativeArray" warnings.
+- [ ] A rebuild (moving water on a hole whose saved map has no samples) keeps trees and structures on screen until the new map is ready.
+- [ ] A fresh hole with moving water logs `Saved the terrain samples`, and the next visit recolours instead of rebuilding.
+- [ ] If the game's layers can't be read or the scan fails, the map is built without trees and structures and the log says so once.
+- [ ] No stutter while the cover pass runs: with `LogTimings` on, note `Added trees and structures` seconds per hole and check no frame goes over the budget while it runs. Record the numbers in `docs/perf.md`.

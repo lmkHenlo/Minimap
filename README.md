@@ -27,6 +27,7 @@ It is a [BepInEx 5](https://github.com/BepInEx/BepInEx) plugin and patches the g
 The minimap shows:
 
 - **The hole.** A flat, stylised map of the current hole: fairway, green, rough, sand, paths, roads, ice and snow, plus water or lava at its current level, with hill shading and the edge of the playable area. Each hole's map is built from the game's own terrain data the first time you play it, a little each frame, and saved so it loads at once next time.
+- **Trees and structures.** Tree, bush and plant canopies are drawn in a darker green at their real size. Trunks show as dark dots once a trunk is at least one map pixel across, so they appear as you zoom in. Solid structures (cranes, parked cars, lampposts, poles, boulders, cabins) are grey-brown outlines with a dark edge, and thin poles are dots at any zoom. Raised pieces (bridges, sidewalks, barriers) are tinted light stone. Nothing under the current water or lava level is drawn. Traffic, carts, item boxes, jump pads, checkpoints, the hole, the tee and swinging hazards are not drawn as structures. On a hole's first visit the ground map appears first and the trees and structures are added a moment later. `ShowFoliage` and `ShowStructures` switch them off.
 - **You.** A white notched arrow that points where you are looking.
 - **Other players.** Teammates appear as red or blue triangles and stay on the map's edge when far away. Opponents appear as smaller grey triangles that fade with distance. Other players' balls can be switched on.
 - **Your ball.** A ring that pulses while the ball is moving, and stays on the map's edge when it is off the map.
@@ -103,6 +104,8 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 4. Map | AutoZoomWhileAiming | true | Zoom out while lined up so the whole shot line fits. Needs `ShowShotLine`. |
 | 4. Map | Hillshade | true | Shade slopes. Applies from the next hole. |
 | 4. Map | ShowBoundary | true | Shade a narrow band (about 2 m) just inside the edge of the playable area. Applies from the next hole. |
+| 4. Map | ShowFoliage | true | Draw trees, bushes and plants on the map. Applies from the next hole. |
+| 4. Map | ShowStructures | true | Draw structures (buildings, vehicles, poles, rocks), tree trunks and raised pieces such as bridges and sidewalks on the map. Applies from the next hole. |
 | 5. Markers | ShowOwnBall | true | Show your ball. |
 | 5. Markers | ShowOtherPlayers | true | Show other players. Off also hides their balls. |
 | 5. Markers | TeammatesOnly | false | In team matches, show only teammates and their balls; other matches show everyone. Needs `ShowOtherPlayers`. |
@@ -135,7 +138,7 @@ saved in `BepInEx/cache/lmkHenlo-Minimap/tiles/`, which is kept under 256 MB by 
 - **Wind is not included.** The shot line and the reach area use the game's own prediction, which, like the power bar, leaves out wind. Use the wind badge to judge it.
 - **Full swings show where the ball first lands, not where it stops.** Bounces and roll after landing are not predicted. Putts show where the ball stops.
 - **Only the ground is tested along the flight.** Trees, props and buildings in the ball's path are not, so a shot can clip something the line passes over.
-- **Free-standing props and trees are not on the map.** The map is built from terrain data. Roads, paths and building footprints the terrain marks are shown; other objects are not.
+- **Some objects are not on the map.** Trees and solid structures are drawn (see above), but networked or moving things (traffic, carts, item boxes, jump pads, checkpoints, swinging hazards) are not drawn as structures.
 - **The reach area goes beyond what the base game shows.** The game itself never shows how far your ball can go in every direction. It is off by default; switch it on with `ShowReachArea`.
 - Not supported: VR, dragging with a gamepad (set the position in the config instead), and the effect of items on shots.
 

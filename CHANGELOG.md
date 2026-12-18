@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.0] - 2026-12-18
 
+### Added
+
+- Trees, bushes and plants are drawn on the hole map as darker green canopies at their real size (`ShowFoliage`).
+- Structures (cranes, parked cars, lampposts, poles, boulders, cabins) are drawn as grey-brown outlines with a dark edge, tree trunks as dark dots once they are at least a map pixel across (they appear as you zoom in), and thin poles as dots at any zoom. Raised pieces such as bridges, sidewalks and barriers are tinted light stone. Trunks, poles and raised pieces follow `ShowStructures`. Nothing under the current water or lava level is drawn.
+- On a hole's first visit the ground map appears as before, then the trees and structures are added and the map is saved, so later visits load it complete. Saved maps from 0.1.0 are rebuilt once. Changing either setting applies from the next hole and rebuilds that hole's saved map once.
+
 ### Changed
 
 - The settings file is easier to read: numbered sections in reading order (General, Full Map, Layout, Map, Markers, Shot Line, Info Strip, Map Building, Troubleshooting), related settings next to each other, and descriptions that say what the numbers mean, which settings need another one and how to name keys.

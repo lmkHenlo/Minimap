@@ -91,6 +91,15 @@ little points at the game; a slow step names the part of the mod to look at.
 - Icons: drawing the icon set took about 174 ms in one go on the main thread (measured in tools/Dev, .NET 8). They
   are now drawn on a worker thread and uploaded a few frames later; the minimap's markers appear a moment after it.
 
+## Trees and structures pass (first visit, MapBudgetMs = 2)
+
+Fill in from the log line `Added trees and structures in N s (Scene).` on a hole's first visit (`LogTimings` on). The
+ground map shows first; this is the extra time until the saved map is complete. Also note the worst frame while it runs.
+
+| Course | Hole | Map size (px) | Added trees and structures (s) | Worst frame (ms) |
+|---|---|---|---|---|
+| | | | | |
+
 ## First spawn (Dec 11)
 
 Logs showed about 9 ms of one-off minimap work in the frame you first spawn in: `drawing the minimap` about 4 ms and
