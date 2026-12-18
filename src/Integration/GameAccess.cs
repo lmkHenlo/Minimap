@@ -53,6 +53,7 @@ namespace Minimap
         internal const string HudHookFeature = "finding the game's wind readout without searching the scene";
         internal const string AimLineFeature = "the watched player's aim line";
         internal const string TypingFeature = "check that ignores the minimap's keys while the chat or dev console is open";
+        internal const string CoverFeature = "trees and structures on the map";
         internal const string FullMapZoomFeature = "pausing swing pitch and gamepad look while the full map is up";
 
         /// <summary>The game's pitch check, a compiler-named local function of PlayerInput.Update (its number changes between builds).</summary>
@@ -120,6 +121,12 @@ namespace Minimap
             new Need("Checkpoint", "OnDestroy", Kind.Method, PlaceHooksFeature),
             new Need("JumpPad", "Awake", Kind.Method, PlaceHooksFeature),
             new Need("JumpPad", "OnDestroy", Kind.Method, PlaceHooksFeature),
+            new Need("GameManager", "LayerSettings", Kind.Property, CoverFeature),
+            new Need("LayerSettings", "FoliageMask", Kind.Property, CoverFeature),
+            new Need("LayerSettings", "ExplosionOccludersMask", Kind.Property, CoverFeature),
+            new Need("LayerSettings", "TerrainMask", Kind.Property, CoverFeature),
+            new Need("LayerSettings", "TerrainAdditionLayer", Kind.Property, CoverFeature),
+            new Need("Foliage", null, Kind.Type, CoverFeature),
         };
 
         private static readonly List<string> _missing = new List<string>();
