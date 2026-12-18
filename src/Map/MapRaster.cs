@@ -98,6 +98,8 @@ namespace Minimap
 
         // The soft canopy, rebuilt by composing when the cover changed since (_canopyStale). Only foliage counts.
         private bool _canopyStale = true;
+        // Small structures are dropped (CoverFilter) once per cover change, before the canopy is built.
+        private bool _filterStale = true;
         /// <summary>Whether the last build found any leaves (otherwise the canopy arrays are not used).</summary>
         private bool _hasCanopy;
         /// <summary>The leaves' coverage blurred twice over the canopy radius (0..<see cref="FieldOne"/>); shading reads its slope.</summary>
@@ -299,6 +301,24 @@ namespace Minimap
         /// <summary>The shown picture and the canopy no longer match the cover, and the block height ranges may have grown.</summary>
         private void CoverChanged()
         {
+            _composed = false;
+            _blockStatsValid = false;
+            _canopyStale = true;
+            _filterStale = true;
+        }
+
+        /// <summary>
+        /// Drops small structures from the cover (pebbles, rubble, short posts) when the cover changed since last time.
+        /// Runs on the compose worker; marks the picture, block ranges and canopy stale like any cover change, but not
+        /// itself, so it doesn't run again until the cover is next changed.
+        /// </summary>
+        private void FilterCover()
+        {
+            _filterStale = false;
+            if (_cover == null)
+                return;
+            if (CoverFilter.DropSmallStructures(_cover, _coverTop, Width, Rows, MetresPerPixel) == 0)
+                return;
             _composed = false;
             _blockStatsValid = false;
             _canopyStale = true;
@@ -612,6 +632,8 @@ namespace Minimap
             PreparePools(style.Pools);
             _composed = false;
             bool coverOn = CoverOn(style);
+            if (_filterStale)
+                FilterCover(); // before the canopy and the block ranges, so they see the filtered cover
             if (coverOn && (_coverUp == null || _coverUp.Length != Width * Rows))
                 _coverUp = new byte[Width * Rows];
             if (coverOn && style.Foliage && _canopyStale)

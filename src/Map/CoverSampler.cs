@@ -69,9 +69,12 @@ namespace Minimap
             _masks = masks;
         }
 
-        /// <summary>Whether a collider this size (world bounds) is a thin pole: under two pixels across both ways.</summary>
+        /// <summary>
+        /// Whether a collider this size (world bounds) is a thin pole: under two pixels across both ways, and at least
+        /// 2 m tall (short posts are left off the map).
+        /// </summary>
         internal static bool IsPole(Vector3 boundsSize, float metresPerPixel) =>
-            boundsSize.x < 2f * metresPerPixel && boundsSize.z < 2f * metresPerPixel;
+            boundsSize.x < 2f * metresPerPixel && boundsSize.z < 2f * metresPerPixel && boundsSize.y >= 2f;
 
         /// <summary>
         /// Whether a trunk of this footprint radius is drawn: only from one pixel, since a stamp is never smaller, so
