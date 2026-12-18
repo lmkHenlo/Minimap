@@ -34,6 +34,9 @@ namespace Minimap
         /// <summary>How far (pixels) to look for sampled ground under a trunk or pole whose own pixel has none.</summary>
         private const int GroundSearchPixels = 3;
 
+        /// <summary>Cover whose top is within this many metres of a moving thing's height range is cleared under it.</summary>
+        private const float ClearMarginMetres = 0.5f;
+
         private const byte Ignore = 0, Cleared = 1, Trunk = 2, Pole = 3;
 
         private readonly MapRaster _raster;
@@ -368,7 +371,7 @@ namespace Minimap
                             if (_action[k] == Cleared)
                             {
                                 Bounds b = c.bounds;
-                                _raster.ClearCover(Rect.MinMaxRect(b.min.x, b.min.z, b.max.x, b.max.z));
+                                _raster.ClearCover(Rect.MinMaxRect(b.min.x, b.min.z, b.max.x, b.max.z), b.min.y - ClearMarginMetres, b.max.y + ClearMarginMetres);
                             }
                         }
                         else if (_action[k] == Trunk || _action[k] == Pole)

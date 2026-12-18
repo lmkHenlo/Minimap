@@ -222,8 +222,11 @@ namespace Minimap
             CoverChanged();
         }
 
-        /// <summary>Removes the cover from every pixel whose centre lies in <paramref name="world"/> (world x/z).</summary>
-        internal void ClearCover(Rect world)
+        /// <summary>
+        /// Removes the cover from every pixel whose centre lies in <paramref name="world"/> (world x/z) and whose cover
+        /// top (ground plus stored top, world height) lies between <paramref name="minY"/> and <paramref name="maxY"/>.
+        /// </summary>
+        internal void ClearCover(Rect world, float minY, float maxY)
         {
             if (_cover == null)
                 return;
@@ -231,12 +234,18 @@ namespace Minimap
             int x1 = Mathf.Min(Width - 1, Mathf.CeilToInt((world.xMax - OriginWorld.x) / MetresPerPixel - 0.5f));
             int y0 = Mathf.Max(0, Mathf.FloorToInt((world.yMin - OriginWorld.y) / MetresPerPixel - 0.5f));
             int y1 = Mathf.Min(Rows - 1, Mathf.CeilToInt((world.yMax - OriginWorld.y) / MetresPerPixel - 0.5f));
+            float[] heights = Height;
             for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++)
             {
                 if (!world.Contains(PixelCentreWorld(x, y)))
                     continue;
                 int i = y * Width + x;
+                if (_cover[i] == 0)
+                    continue;
+                float top = heights[i] + CoverRules.DecodeTop(_coverTop[i]);
+                if (!(top >= minY && top <= maxY))
+                    continue;
                 _cover[i] = (byte)CoverKind.None;
                 _coverTop[i] = 0;
             }

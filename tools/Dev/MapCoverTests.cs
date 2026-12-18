@@ -65,11 +65,21 @@ namespace Minimap.Dev
             Check(roofed.Cover[8 * 16 + 8] == (byte)CoverKind.Pole, "a pole above the roof is");
             roofed.StampCover(roofed.PixelCentreWorld(8, 8), 0.1f, CoverKind.Trunk, CoverRules.EncodeTop(1f));
             Check(roofed.Cover[8 * 16 + 8] == (byte)CoverKind.Trunk, "trunks still stamp over anything");
-            stamped.ClearCover(new Rect(0f, 0f, 16f, 16f));
+            stamped.ClearCover(new Rect(0f, 0f, 16f, 16f), float.NegativeInfinity, float.PositiveInfinity);
             bool cleared = true;
             for (int i = 0; i < stamped.Cover.Length; i++)
                 if (stamped.Cover[i] != 0) cleared = false;
             Check(cleared, "ClearCover removes cover whose centre is in the rectangle");
+
+            // Clearing under a moving thing only takes cover whose top lies within its height range: an item box
+            // (10 to 11 m, on ground at 10 m) under a canopy 6 m up leaves the canopy, but takes a 1 m crate's top.
+            MapRaster boxed = Flat(16, 16, TerrainLayer.Fairway);
+            boxed.StampCover(boxed.PixelCentreWorld(4, 4), 3f, CoverKind.Foliage, CoverRules.EncodeTop(6f));
+            boxed.SetCover(4 * 16 + 12, CoverKind.Structure, CoverRules.EncodeTop(1f));
+            boxed.ClearCover(new Rect(2f, 2f, 12f, 4f), 10f - 0.5f, 11f + 0.5f);
+            Check(boxed.Cover[4 * 16 + 4] == (byte)CoverKind.Foliage && boxed.Cover[4 * 16 + 5] == (byte)CoverKind.Foliage,
+                "a box under a canopy doesn't punch a hole in it");
+            Check(boxed.Cover[4 * 16 + 12] == 0 && boxed.CoverTop[4 * 16 + 12] == 0, "cover whose top is within the box's height is cleared");
             var copied = new MapRaster(16, 16, 1f, Vector2.zero, null, null, new byte[256], new byte[256]);
             Check(copied.HasCover && new MapRaster(16, 16, 1f, Vector2.zero, null, null, null, null).HasCover == false,
                 "the constructor takes cover arrays (or none)");
