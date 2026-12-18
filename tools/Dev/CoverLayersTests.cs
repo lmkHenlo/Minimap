@@ -31,6 +31,22 @@ namespace Minimap.Dev
             Check(!CoverLayers.Works, "and it stays off");
             CoverLayers.ResetForTests();
 
+            // A hole's map being built without the layers says so once per session.
+            CoverLayers.TestReader = () => m;
+            Check(!CoverLayers.ReportMissingLayers(true), "layers found: nothing to say");
+            CoverLayers.ResetForTests();
+            CoverLayers.TestReader = () => CoverLayers.From(0, 1 << 14, 0, 8);
+            Check(!CoverLayers.ReportMissingLayers(false), "trees and structures not wanted: nothing to say");
+            Check(CoverLayers.ReportMissingLayers(true), "a layer missing when a map is built: said");
+            Check(!CoverLayers.ReportMissingLayers(true), "and only once");
+            CoverLayers.ResetForTests();
+            CoverLayers.TestReader = () => null;
+            Check(CoverLayers.ReportMissingLayers(true), "the layer settings unavailable while a hole's map is built: said");
+            CoverLayers.ResetForTests();
+            CoverLayers.Disable("test");
+            Check(!CoverLayers.ReportMissingLayers(true), "turned off by a failure: that was already said");
+            CoverLayers.ResetForTests();
+
             Check(CoverLayers.From(1, 1 << 14, 0, 32).Solid == 0 && CoverLayers.From(1, 1 << 14, 0, -1).Raised == 0, "a layer outside 0..31 gives empty masks");
         }
     }

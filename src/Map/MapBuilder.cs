@@ -365,6 +365,7 @@ namespace Minimap
         /// </summary>
         private static void Bake(MapStyle style)
         {
+            CoverLayers.ReportMissingLayers(Settings.ShowFoliage.Value || Settings.ShowStructures.Value);
             style = BakeStyle(_pending.Style, style, CoverLayers.Works, out bool maySave);
             if (!maySave)
                 _pending.Key = null; // shown, never saved: the key is for a map that looks different

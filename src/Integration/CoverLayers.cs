@@ -20,6 +20,7 @@ namespace Minimap
     internal static class CoverLayers
     {
         private static bool _broken;
+        private static bool _reportedMissing;
         private static bool _hasCache;
         private static int _cacheGeneration;
         private static CoverMasks _cache;
@@ -69,6 +70,23 @@ namespace Minimap
             }
         }
 
+        /// <summary>
+        /// Called when a hole's map starts to be built: if trees or structures are wanted but the game's layers are
+        /// unavailable or missing, says so once per session. Returns whether it said so.
+        /// </summary>
+        internal static bool ReportMissingLayers(bool wanted)
+        {
+            // A failure or a missing game member has already been reported in its own words.
+            if (!wanted || _reportedMissing || _broken || !GameAccess.FeatureWorks(GameAccess.CoverFeature))
+                return false;
+            CoverMasks m = Current;
+            if (_broken || (m.Solid != 0 && m.Foliage != 0 && m.Raised != 0))
+                return false;
+            _reportedMissing = true;
+            Plugin.Log?.LogWarning("Trees and structures are off: the game's layers couldn't be found.");
+            return true;
+        }
+
         /// <summary>The solid scenery is whatever blocks explosions except the terrain and its additions; the additions are the raised pieces.</summary>
         internal static CoverMasks From(int foliageMask, int explosionOccludersMask, int terrainMask, int terrainAdditionLayer)
         {
@@ -91,6 +109,7 @@ namespace Minimap
         internal static void ResetForTests()
         {
             _broken = false;
+            _reportedMissing = false;
             _hasCache = false;
             TestReader = null;
         }
