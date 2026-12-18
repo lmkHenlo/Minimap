@@ -85,6 +85,25 @@ namespace Minimap.Dev
             Check(MapBuilder.NextAfterGround(true, true, false) == AfterGround.ShowAndSave, "without cover, as before");
             Check(MapBuilder.NextAfterGround(true, false, true) == AfterGround.Nothing && MapBuilder.NextAfterGround(false, true, true) == AfterGround.Nothing, "a stale or failed build shows nothing");
 
+            // RebuildKeepsTheKeysStyle: a water rebuild draws the style the saved map's key was made for, new water only.
+            var keyed = new MapStyle { WaterHeight = 1f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Boundary = true, Foliage = true, Structures = true };
+            var now = new MapStyle { WaterHeight = 3f, WaterType = OutOfBoundsHazard.Lava, Pools = new List<WaterPool>(), Hillshade = false, Boundary = true, Night = true };
+            MapStyle rebuilt = MapBuilder.WithWater(keyed, now);
+            Check(rebuilt.WaterHeight == 3f && rebuilt.WaterType == OutOfBoundsHazard.Lava && ReferenceEquals(rebuilt.Pools, now.Pools), "a rebuild takes the new water, lava and pools");
+            Check(MapBuilder.StyleKey(rebuilt) == MapBuilder.StyleKey(keyed), "and keeps the rest of the saved map's style");
+
+            // BakeStyleMaySave: a picture is saved only under the key of the style it shows.
+            MapStyle drawn = MapBuilder.BakeStyle(keyed, keyed, true, out bool maySave);
+            Check(maySave && drawn.Foliage && drawn.Structures, "the key's own style, cover working: drawn with cover and saved");
+            drawn = MapBuilder.BakeStyle(keyed, keyed, false, out maySave);
+            Check(!maySave && !drawn.Foliage && !drawn.Structures, "cover turned off since: drawn without it and never saved under the cover key");
+            var otherSettings = keyed; otherSettings.Hillshade = false;
+            MapBuilder.BakeStyle(keyed, otherSettings, true, out maySave);
+            Check(!maySave, "a style that no longer matches the key is not saved under it");
+            var plainKeyed = keyed; plainKeyed.Foliage = false; plainKeyed.Structures = false;
+            MapBuilder.BakeStyle(plainKeyed, plainKeyed, false, out maySave);
+            Check(maySave, "without cover wanted, cover being off changes nothing");
+
             // CacheKeyChangesWithInputs
             var cup = new Vector3(10f, 5f, 20f);
             string key = MapCache.Key("Course1_Hole3", "1.5.0-850", cup, 0.75f, 7);

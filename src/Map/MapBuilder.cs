@@ -36,6 +36,11 @@ namespace Minimap
         private static JobKind _jobKind;
         /// <summary>Times a new map from the start of its ground job to its saving (after the cover job, if any).</summary>
         private static readonly Stopwatch Build = new Stopwatch();
+        /// <summary>
+        /// The ground picture of the running build is shown before its cover is added; false when a map is already on
+        /// screen (a rebuild for the water), which then stays until the picture with cover replaces it.
+        /// </summary>
+        private static bool _showGround;
         private static bool _wanted;
         private static MapRaster _lastRaster;
         private static int _lastRasterGeneration = -1;
@@ -170,7 +175,7 @@ namespace Minimap
                     case WaterResponse.Rebuild:
                         _recolourWanted = false;
                         Plugin.Log.LogInfo($"The water level moved on {HoleContext.SceneName}: rebuilding its saved map to follow it.");
-                        Bake(CurrentStyle());
+                        Bake(WithWater(_pending.Style, CurrentStyle()));
                         break;
                 }
                 return;
@@ -207,6 +212,30 @@ namespace Minimap
             Foliage = Settings.ShowFoliage.Value && CoverLayers.Works,
             Structures = Settings.ShowStructures.Value && CoverLayers.Works,
         };
+
+        /// <summary><paramref name="style"/> with the water, lava and pools of <paramref name="now"/> (a rebuild keeps the rest of its saved map's style).</summary>
+        internal static MapStyle WithWater(MapStyle style, MapStyle now)
+        {
+            style.WaterHeight = now.WaterHeight;
+            style.WaterType = now.WaterType;
+            style.Pools = now.Pools;
+            return style;
+        }
+
+        /// <summary>
+        /// What a new bake draws for <paramref name="wanted"/> (no trees or structures when they no longer work), and
+        /// whether its picture may be saved under the key made for <paramref name="keyStyle"/>: only if it shows that style.
+        /// </summary>
+        internal static MapStyle BakeStyle(MapStyle keyStyle, MapStyle wanted, bool coverWorks, out bool maySave)
+        {
+            if (!coverWorks)
+            {
+                wanted.Foliage = false;
+                wanted.Structures = false;
+            }
+            maySave = StyleKey(wanted) == StyleKey(keyStyle);
+            return wanted;
+        }
 
         internal static int StyleKey(MapStyle s) =>
             StyleVersion * 32 + (s.Hillshade ? 1 : 0) + (s.Boundary ? 2 : 0) + (s.Night ? 4 : 0) + (s.Foliage ? 8 : 0) + (s.Structures ? 16 : 0);
@@ -312,6 +341,9 @@ namespace Minimap
         /// </summary>
         private static void Bake(MapStyle style)
         {
+            style = BakeStyle(_pending.Style, style, CoverLayers.Works, out bool maySave);
+            if (!maySave)
+                _pending.Key = null; // shown, never saved: the key is for a map that looks different
             _pending.Style = style;
             _pending.BakedWater = style.WaterHeight;
             _pending.BakedPoolsKey = HoleContext.PoolsKey;
@@ -326,6 +358,7 @@ namespace Minimap
                 return TerrainSampler.Sample(c.x, c.y);
             }, p.Style, HoleContext.Polygons, () => StillValid(generation), buildMips: true);
             bool coverWanted = p.Style.Foliage || p.Style.Structures;
+            _showGround = Current == null;
             Build.Restart();
             StartJob(job, p.Key, coverWanted ? JobKind.Ground : JobKind.Map);
             Plugin.Log.LogInfo($"Building the map for {HoleContext.SceneName} ({p.Width}x{p.Height} at {p.MetresPerPixel:0.##} m/px)...");
@@ -396,14 +429,17 @@ namespace Minimap
                 AfterGround next = NextAfterGround(job.Completed, StillValid(job.Generation), kind == JobKind.Ground);
                 if (next == AfterGround.Nothing)
                     return;
-                Show(job.Output, job.Mips, r.Width, r.Rows, rect, null);
                 if (next == AfterGround.ShowThenCover)
                 {
-                    // The ground picture is still going to the GPU, so the cover job draws into arrays of its own; it
-                    // is not a recolour, and its samples are saved only with the finished map.
+                    // A map already on screen stays until the one with cover is done, so its trees don't vanish meanwhile.
+                    // Otherwise the ground picture is still going to the GPU, so the cover job draws into arrays of its
+                    // own. Not a recolour, and its samples are saved only with the finished map.
+                    if (_showGround)
+                        Show(job.Output, job.Mips, r.Width, r.Rows, rect, null);
                     StartCover(job.Generation, r);
                     return;
                 }
+                Show(job.Output, job.Mips, r.Width, r.Rows, rect, null);
                 SaveMap(job.Output, r);
                 SaveSamplesIfWanted(r);
                 return;
@@ -448,14 +484,19 @@ namespace Minimap
         {
             CoverLayers.Disable($"Trees and structures could not be added to the map: {error}");
             _pending.Key = null;
+            // A rebuild kept the old map on screen: redraw it from the new ground samples (at the current water level).
+            if (!_showGround)
+                _recolourWanted = true;
         }
 
         /// <summary>Writes a new map's picture to disk; the saving worker reads it, so it is not handed on for reuse.</summary>
         private static void SaveMap(Color32[] pixels, MapRaster r)
         {
+            _spare = null;
+            if (_key == null)
+                return; // shown only: its style no longer matches the key it would be saved under
             MapCache.SaveInBackground(MapCache.MapPath(_key), pixels, r.Width, r.Rows);
             _samplesSaved = false; // a new picture: its samples (if wanted) go with it
-            _spare = null;
             Plugin.Log.LogInfo($"Map built in {Build.Elapsed.TotalSeconds:0.0} s ({HoleContext.SceneName}).");
         }
 
@@ -472,7 +513,7 @@ namespace Minimap
         /// </summary>
         private static void SaveSamplesIfWanted(MapRaster raster)
         {
-            if (!_waterMoved || _samplesSaved || _pending.Key == null || raster != _lastRaster || !raster.SamplesReady)
+            if (!_waterMoved || _samplesSaved || _pending.Key == null || _key == null || raster != _lastRaster || !raster.SamplesReady)
                 return;
             _samplesSaved = true;
             SampleFile.SaveInBackground(SampleFile.PathFor(MapCache.MapPath(_pending.Key)), raster.Layer, raster.Height, raster.Cover, raster.CoverTop,

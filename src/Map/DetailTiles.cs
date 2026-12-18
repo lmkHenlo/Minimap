@@ -28,6 +28,9 @@ namespace Minimap
             /// <summary>The ground samples, kept while the tile is in view so a new water level is just a redraw.</summary>
             internal byte[] Layer;
             internal float[] Height;
+            /// <summary>The trees and structures found with those samples (null if none were looked for); they never move.</summary>
+            internal byte[] Cover;
+            internal byte[] CoverTop;
             internal int WantedFrame;
         }
 
@@ -140,6 +143,8 @@ namespace Minimap
                 {
                     t.Layer = null;
                     t.Height = null;
+                    t.Cover = null;
+                    t.CoverTop = null;
                 }
             if (building || _failedGeneration == HoleContext.Generation)
                 return;
@@ -174,7 +179,7 @@ namespace Minimap
                     try
                     {
                         TouchFile(path);
-                        Store(key, loaded, water, null, null, have);
+                        Store(key, loaded, water, null, have);
                     }
                     catch
                     {
@@ -183,9 +188,9 @@ namespace Minimap
                     }
                     return true;
                 }
-                // Same tile at an older water level with its samples kept: just redraw. Otherwise sample afresh.
+                // Same tile at an older water level with its samples (and cover) kept: just redraw. Otherwise sample afresh.
                 bool redraw = have != null && have.Layer != null;
-                MapRaster raster = redraw ? Grid.NewRaster(key, have.Layer, have.Height) : Grid.NewRaster(key);
+                MapRaster raster = redraw ? Grid.NewRaster(key, have.Layer, have.Height, have.Cover, have.CoverTop) : Grid.NewRaster(key);
                 int generation = HoleContext.Generation;
                 System.Func<int, int, (byte, float)> sample = null;
                 if (!redraw)
@@ -194,9 +199,10 @@ namespace Minimap
                         Vector2 p = raster.PixelCentreWorld(x, y);
                         return TerrainSampler.Sample(p.x, p.y);
                     };
-                // Tiles are small: trees and structures are added in the same job (also for a redraw, which keeps no cover).
+                // Tiles are small: trees and structures are added in the same job; a redraw keeps the ones it found.
                 MapStyle style = MapBuilder.CurrentStyle();
-                _jobCover = style.Foliage || style.Structures ? new CoverSampler(raster, CoverLayers.Current) : null;
+                bool coverWanted = (style.Foliage || style.Structures) && !raster.HasCover;
+                _jobCover = coverWanted ? new CoverSampler(raster, CoverLayers.Current) : null;
                 _job = new BakeJob(generation, raster, sample, style, HoleContext.Polygons, () => MapBuilder.StillValid(generation),
                                    cover: _jobCover);
                 _jobTile = key;
@@ -219,10 +225,13 @@ namespace Minimap
             _jobReplaces = null;
             if (job.Error != null)
             {
-                // A failed trees-and-structures pass turns them off for the session; tiles are off for the rest of
-                // this hole as for any failed tile, and from the next hole are drawn without them.
+                // A failed trees-and-structures pass turns them off for the session; the tiles then start over
+                // without them (the style changes), so they are not turned off for the hole.
                 if (cover != null && ReferenceEquals(job.Error, cover.Error))
+                {
                     CoverLayers.Disable($"Trees and structures could not be added to the map: {job.Error}");
+                    return;
+                }
                 // Retrying would fail the same way every frame; the whole-hole map still shows.
                 _failedGeneration = job.Generation;
                 Plugin.Log.LogWarning($"Detail tiles are off for this hole: a tile could not be drawn ({job.Error.GetType().Name}: {job.Error.Message}).");
@@ -236,14 +245,14 @@ namespace Minimap
             tex.SetPixels32(pixels);
             tex.Apply(true, false);
             MapCache.SaveInBackground(MapCache.TilePath(_active.HoleKey, _jobTile, _jobWater), pixels, Grid.TilePx, Grid.TilePx);
-            Store(_jobTile, tex, _jobWater, job.Raster.Layer, job.Raster.Height, replaces);
+            Store(_jobTile, tex, _jobWater, job.Raster, replaces);
         }
 
         /// <summary>
         /// Stores a finished tile. A replacement (new water level) takes over in place without fading in again;
         /// only a tile new to the view fades in.
         /// </summary>
-        private static void Store(TileKey key, Texture2D tex, int water, byte[] layer, float[] height, Tile replaces)
+        private static void Store(TileKey key, Texture2D tex, int water, MapRaster samples, Tile replaces)
         {
             bool sameTile = replaces != null && Tiles.TryGet(key, out Tile current) && ReferenceEquals(current, replaces);
             Tiles.Put(key, new Tile
@@ -252,8 +261,10 @@ namespace Minimap
                 World = Grid.TileRect(key),
                 WaterKey = water,
                 Since = sameTile ? replaces.Since : Time.unscaledTime,
-                Layer = layer,
-                Height = height,
+                Layer = samples?.Layer,
+                Height = samples?.Height,
+                Cover = samples?.Cover,
+                CoverTop = samples?.CoverTop,
                 WantedFrame = sameTile ? replaces.WantedFrame : 0,
             });
         }

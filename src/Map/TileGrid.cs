@@ -114,10 +114,13 @@ namespace Minimap
         }
 
         /// <summary>A raster over samples kept from an earlier build of the same tile.</summary>
-        internal MapRaster NewRaster(TileKey key, byte[] layer, float[] height)
+        internal MapRaster NewRaster(TileKey key, byte[] layer, float[] height) => NewRaster(key, layer, height, null, null);
+
+        /// <summary>A raster over samples and cover (trees and structures; null if none) kept from an earlier build of the same tile.</summary>
+        internal MapRaster NewRaster(TileKey key, byte[] layer, float[] height, byte[] cover, byte[] coverTop)
         {
             int size = TilePx + 2 * Apron;
-            return new MapRaster(size, size, MetresPerPixel, RasterOrigin(key), layer, height);
+            return new MapRaster(size, size, MetresPerPixel, RasterOrigin(key), layer, height, cover, coverTop);
         }
 
         private Vector2 RasterOrigin(TileKey key) => TileRect(key).min - new Vector2(Apron, Apron) * MetresPerPixel;
