@@ -8,7 +8,7 @@ using BepInEx.Configuration;
 namespace Minimap
 {
     /// <summary>
-    /// Moves settings saved by 0.1.0 to the sections and names 0.1.1 uses, so nobody loses them on updating.
+    /// Moves settings saved by 0.1.0 to the sections and names 0.2.0 uses, so nobody loses them on updating.
     /// BepInEx keeps lines it doesn't recognise in a private list (its "orphaned entries"); this renames them there
     /// before the settings are bound, so BepInEx reads them as if they had always had the new names.
     /// </summary>

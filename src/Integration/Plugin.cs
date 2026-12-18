@@ -11,7 +11,7 @@ namespace Minimap
         public const string Guid = "com.lmkhenlo.minimap";
         public const string Name = "Minimap";
         /// <summary>The only place the version is written; AssemblyInfo.cs uses it.</summary>
-        public const string Version = "0.1.1";
+        public const string Version = "0.2.0";
 
         internal static ManualLogSource Log;
         internal static Harmony Harmony;
