@@ -63,6 +63,8 @@ namespace Minimap
         private static TileKey _jobTile;
         private static Tile _jobReplaces;
         private static int _jobWater;
+        /// <summary>The style key the running job draws with (checked against the grid's key before saving).</summary>
+        private static int _jobStyle;
         private static IEnumerator<bool> _steps;
         /// <summary>The hole whose tiles failed to draw: none more are built for it (the whole-hole map still shows).</summary>
         private static int _failedGeneration = -1;
@@ -157,7 +159,8 @@ namespace Minimap
                 {
                     if (_steps.MoveNext())
                         return; // out of time this frame
-                    FinishJob();
+                    if (!FinishJob())
+                        return; // the style changed: the grid is keyed afresh next frame before more tiles start
                     continue;
                 }
                 if (!StartNext(water))
@@ -205,6 +208,7 @@ namespace Minimap
                 _jobCover = coverWanted ? new CoverSampler(raster, CoverLayers.Current) : null;
                 _job = new BakeJob(generation, raster, sample, style, HoleContext.Polygons, () => MapBuilder.StillValid(generation),
                                    cover: _jobCover);
+                _jobStyle = MapBuilder.StyleKey(style);
                 _jobTile = key;
                 _jobReplaces = have;
                 _jobWater = water;
@@ -214,7 +218,11 @@ namespace Minimap
             return false;
         }
 
-        private static void FinishJob()
+        /// <summary>Whether a tile drawn with <paramref name="jobStyleKey"/> may be kept and saved under a grid keyed by <paramref name="gridStyleKey"/>.</summary>
+        internal static bool MaySaveTile(int jobStyleKey, int gridStyleKey) => jobStyleKey == gridStyleKey;
+
+        /// <summary>Takes in the finished job's tile; false when the style changed (cover failed) and no more should start this frame.</summary>
+        private static bool FinishJob()
         {
             BakeJob job = _job;
             CoverSampler cover = _jobCover;
@@ -230,15 +238,18 @@ namespace Minimap
                 if (cover != null && ReferenceEquals(job.Error, cover.Error))
                 {
                     CoverLayers.Disable($"Trees and structures could not be added to the map: {job.Error}");
-                    return;
+                    return false;
                 }
                 // Retrying would fail the same way every frame; the whole-hole map still shows.
                 _failedGeneration = job.Generation;
                 Plugin.Log.LogWarning($"Detail tiles are off for this hole: a tile could not be drawn ({job.Error.GetType().Name}: {job.Error.Message}).");
-                return;
+                return true;
             }
             if (!job.Completed || !MapBuilder.StillValid(job.Generation) || Grid == null)
-                return;
+                return true;
+            // Never keep or save a tile under a key made for another style (e.g. drawn without cover for a cover grid).
+            if (!MaySaveTile(_jobStyle, _gridStyle))
+                return false;
             var tex = new Texture2D(Grid.TilePx, Grid.TilePx, TextureFormat.RGBA32, true);
             MapCache.Prepare(tex);
             Color32[] pixels = Grid.Crop(job.Output);
@@ -246,6 +257,7 @@ namespace Minimap
             tex.Apply(true, false);
             MapCache.SaveInBackground(MapCache.TilePath(_active.HoleKey, _jobTile, _jobWater), pixels, Grid.TilePx, Grid.TilePx);
             Store(_jobTile, tex, _jobWater, job.Raster, replaces);
+            return true;
         }
 
         /// <summary>

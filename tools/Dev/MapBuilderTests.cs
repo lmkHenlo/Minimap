@@ -104,6 +104,10 @@ namespace Minimap.Dev
             MapBuilder.BakeStyle(plainKeyed, plainKeyed, false, out maySave);
             Check(maySave, "without cover wanted, cover being off changes nothing");
 
+            // TileSavedOnlyUnderItsKey: a tile drawn with another style than its grid's key is never saved under that key.
+            Check(DetailTiles.MaySaveTile(MapBuilder.StyleKey(keyed), MapBuilder.StyleKey(keyed)), "a tile drawn with its grid's style is saved");
+            Check(!DetailTiles.MaySaveTile(MapBuilder.StyleKey(plainKeyed), MapBuilder.StyleKey(keyed)), "a tile without cover is not saved under the cover grid's key");
+
             // CacheKeyChangesWithInputs
             var cup = new Vector3(10f, 5f, 20f);
             string key = MapCache.Key("Course1_Hole3", "1.5.0-850", cup, 0.75f, 7);

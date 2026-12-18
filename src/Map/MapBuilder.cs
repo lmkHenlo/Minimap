@@ -513,7 +513,7 @@ namespace Minimap
         /// </summary>
         private static void SaveSamplesIfWanted(MapRaster raster)
         {
-            if (!_waterMoved || _samplesSaved || _pending.Key == null || _key == null || raster != _lastRaster || !raster.SamplesReady)
+            if (!_waterMoved || _samplesSaved || _pending.Key == null || raster != _lastRaster || !raster.SamplesReady)
                 return;
             _samplesSaved = true;
             SampleFile.SaveInBackground(SampleFile.PathFor(MapCache.MapPath(_pending.Key)), raster.Layer, raster.Height, raster.Cover, raster.CoverTop,
