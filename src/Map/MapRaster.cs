@@ -122,6 +122,10 @@ namespace Minimap
         internal MapRaster(int width, int rows, float metresPerPixel, Vector2 originWorld, byte[] layer, float[] height,
             byte[] cover, byte[] coverTop)
         {
+            if ((cover == null) != (coverTop == null))
+                throw new ArgumentException("cover and coverTop must both be given or both be null");
+            if (cover != null && (cover.Length != width * rows || coverTop.Length != width * rows))
+                throw new ArgumentException("cover and coverTop must hold one byte per pixel");
             Width = width;
             Rows = rows;
             MetresPerPixel = metresPerPixel;
@@ -129,7 +133,7 @@ namespace Minimap
             _layer = layer;
             _height = height;
             _cover = cover;
-            _coverTop = cover != null ? coverTop ?? new byte[cover.Length] : null;
+            _coverTop = coverTop;
             // Every big array is made later (EnsureSamples, EnsureComposeBuffers), on a worker in game.
 
             _blendRadius = BlendRadiusPixels(metresPerPixel);

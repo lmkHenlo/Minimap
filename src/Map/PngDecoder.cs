@@ -201,9 +201,9 @@ namespace Minimap
                 Mips = MipChain.Build(pixels, w, h);
                 string samples = SampleFile.PathFor(Path);
                 if (File.Exists(samples) &&
-                    SampleFile.TryDecode(File.ReadAllBytes(samples), w, h, out byte[] layer, out float[] height, out float water, out int pools))
+                    SampleFile.TryDecode(File.ReadAllBytes(samples), w, h, out byte[] layer, out float[] height, out byte[] cover, out byte[] coverTop, out float water, out int pools))
                 {
-                    var raster = new MapRaster(w, h, _mpp, _origin, layer, height);
+                    var raster = new MapRaster(w, h, _mpp, _origin, layer, height, cover, coverTop);
                     raster.EnsureSamples();
                     Raster = raster;
                     SavedWater = water;

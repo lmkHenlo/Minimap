@@ -7,21 +7,25 @@ namespace Minimap
     /// <summary>
     /// A hole's terrain samples saved next to its map (same name, .samples), so a later visit can recolour the saved
     /// map when water or lava rises. Only written for holes whose level moves. Ground types are kept exactly; heights
-    /// to 2 cm steps (at most 1 cm off), stored as differences along each row and deflated.
+    /// to 2 cm steps (at most 1 cm off), stored as differences along each row and deflated. The per-pixel cover kinds and tops, when the map has cover, follow raw in the same deflated stream.
     /// </summary>
     internal static class SampleFile
     {
-        private const int Magic = 0x31534D48; // "HMS1"
-        private const int HeaderBytes = 7 * 4;
+        private const int Magic = 0x32534D48; // "HMS2" ("HMS1" files from 0.1.x are stale and not used)
+        private const int HeaderBytes = 8 * 4;
+        private const int HasCoverFlag = 1;
         private const float Step = 0.02f;
 
         internal static string PathFor(string mapPath) => Path.ChangeExtension(mapPath, ".samples");
 
+        /// <param name="cover">Per-pixel cover kind, or null for a map without cover (then <paramref name="coverTop"/> is null too).</param>
+        /// <param name="coverTop">Per-pixel cover top height code.</param>
         /// <param name="waterHeight">The main water level the saved picture shows.</param>
         /// <param name="poolsKey">Which pool levels the saved picture shows (<see cref="HoleContext.PoolsKey"/>).</param>
-        internal static byte[] Encode(byte[] layer, float[] height, int width, int rows, float waterHeight, int poolsKey)
+        internal static byte[] Encode(byte[] layer, float[] height, byte[] cover, byte[] coverTop, int width, int rows, float waterHeight, int poolsKey)
         {
             int n = width * rows;
+            bool hasCover = cover != null && coverTop != null;
             float min = float.MaxValue, max = float.MinValue;
             for (int i = 0; i < n; i++)
                 if (layer[i] != MapRaster.NoTerrain)
@@ -32,7 +36,7 @@ namespace Minimap
             if (min > max) { min = 0f; max = 0f; }
             float step = Math.Max(Step, (max - min) / 65535f);
 
-            var payload = new byte[n * 3];
+            var payload = new byte[n * 3 + (hasCover ? n * 2 : 0)];
             Buffer.BlockCopy(layer, 0, payload, 0, n);
             int at = n;
             for (int y = 0; y < rows; y++)
@@ -48,6 +52,11 @@ namespace Minimap
                     prev = q;
                 }
             }
+            if (hasCover)
+            {
+                Buffer.BlockCopy(cover, 0, payload, at, n);
+                Buffer.BlockCopy(coverTop, 0, payload, at + n, n);
+            }
 
             var output = new MemoryStream();
             var header = new BinaryWriter(output);
@@ -58,6 +67,7 @@ namespace Minimap
             header.Write(step);
             header.Write(waterHeight);
             header.Write(poolsKey);
+            header.Write(hasCover ? HasCoverFlag : 0);
             header.Flush();
             using (var deflate = new DeflateStream(output, CompressionLevel.Fastest, true))
                 deflate.Write(payload, 0, payload.Length);
@@ -65,10 +75,12 @@ namespace Minimap
         }
 
         internal static bool TryDecode(byte[] file, int width, int rows, out byte[] layer, out float[] height,
-                                       out float waterHeight, out int poolsKey)
+                                       out byte[] cover, out byte[] coverTop, out float waterHeight, out int poolsKey)
         {
             layer = null;
             height = null;
+            cover = null;
+            coverTop = null;
             waterHeight = 0f;
             poolsKey = 0;
             try
@@ -81,9 +93,11 @@ namespace Minimap
                 float min = header.ReadSingle(), step = header.ReadSingle();
                 float water = header.ReadSingle();
                 int pools = header.ReadInt32();
+                int flags = header.ReadInt32();
+                bool hasCover = (flags & HasCoverFlag) != 0;
 
                 int n = width * rows;
-                var payload = new byte[n * 3];
+                var payload = new byte[n * 3 + (hasCover ? n * 2 : 0)];
                 using (var inflate = new DeflateStream(new MemoryStream(file, HeaderBytes, file.Length - HeaderBytes), CompressionMode.Decompress))
                 {
                     int got = 0;
@@ -110,6 +124,15 @@ namespace Minimap
                         prev = q;
                     }
                 }
+                if (hasCover)
+                {
+                    var c = new byte[n];
+                    var t = new byte[n];
+                    Buffer.BlockCopy(payload, at, c, 0, n);
+                    Buffer.BlockCopy(payload, at + n, t, 0, n);
+                    cover = c;
+                    coverTop = t;
+                }
                 layer = l;
                 height = h;
                 waterHeight = water;
@@ -123,13 +146,13 @@ namespace Minimap
         }
 
         /// <summary>Encodes and writes on a worker; the arrays must not change until it is done (samples never do).</summary>
-        internal static void SaveInBackground(string path, byte[] layer, float[] height, int width, int rows, float waterHeight, int poolsKey)
+        internal static void SaveInBackground(string path, byte[] layer, float[] height, byte[] cover, byte[] coverTop, int width, int rows, float waterHeight, int poolsKey)
         {
             System.Threading.ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
                 {
-                    byte[] data = Encode(layer, height, width, rows, waterHeight, poolsKey);
+                    byte[] data = Encode(layer, height, cover, coverTop, width, rows, waterHeight, poolsKey);
                     MapCache.WriteAtomic(path, data);
                 }
                 catch (Exception e)

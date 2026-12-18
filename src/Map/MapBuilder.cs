@@ -402,7 +402,7 @@ namespace Minimap
             if (!_waterMoved || _samplesSaved || _pending.Key == null || raster != _lastRaster || !raster.SamplesReady)
                 return;
             _samplesSaved = true;
-            SampleFile.SaveInBackground(SampleFile.PathFor(MapCache.MapPath(_pending.Key)), raster.Layer, raster.Height,
+            SampleFile.SaveInBackground(SampleFile.PathFor(MapCache.MapPath(_pending.Key)), raster.Layer, raster.Height, raster.Cover, raster.CoverTop,
                                         raster.Width, raster.Rows, _pending.BakedWater, _pending.BakedPoolsKey);
             Plugin.Log.LogInfo($"Saved the terrain samples for {HoleContext.SceneName}, so its saved map can follow the water.");
         }
