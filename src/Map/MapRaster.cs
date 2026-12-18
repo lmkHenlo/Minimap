@@ -59,11 +59,21 @@ namespace Minimap
         private byte[] _layer;
         private float[] _height;
         private bool[] _sampled;
+
+        /// <summary>What stands on each pixel's ground, as (byte)<see cref="CoverKind"/>; null until <see cref="EnsureCover"/>.</summary>
+        internal byte[] Cover => _cover;
+        /// <summary>How far the cover's top stands above the ground per pixel (<see cref="CoverRules.EncodeTop"/>); null until <see cref="EnsureCover"/>.</summary>
+        internal byte[] CoverTop => _coverTop;
+        internal bool HasCover => _cover != null;
+        private byte[] _cover;
+        private byte[] _coverTop;
+        // 1 where the last drawing showed the pixel's cover (its setting on, its top above the water); made by composing.
+        private byte[] _coverUp;
         private int _busy;
         // What the last full composition drew, so a later level change can patch it in place (RecolourInPlace).
         private bool _composed;
         private Color32[] _composedInto;
-        private bool _composedHillshade, _composedBoundary, _composedNight;
+        private bool _composedHillshade, _composedBoundary, _composedNight, _composedFoliage, _composedStructures;
         private byte[] _dirty;
         private bool[] _dirtyRows;
         private readonly List<int> _changed = new List<int>();
@@ -98,12 +108,19 @@ namespace Minimap
         private readonly float[] _blendWeight;
 
         internal MapRaster(int width, int rows, float metresPerPixel, Vector2 originWorld)
-            : this(width, rows, metresPerPixel, originWorld, null, null)
+            : this(width, rows, metresPerPixel, originWorld, null, null, null, null)
         {
         }
 
         /// <summary>A raster over samples taken earlier (for redrawing them at a new water level).</summary>
         internal MapRaster(int width, int rows, float metresPerPixel, Vector2 originWorld, byte[] layer, float[] height)
+            : this(width, rows, metresPerPixel, originWorld, layer, height, null, null)
+        {
+        }
+
+        /// <summary>A raster over samples and cover taken earlier (no cover when <paramref name="cover"/> is null).</summary>
+        internal MapRaster(int width, int rows, float metresPerPixel, Vector2 originWorld, byte[] layer, float[] height,
+            byte[] cover, byte[] coverTop)
         {
             Width = width;
             Rows = rows;
@@ -111,6 +128,8 @@ namespace Minimap
             OriginWorld = originWorld;
             _layer = layer;
             _height = height;
+            _cover = cover;
+            _coverTop = cover != null ? coverTop ?? new byte[cover.Length] : null;
             // Every big array is made later (EnsureSamples, EnsureComposeBuffers), on a worker in game.
 
             _blendRadius = BlendRadiusPixels(metresPerPixel);
@@ -140,6 +159,73 @@ namespace Minimap
             for (int i = 0; i < n; i++)
                 sampled[i] = _layer[i] != NoTerrain;
             _sampled = sampled;
+        }
+
+        /// <summary>Makes the cover arrays (all <see cref="CoverKind.None"/>) if not done yet.</summary>
+        internal void EnsureCover()
+        {
+            if (_cover != null)
+                return;
+            int n = Width * Rows;
+            _coverTop = new byte[n];
+            _cover = new byte[n];
+            CoverChanged();
+        }
+
+        /// <summary>
+        /// Marks every pixel whose centre is within <paramref name="radiusMetres"/> (never under one pixel, so a stamp
+        /// always marks at least one pixel) of <paramref name="centreWorld"/> as this cover with this top.
+        /// </summary>
+        internal void StampCover(Vector2 centreWorld, float radiusMetres, CoverKind kind, byte top)
+        {
+            EnsureCover();
+            float r = Mathf.Max(radiusMetres, MetresPerPixel) / MetresPerPixel;
+            Vector2 c = (centreWorld - OriginWorld) / MetresPerPixel;
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(c.x - r)), x1 = Mathf.Min(Width - 1, Mathf.CeilToInt(c.x + r));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt(c.y - r)), y1 = Mathf.Min(Rows - 1, Mathf.CeilToInt(c.y + r));
+            float r2 = r * r;
+            for (int y = y0; y <= y1; y++)
+            {
+                float dy = y + 0.5f - c.y;
+                for (int x = x0; x <= x1; x++)
+                {
+                    float dx = x + 0.5f - c.x;
+                    if (dx * dx + dy * dy >= r2)
+                        continue;
+                    int i = y * Width + x;
+                    _cover[i] = (byte)kind;
+                    _coverTop[i] = top;
+                }
+            }
+            CoverChanged();
+        }
+
+        /// <summary>Removes the cover from every pixel whose centre lies in <paramref name="world"/> (world x/z).</summary>
+        internal void ClearCover(Rect world)
+        {
+            if (_cover == null)
+                return;
+            int x0 = Mathf.Max(0, Mathf.FloorToInt((world.xMin - OriginWorld.x) / MetresPerPixel - 0.5f));
+            int x1 = Mathf.Min(Width - 1, Mathf.CeilToInt((world.xMax - OriginWorld.x) / MetresPerPixel - 0.5f));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt((world.yMin - OriginWorld.y) / MetresPerPixel - 0.5f));
+            int y1 = Mathf.Min(Rows - 1, Mathf.CeilToInt((world.yMax - OriginWorld.y) / MetresPerPixel - 0.5f));
+            for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                if (!world.Contains(PixelCentreWorld(x, y)))
+                    continue;
+                int i = y * Width + x;
+                _cover[i] = (byte)CoverKind.None;
+                _coverTop[i] = 0;
+            }
+            CoverChanged();
+        }
+
+        /// <summary>The shown picture no longer matches the cover, and the block height ranges may have grown.</summary>
+        private void CoverChanged()
+        {
+            _composed = false;
+            _blockStatsValid = false;
         }
 
         /// <summary>
@@ -274,6 +360,9 @@ namespace Minimap
             RepairHeights();
             PreparePools(style.Pools);
             _composed = false;
+            bool coverOn = CoverOn(style);
+            if (coverOn && (_coverUp == null || _coverUp.Length != Width * Rows))
+                _coverUp = new byte[Width * Rows];
             int done = 0;
             for (int y = 0; y < Rows; y++)
             {
@@ -283,6 +372,8 @@ namespace Minimap
                     byte l = Majority(x, y);
                     _clean[i] = l;
                     _class[i] = l == NoTerrain ? l : WaterAt(x, y, _height[i], style, l);
+                    if (coverOn)
+                        _coverUp[i] = l == NoTerrain || _cover[i] == 0 ? (byte)0 : CoverUpAt(x, y, i, style);
                 }
                 if (++done == rowsPerStep)
                 {
@@ -302,7 +393,7 @@ namespace Minimap
             }
 
             var inside = new bool[Width];
-            var ctx = new Context(style);
+            var ctx = new Context(style, coverOn);
             for (int y = 0; y < Rows; y++)
             {
                 FillInside(y, inside);
@@ -320,6 +411,8 @@ namespace Minimap
             _composedHillshade = style.Hillshade;
             _composedBoundary = style.Boundary;
             _composedNight = style.Night;
+            _composedFoliage = style.Foliage;
+            _composedStructures = style.Structures;
             if (done > 0)
                 yield return true;
         }
@@ -332,10 +425,19 @@ namespace Minimap
             internal readonly Color32[] Waters;
             /// <summary>Colour per ground type (night applied), looked up once.</summary>
             internal readonly Color32[] Layers;
+            /// <summary>Whether any cover is drawn (the raster has cover and a cover setting is on).</summary>
+            internal readonly bool Cover;
+            internal readonly Color32 Canopy, Structure, StructureEdge, Trunk, Raised;
 
-            internal Context(MapStyle style)
+            internal Context(MapStyle style, bool cover)
             {
                 Style = style;
+                Cover = cover;
+                Canopy = Palette.Canopy(style.Night);
+                Structure = Palette.Structure(style.Night);
+                StructureEdge = Palette.StructureEdge(style.Night);
+                Trunk = Palette.Trunk(style.Night);
+                Raised = Palette.Raised(style.Night);
                 Waters = new Color32[3];
                 for (int t = 0; t < Waters.Length; t++)
                     Waters[t] = Palette.Water((OutOfBoundsHazard)t, style.Night);
@@ -424,7 +526,8 @@ namespace Minimap
         private int _drawnPoolCount;
         private float[] _drawnPoolLevel = new float[0];
         private short[] _drawnPoolClass = new short[0];
-        // Lowest and highest ground per 32 x 32 block, for pixels outside any pool (main level) and inside one.
+        // Lowest ground and highest ground or cover top per 32 x 32 block, for pixels outside any pool (main level)
+        // and inside one.
         private float[] _blockMainMin, _blockMainMax, _blockPoolMin, _blockPoolMax;
         private bool _blockStatsValid;
 
@@ -449,7 +552,10 @@ namespace Minimap
             }
         }
 
-        /// <summary>Each block's ground height range (heights never change; pool membership only with the outlines).</summary>
+        /// <summary>
+        /// Each block's height range, from its lowest ground to its highest ground or cover top (heights never change;
+        /// pool membership only with the outlines, cover only before composing).
+        /// </summary>
         private void EnsureBlockStats()
         {
             int w = Width, h = Rows, across = BlocksAcross(w), down = BlocksAcross(h), n = across * down;
@@ -476,16 +582,18 @@ namespace Minimap
                     if (_clean[i] == NoTerrain)
                         continue;
                     float v = _height[i];
+                    // Cover can go under or come up when the water passes its top, so its top counts too.
+                    float top = _cover != null && _cover[i] != 0 ? v + CoverRules.DecodeTop(_coverTop[i]) : v;
                     int b = brow + (x >> BlockShift);
                     if (_poolOf != null && _poolOf[i] != 0)
                     {
                         if (v < _blockPoolMin[b]) _blockPoolMin[b] = v;
-                        if (v > _blockPoolMax[b]) _blockPoolMax[b] = v;
+                        if (top > _blockPoolMax[b]) _blockPoolMax[b] = top;
                     }
                     else
                     {
                         if (v < _blockMainMin[b]) _blockMainMin[b] = v;
-                        if (v > _blockMainMax[b]) _blockMainMax[b] = v;
+                        if (top > _blockMainMax[b]) _blockMainMax[b] = top;
                     }
                 }
             }
@@ -524,6 +632,38 @@ namespace Minimap
                         return height <= pools[k].Height ? (short)(WaterClass + (int)pools[k].Type) : layer;
             }
             return height < style.WaterHeight ? (short)(WaterClass + (int)style.WaterType) : layer;
+        }
+
+        /// <summary>The water level over a pixel, found as in <see cref="WaterAt"/>: its pool's, else the main level.</summary>
+        private float WaterLevelAt(int x, int y, float height, MapStyle style)
+        {
+            if (_poolOf != null)
+            {
+                int k = _poolOf[y * Width + x];
+                return k > 0 ? _poolLevel[k - 1] : style.WaterHeight;
+            }
+            IReadOnlyList<WaterPool> pools = style.Pools;
+            if (pools != null && pools.Count > 0)
+            {
+                Vector2 w = PixelCentreWorld(x, y);
+                var p = new Vector3(w.x, height, w.y);
+                for (int k = 0; k < pools.Count; k++)
+                    if (pools[k].Contains(p))
+                        return pools[k].Height;
+            }
+            return style.WaterHeight;
+        }
+
+        /// <summary>Whether any cover is drawn in this style: the raster has cover and one of its settings is on.</summary>
+        private bool CoverOn(MapStyle style) => _cover != null && (style.Foliage || style.Structures);
+
+        /// <summary>1 when the cover at a pixel (not none) is drawn: its setting is on and its top is above the water.</summary>
+        private byte CoverUpAt(int x, int y, int i, MapStyle style)
+        {
+            if (!CoverRules.Shown((CoverKind)_cover[i], style.Foliage, style.Structures))
+                return 0;
+            float ground = _height[i];
+            return CoverRules.Submerged(ground, _coverTop[i], WaterLevelAt(x, y, ground, style)) ? (byte)0 : (byte)1;
         }
 
         /// <summary>The most common ground type in the 3 x 3 around a pixel; a tie keeps the pixel's own.</summary>
@@ -582,22 +722,25 @@ namespace Minimap
 
         /// <summary>
         /// Whether a new water level can be drawn by patching <paramref name="output"/>: it is the picture this raster
-        /// last composed in full, with the same look (shading, edge shadow, night).
+        /// last composed in full, with the same look (shading, edge shadow, night, cover settings).
         /// </summary>
         internal bool CanRecolourInPlace(MapStyle style, Color32[] output) =>
             _composed && output != null && ReferenceEquals(output, _composedInto) && style.Hillshade == _composedHillshade &&
-            style.Boundary == _composedBoundary && style.Night == _composedNight;
+            style.Boundary == _composedBoundary && style.Night == _composedNight &&
+            style.Foliage == _composedFoliage && style.Structures == _composedStructures;
 
         /// <summary>
-        /// Draws a new water level by patching the shown picture: only pixels that turn to or from water change, and
-        /// the pixels within the blend reach of them (a pixel's colour depends on nothing further; hill shading only
-        /// on heights). Marks the changed 32 px blocks in <see cref="DirtyBlocks"/>. Returns how many pixels turned,
-        /// or -1 if cancelled (then the next recolour must be a full one).
+        /// Draws a new water level by patching the shown picture: only pixels that turn to or from water, or whose cover
+        /// goes under or comes up, change, and the pixels within the blend reach of them (a pixel's colour depends on
+        /// nothing further; hill shading only on heights; a structure's edge on its four neighbours). Marks the changed
+        /// 32 px blocks in <see cref="DirtyBlocks"/>. Returns how many pixels turned, or -1 if cancelled (then the next
+        /// recolour must be a full one).
         /// </summary>
         internal int RecolourInPlace(MapStyle style, Color32[] output, Func<bool> cancelled)
         {
             int w = Width, h = Rows, r = _blendReach;
             _composed = false; // until this finishes, the picture and the raster don't agree
+            bool coverOn = CoverOn(style); // the same as when composed (CanRecolourInPlace), so _coverUp is current
             PreparePools(style.Pools);
             _changed.Clear();
             EnsureBlockStats();
@@ -648,11 +791,20 @@ namespace Minimap
                             if (l == NoTerrain)
                                 continue;
                             short c = WaterAt(x, y, _height[i], style, l);
-                            if (c != _class[i])
-                            {
+                            bool turned = c != _class[i];
+                            if (turned)
                                 _class[i] = c;
-                                _changed.Add(i);
+                            if (coverOn && _cover[i] != 0)
+                            {
+                                byte up = CoverUpAt(x, y, i, style);
+                                if (up != _coverUp[i])
+                                {
+                                    _coverUp[i] = up;
+                                    turned = true;
+                                }
                             }
+                            if (turned)
+                                _changed.Add(i);
                         }
                     }
                 }
@@ -687,7 +839,7 @@ namespace Minimap
             }
 
             var inside = new bool[w];
-            var ctx = new Context(style);
+            var ctx = new Context(style, coverOn);
             for (int y = 0; y < h; y++)
             {
                 if (!_dirtyRows[y])
@@ -741,6 +893,9 @@ namespace Minimap
                 {
                     float shade = c.Style.Hillshade ? Shade(x, y) : 1f;
                     colour = Uniform(x, y) ? Solid(i, shade, ref c) : Blended(x, y, shade, ref c);
+                    // What stands on the ground, only inside the playable area and above the water.
+                    if (c.Cover && centreInside && _coverUp[i] != 0)
+                        colour = CoverColour(x, y, i, colour, ref c);
                 }
                 // The edge of the playable area: out of bounds blends in over the same width as ground types.
                 if (bounded && lineMetres < edgeHalf)
@@ -754,6 +909,40 @@ namespace Minimap
                 }
             }
             return colour;
+        }
+
+        /// <summary>
+        /// A drawn cover pixel over its ground colour: leaves tint the ground, structures are solid with a dark edge
+        /// where they end, trunks and poles are solid, raised pieces tint the shaded ground lightly.
+        /// </summary>
+        private Color32 CoverColour(int x, int y, int i, Color32 ground, ref Context c)
+        {
+            switch ((CoverKind)_cover[i])
+            {
+                case CoverKind.Foliage:
+                    return Blend(ground, c.Canopy, 0.75f);
+                case CoverKind.Structure:
+                    // The raster's own edge counts as more structure, so tiles cut through one draw no edge there.
+                    bool inner = (x == 0 || SolidAt(i - 1)) && (x == Width - 1 || SolidAt(i + 1)) &&
+                                 (y == 0 || SolidAt(i - Width)) && (y == Rows - 1 || SolidAt(i + Width));
+                    return inner ? c.Structure : c.StructureEdge;
+                case CoverKind.Trunk:
+                case CoverKind.Pole:
+                    return c.Trunk;
+                case CoverKind.Raised:
+                    return Blend(ground, c.Raised, 0.35f);
+                default:
+                    return ground;
+            }
+        }
+
+        /// <summary>Whether a pixel shows a structure, trunk or pole (drawn: setting on, above the water).</summary>
+        private bool SolidAt(int j)
+        {
+            if (_coverUp[j] == 0)
+                return false;
+            var k = (CoverKind)_cover[j];
+            return k == CoverKind.Structure || k == CoverKind.Trunk || k == CoverKind.Pole;
         }
 
         private Color32 Solid(int i, float shade, ref Context c)

@@ -27,6 +27,21 @@ namespace Minimap
             return Night(c, night);
         }
 
+        /// <summary>Tree and bush tops, blended over the ground.</summary>
+        internal static Color32 Canopy(bool night) => Night(new Color32(30, 78, 38, 255), night);
+
+        /// <summary>Solid structures (rocks, walls, buildings).</summary>
+        internal static Color32 Structure(bool night) => Night(new Color32(104, 96, 86, 255), night);
+
+        /// <summary>The outline round a structure.</summary>
+        internal static Color32 StructureEdge(bool night) => Night(new Color32(28, 26, 24, 255), night);
+
+        /// <summary>Tree trunks and thin poles.</summary>
+        internal static Color32 Trunk(bool night) => Night(new Color32(74, 52, 34, 255), night);
+
+        /// <summary>Low raised pieces (kerbs, steps, platforms), blended lightly over the ground.</summary>
+        internal static Color32 Raised(bool night) => Night(new Color32(196, 190, 176, 255), night);
+
         private static Color32 Night(Color32 c, bool night)
         {
             if (!night)

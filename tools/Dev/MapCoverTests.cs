@@ -1,0 +1,140 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Minimap.Dev
+{
+    /// <summary>Trees, structures, trunks and raised pieces drawn over the ground in the hole map.</summary>
+    internal static partial class Tests
+    {
+        private static MapStyle CoverStyle(float water = -1000f, bool foliage = true, bool structures = true, bool night = false) =>
+            new MapStyle { WaterHeight = water, WaterType = OutOfBoundsHazard.Water, Foliage = foliage, Structures = structures, Night = night };
+
+        /// <summary>16 x 16, 1 m/px, fairway at 10 m: a structure 4 m tall at (8,8) r2, foliage at (3,3) r2, a raised piece at (12,3) r1, a trunk dot at (3,12).</summary>
+        private static MapRaster Covered()
+        {
+            MapRaster r = Flat(16, 16, TerrainLayer.Fairway);
+            r.EnsureCover();
+            r.StampCover(r.PixelCentreWorld(8, 8), 2f, CoverKind.Structure, CoverRules.EncodeTop(4f));
+            r.StampCover(r.PixelCentreWorld(3, 3), 2f, CoverKind.Foliage, CoverRules.EncodeTop(6f));
+            r.StampCover(r.PixelCentreWorld(12, 3), 1f, CoverKind.Raised, CoverRules.EncodeTop(0.5f));
+            r.StampCover(r.PixelCentreWorld(3, 12), 0.1f, CoverKind.Trunk, CoverRules.EncodeTop(5f));
+            return r;
+        }
+
+        private static Color32 At(Color32[] img, int x, int y) => img[y * 16 + x];
+
+        private static float GreenShare(Color32 c) => c.g / (float)Mathf.Max(1, c.r + c.g + c.b);
+
+        private static void MapCoverTests()
+        {
+            Color32 ground = Palette.ForLayer(TerrainLayer.Fairway, false);
+            Color32 water = Palette.Water(OutOfBoundsHazard.Water, false);
+
+            // No cover: the picture is the same as before, whatever the settings.
+            MapRaster bare = Flat(16, 16, TerrainLayer.Fairway);
+            Color32[] bareOn = Compose(bare, CoverStyle());
+            Color32[] bareOff = Compose(Flat(16, 16, TerrainLayer.Fairway), CoverStyle(foliage: false, structures: false));
+            Check(!bare.HasCover && SameAll(bareOn, bareOff) && SameAll(bareOn, Compose(Flat(16, 16, TerrainLayer.Fairway), Plain)),
+                "no cover: same picture as before");
+            Check(SameAll(Compose(Covered(), CoverStyle(foliage: false, structures: false)), bareOn),
+                "cover with both settings off: same picture as without cover");
+
+            // Storage and stamping.
+            MapRaster stamped = Flat(16, 16, TerrainLayer.Fairway);
+            Check(stamped.Cover == null && stamped.CoverTop == null, "no cover arrays until asked for");
+            stamped.EnsureCover();
+            Check(stamped.HasCover && stamped.Cover.Length == 256 && stamped.CoverTop.Length == 256, "EnsureCover makes one kind and one top per pixel");
+            stamped.StampCover(stamped.PixelCentreWorld(5, 5), 0.1f, CoverKind.Pole, 20);
+            int marked = 0;
+            for (int i = 0; i < stamped.Cover.Length; i++)
+                if (stamped.Cover[i] != 0) marked++;
+            Check(marked == 1 && stamped.Cover[5 * 16 + 5] == (byte)CoverKind.Pole && stamped.CoverTop[5 * 16 + 5] == 20,
+                $"a tiny stamp still marks one pixel ({marked})");
+            stamped.StampCover(new Vector2(2f, 2f), 0.1f, CoverKind.Pole, 20); // a pixel corner, not a centre
+            marked = 0;
+            for (int i = 0; i < stamped.Cover.Length; i++)
+                if (stamped.Cover[i] != 0) marked++;
+            Check(marked > 1, $"a tiny stamp between pixel centres still marks something ({marked - 1})");
+            stamped.ClearCover(new Rect(0f, 0f, 16f, 16f));
+            bool cleared = true;
+            for (int i = 0; i < stamped.Cover.Length; i++)
+                if (stamped.Cover[i] != 0) cleared = false;
+            Check(cleared, "ClearCover removes cover whose centre is in the rectangle");
+            var copied = new MapRaster(16, 16, 1f, Vector2.zero, null, null, new byte[256], new byte[256]);
+            Check(copied.HasCover && new MapRaster(16, 16, 1f, Vector2.zero, null, null, null, null).HasCover == false,
+                "the constructor takes cover arrays (or none)");
+
+            // Drawing.
+            Color32[] shown = Compose(Covered(), CoverStyle());
+            Check(!Same(At(shown, 8, 8), ground) && Same(At(shown, 8, 8), Palette.Structure(false)), "a structure is drawn in its colour");
+            Check(Brightness(At(shown, 7, 8)) < Brightness(Palette.Structure(false)) && Same(At(shown, 7, 8), Palette.StructureEdge(false)),
+                "a structure has a dark edge");
+            Check(GreenShare(At(shown, 3, 3)) > GreenShare(ground) + 0.02f && Brightness(At(shown, 3, 3)) < Brightness(ground),
+                "foliage tints the ground green");
+            Check(!Same(At(shown, 12, 3), ground) && Brightness(At(shown, 12, 3)) > Brightness(ground), "a raised piece is tinted");
+            Check(Same(At(shown, 3, 12), Palette.Trunk(false)), "a trunk is drawn");
+            Check(Same(At(shown, 0, 15), ground), "ground without cover is unchanged");
+            Check(Same(At(Compose(Covered(), CoverStyle(structures: false)), 8, 8), ground) &&
+                  Same(At(Compose(Covered(), CoverStyle(foliage: false)), 3, 3), ground) &&
+                  !Same(At(Compose(Covered(), CoverStyle(foliage: false)), 8, 8), ground) &&
+                  Same(At(Compose(Covered(), CoverStyle(structures: false)), 12, 3), ground) &&
+                  Same(At(Compose(Covered(), CoverStyle(structures: false)), 3, 12), ground),
+                "each setting hides its cover");
+            Check(Same(At(Compose(Covered(), CoverStyle(night: true)), 8, 8), Palette.Structure(true)) &&
+                  Brightness(Palette.Structure(true)) < Brightness(Palette.Structure(false)) &&
+                  Brightness(Palette.Canopy(true)) < Brightness(Palette.Canopy(false)) &&
+                  Brightness(Palette.Raised(true)) < Brightness(Palette.Raised(false)),
+                "night holes use night colours");
+
+            // Water: a structure 4 m tall on ground at 10 m goes under at 14 m.
+            Check(Same(At(Compose(Covered(), CoverStyle(water: 15f)), 8, 8), water) &&
+                  !Same(At(Compose(Covered(), CoverStyle(water: 13f)), 8, 8), water),
+                "a structure 4 m tall goes under at 14 m, not before");
+            var pool = new List<WaterPool> { new WaterPool(Matrix4x4.identity, new Vector2(0f, 0f), new Vector2(16f, 16f), 15f, OutOfBoundsHazard.Water) };
+            MapStyle pooled = CoverStyle();
+            pooled.Pools = pool;
+            Check(Same(At(Compose(Covered(), pooled), 8, 8), water), "a pool's own level covers the structure too");
+
+            // The playable edge: the boundary runs along x = 8.
+            var boundary = new List<Vector2> { new Vector2(-1, -1), new Vector2(8, -1), new Vector2(8, 17), new Vector2(-1, 17), new Vector2(-1, -1) };
+            MapRaster edged = Covered();
+            edged.DrawBoundary(boundary);
+            MapRaster edgedBare = Flat(16, 16, TerrainLayer.Fairway);
+            edgedBare.DrawBoundary(boundary);
+            Color32[] edgedOut = Compose(edged, CoverStyle()), edgedBareOut = Compose(edgedBare, CoverStyle());
+            Check(Same(At(edgedOut, 9, 8), At(edgedBareOut, 9, 8)) && Same(At(edgedOut, 8, 8), At(edgedBareOut, 8, 8)),
+                "cover outside the playable edge is not drawn");
+            Check(!Same(At(edgedOut, 7, 8), At(edgedBareOut, 7, 8)), "cover just inside it is");
+            MapRaster farOut = Flat(16, 16, TerrainLayer.Fairway);
+            farOut.EnsureCover();
+            farOut.StampCover(farOut.PixelCentreWorld(13, 8), 2f, CoverKind.Structure, 16);
+            farOut.DrawBoundary(boundary);
+            Check(Same(At(Compose(farOut, CoverStyle()), 13, 8), Palette.OutOfBounds), "cover well outside is out of bounds");
+
+            // In place vs full: water rises past the top (and falls back), main level and a pool's level.
+            InPlaceMatchesFull(CoverStyle(water: 11f), CoverStyle(water: 14.5f), "rising water hides cover the same way in place as in a full redraw");
+            InPlaceMatchesFull(CoverStyle(water: 14.5f), CoverStyle(water: 11f), "falling water shows it again the same way");
+            MapStyle poolLow = CoverStyle(), poolHigh = CoverStyle();
+            poolLow.Pools = new List<WaterPool> { new WaterPool(Matrix4x4.identity, Vector2.zero, new Vector2(16f, 16f), 11f, OutOfBoundsHazard.Water) };
+            poolHigh.Pools = new List<WaterPool> { new WaterPool(Matrix4x4.identity, Vector2.zero, new Vector2(16f, 16f), 14.5f, OutOfBoundsHazard.Water) };
+            InPlaceMatchesFull(poolLow, poolHigh, "a rising pool hides cover the same way in place");
+            InPlaceMatchesFull(CoverStyle(water: 11f), CoverStyle(water: 13.9f), "water below the top leaves it the same way in place");
+
+            MapRaster flags = Covered();
+            Color32[] flagsOut = Compose(flags, CoverStyle());
+            Check(!flags.CanRecolourInPlace(CoverStyle(foliage: false), flagsOut) && !flags.CanRecolourInPlace(CoverStyle(structures: false), flagsOut) &&
+                  flags.CanRecolourInPlace(CoverStyle(water: 3f), flagsOut),
+                "a change of the cover settings needs a full redraw");
+        }
+
+        private static void InPlaceMatchesFull(MapStyle before, MapStyle after, string what)
+        {
+            MapRaster r = Covered();
+            Color32[] inPlace = Compose(r, before);
+            bool can = r.CanRecolourInPlace(after, inPlace);
+            int changed = can ? r.RecolourInPlace(after, inPlace, null) : -1;
+            Color32[] full = Compose(Covered(), after);
+            Check(can && changed >= 0 && SameAll(inPlace, full), $"{what} (in place {can}, changed {changed})");
+        }
+    }
+}
