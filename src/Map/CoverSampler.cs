@@ -417,16 +417,21 @@ namespace Minimap
             _raster.StampCover(centre, radius, kind, CoverRules.EncodeTop(above));
         }
 
-        /// <summary>The ground height at the nearest sampled pixel to <paramref name="world"/>, if one is close by.</summary>
-        private bool GroundAt(Vector2 world, out float ground)
+        /// <summary>
+        /// The ground height at the nearest sampled pixel to <paramref name="world"/>, if one is close by. A point
+        /// outside the raster looks from the nearest pixel inside it (a trunk wider than a tile's apron still has its
+        /// slice in the tile).
+        /// </summary>
+        internal bool GroundAt(Vector2 world, out float ground)
         {
             ground = 0f;
             float mpp = _raster.MetresPerPixel;
             float fx = (world.x - _raster.OriginWorld.x) / mpp, fy = (world.y - _raster.OriginWorld.y) / mpp;
-            int cx = Mathf.FloorToInt(fx), cy = Mathf.FloorToInt(fy);
             int w = _raster.Width, h = _raster.Rows;
-            if (cx < 0 || cy < 0 || cx >= w || cy >= h)
+            if (w <= 0 || h <= 0 || float.IsNaN(fx) || float.IsNaN(fy))
                 return false;
+            int cx = Mathf.Clamp(Mathf.FloorToInt(Mathf.Clamp(fx, -1f, w)), 0, w - 1);
+            int cy = Mathf.Clamp(Mathf.FloorToInt(Mathf.Clamp(fy, -1f, h)), 0, h - 1);
             float[] heights = _raster.Height;
             bool[] sampled = _raster.Sampled;
             for (int r = 0; r <= GroundSearchPixels; r++)

@@ -15,6 +15,17 @@ namespace Minimap.Dev
                 "a trunk is stamped only from a radius of one pixel (0.6 px no, 1.0 px yes)");
             Check(CoverSampler.StampsTrunk(0.3f, 0.25f) && !CoverSampler.StampsTrunk(0.3f, 1f), "a trunk shows on a fine map, not a coarse one");
 
+            // A trunk or pole whose centre lies outside the raster (a wide trunk across a tile's edge) takes the
+            // nearest pixel's ground instead of being dropped.
+            MapRaster slope = Flat(16, 16, TerrainLayer.Fairway);
+            for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+                slope.Height[y * 16 + x] = x + 100f * y;
+            var sampler = new CoverSampler(slope, default);
+            Check(sampler.GroundAt(new Vector2(5.5f, 3.5f), out float inside) && Near(inside, 305f), $"inside: the pixel's own ground ({inside})");
+            Check(sampler.GroundAt(new Vector2(-2f, 3.5f), out float left) && Near(left, 300f), $"left of the raster: the nearest edge pixel's ground ({left})");
+            Check(sampler.GroundAt(new Vector2(17.2f, 20f), out float corner) && Near(corner, 1515f), $"beyond a corner: the corner pixel's ground ({corner})");
+
             // SetCover writes one pixel and, like StampCover, makes the shown picture out of date.
             MapRaster r = Flat(16, 16, TerrainLayer.Fairway);
             Check(!r.HasCover, "no cover before SetCover");
