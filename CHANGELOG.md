@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.1.1] - 2026-12-17
 
+### Changed
+
+- The settings file is easier to read: numbered sections in reading order (General, Full Map, Layout, Map, Markers, Shot Line, Info Strip, Map Building, Troubleshooting), related settings next to each other, and descriptions that say what the numbers mean, which settings need another one and how to name keys.
+- Some settings have clearer names: `ShowRibbon` is now `ShowShotLine`, `ShowReachFan` is `ShowReachArea`, `FanDirections` is `ReachAreaDirections` and `ZoomMeters` is `ZoomMetres`.
+- Team colours (`RedTeamColour`, `BlueTeamColour`) are colour settings with the usual red and blue as defaults, so config editors that support it show a colour picker.
+- Settings from 0.1.0 are carried over to their new sections and names the first time the game starts; the old file is kept as `com.lmkhenlo.minimap.cfg.bak`.
+
 ### Fixed
 
 - The minimap's keys and gamepad buttons (layout editing, full map, hide, dump) and its zoom no longer act while you type in the text chat, the dev console or any text box. Typing a word with a C in it no longer opens the full map.
