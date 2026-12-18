@@ -181,20 +181,20 @@ With `DebugDumpKey` set:
 
 Switch `9. Troubleshooting > LogTimings` on for the timing checks. Delete a hole's saved map, or play a hole for the first time, to see the first-visit steps.
 
-- [ ] Copse: tree and bush canopies are darker green and about their real size on the map. Zoom in: trunk dots appear once a trunk is a map pixel across, and they never look enlarged.
-- [ ] Crosswalk: barriers and sidewalks are tinted light stone, lampposts and poles are dots at any zoom, cranes are grey-brown outlines with a dark edge, parked cars are drawn, and traffic is not.
-- [ ] A lava hole: structures vanish exactly as the lava rises past their top, and nothing under the lava or water is drawn.
+- [ ] Copse: tree and bush canopies are darker green and about their real size on the map. Zoom in: trunk dots appear once a trunk is a map pixel in radius (about two pixels across), and they never look enlarged.
+- [ ] Crosswalk: barriers and sidewalks are tinted light stone across their whole surface (not just a thin ring at their edges), lampposts and poles are dots at any zoom (none showing through roofs or bridges above them), cranes are grey-brown outlines with a dark edge, parked cars are drawn, and traffic is not.
+- [ ] A lava hole: structures vanish exactly as the lava rises past their top; a structure standing in the lava or water but taller than it is still drawn.
 - [ ] A night hole: trees and structures use the night colours, like the ground.
-- [ ] `ShowFoliage = false`: after the next hole, canopies are gone and structures remain. `ShowStructures = false`: after the next hole, structures, trunks, poles and raised pieces are gone and canopies remain. Each change rebuilds that hole's saved map once.
-- [ ] First visit to a hole: the ground map appears first, then trees and structures. The log says `Added trees and structures in N s (Scene).` and the saved map is written after that line.
+- [ ] `ShowFoliage = false`: after the next hole, canopies are gone and structures remain. `ShowStructures = false`: after the next hole, structures, trunks, poles and raised pieces are gone and canopies remain. Each change rebuilds that hole's saved map once. With `ShowStructures = false`, tree trunks and poles under a canopy show as canopy, not as bare-ground holes in it.
+- [ ] First visit to a hole: the ground map appears first, then trees and structures. The log says `Added trees and structures in N s (Scene).`, followed by `Map built in N s (Scene).` (or check that the saved map's file in `BepInEx/cache/lmkHenlo-Minimap/` is newer than the `Added trees and structures` line).
 - [ ] Second visit to the same hole: the map loads complete, with no `Added trees and structures` line.
-- [ ] A saved map from 0.1.x is rebuilt once (first visit shows ground, then cover), then loads complete.
-- [ ] Item boxes, jump pads, checkpoints, the tee and the hole are not drawn as structures (non-networked markers need checking: no grey-brown outline or dot under them). Traffic and carts are not drawn as structures either.
+- [ ] A saved map from 0.1.0 is rebuilt once (first visit shows ground, then cover), then loads complete.
+- [ ] Item boxes, jump pads, checkpoints, the tee and the hole are not drawn as structures (non-networked markers need checking: no grey-brown outline or dot under them). Traffic and carts are not drawn as structures either. An item box or cart under a tree leaves no square hole in the canopy.
 - [ ] Objects under a networked parent are not drawn as structures, and nothing is cleared wrongly around the tee or hole.
 - [ ] A ray that misses never shows a stale structure from elsewhere: on a big map, spot-check open ground next to structures.
 - [ ] A paused zoomed-in tile scan (zoom out mid-scan, or open the full map then close it) gives no job-safety or physics warnings in the log.
 - [ ] Change hole, or quit the game, during a scan: the log has no "leak" or "NativeArray" warnings.
 - [ ] A rebuild (moving water on a hole whose saved map has no samples) keeps trees and structures on screen until the new map is ready.
 - [ ] A fresh hole with moving water logs `Saved the terrain samples`, and the next visit recolours instead of rebuilding.
-- [ ] If the game's layers can't be read or the scan fails, the map is built without trees and structures and the log says so once.
+- [ ] If the game's layers can't be read or the scan fails, the map is built without trees and structures and the log says so once (for missing layers: `Trees and structures are off: the game's layers couldn't be found.`).
 - [ ] No stutter while the cover pass runs: with `LogTimings` on, note `Added trees and structures` seconds per hole and check no frame goes over the budget while it runs. Record the numbers in `docs/perf.md`.
