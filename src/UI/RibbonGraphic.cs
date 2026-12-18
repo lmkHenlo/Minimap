@@ -4,7 +4,7 @@ using UnityEngine.UI;
 namespace Minimap
 {
     /// <summary>
-    /// The shot line as one UI mesh: a dark edge, the ground-coloured line, the flag tick and the charge dot.
+    /// The shot line as one UI mesh: a dark edge, the ground-coloured line, the flag tick and the charge dot (lobbies you host only).
     /// Rebuilt only when the shot data, the charge or the view changes.
     /// </summary>
     internal sealed class RibbonGraphic : MaskableGraphic
@@ -52,7 +52,7 @@ namespace Minimap
             SetVerticesDirty();
         }
 
-        internal void Refresh(RibbonModel model, FanModel fan, bool fanVisible, MapFrame frame, float now, bool showFlag, bool showLine)
+        internal void Refresh(RibbonModel model, FanModel fan, bool fanVisible, MapFrame frame, float now, bool showFlag, bool showLine, bool hosting)
         {
             _model = model;
             _fan = fan;
@@ -60,7 +60,7 @@ namespace Minimap
             RibbonState state = model.State(now);
             _state = ShotDisplay.Drawn(state, showLine);
             _showFan = ShotDisplay.FanShown(state, fanVisible, fan != null && fan.Complete);
-            _showCharge = _state == RibbonState.Live && model.ChargeVisible(now);
+            _showCharge = ShotDisplay.ChargeDotShown(_state, model.ChargeVisible(now), hosting);
             _showFlag = showFlag;
 
             bool changed = model.Version != _builtVersion || _state != _builtState || _showCharge != _builtShowCharge ||

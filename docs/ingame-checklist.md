@@ -77,7 +77,7 @@ In a session with at least one other player:
 ## Task 7: Shot line
 
 - [ ] Line up at your ball on 3 holes: the shot line's colours run in the same order as the power bar's bands.
-- [ ] While charging, the white dot moves along the line in step with the bar; overcharge shows a red ring.
+- [ ] While charging, the shot line, the flag tick and auto-zoom work; CARRY under the map follows the charge.
 - [ ] The white tick sits where the power bar's flag icon sits (when the flag is within reach and in front).
 - [ ] Switching to putter, Rocket Driver and giant form each redraws the line at once with its new length.
 - [ ] Walking away from the ball: the line turns grey, then disappears after half a second.
