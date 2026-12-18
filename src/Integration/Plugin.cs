@@ -195,6 +195,7 @@ namespace Minimap
                 new GuardedStep("reading the shot estimate", EstimateReader.Sync),
                 new GuardedStep("reach area", _fan.Update),
                 new GuardedStep("minimap toggle key", ToggleKey),
+                new GuardedStep("overhead renders", SceneRender.Tick, SceneRender.Clear),
             };
             _createStep = new GuardedStep("creating the minimap", CreateView, TurnViewOff);
             _lateSteps = new[]
@@ -221,6 +222,7 @@ namespace Minimap
                 _updateSteps[2].Run(Report);
                 _updateSteps[3].Run(Report);
                 _updateSteps[4].Run(Report);
+                _updateSteps[8].Run(Report);
             }
             if (GameAccess.ShotEstimateReady)
                 _updateSteps[5].Run(Report);
@@ -463,6 +465,7 @@ namespace Minimap
             _fan.Dispose();
             DetailTiles.Shutdown();
             MapBuilder.Shutdown();
+            SceneRender.Shutdown();
             _view?.Destroy();
             Harmony?.UnpatchSelf();
         }

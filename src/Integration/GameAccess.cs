@@ -55,6 +55,7 @@ namespace Minimap
         internal const string TypingFeature = "check that ignores the minimap's keys while the chat or dev console is open";
         internal const string CoverFeature = "trees and structures on the map";
         internal const string FullMapZoomFeature = "pausing swing pitch and gamepad look while the full map is up";
+        internal const string SceneRenderFeature = "real trees and structures, and the satellite style";
 
         /// <summary>The game's pitch check, a compiler-named local function of PlayerInput.Update (its number changes between builds).</summary>
         internal const string CanChangePitchPrefix = "<Update>g__CanChangePitch|";
@@ -127,6 +128,18 @@ namespace Minimap
             new Need("LayerSettings", "TerrainMask", Kind.Property, CoverFeature),
             new Need("LayerSettings", "TerrainAdditionLayer", Kind.Property, CoverFeature),
             new Need("Foliage", null, Kind.Type, CoverFeature),
+            new Need("GameManager", "LayerSettings", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "StationaryBallLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "DynamicBallLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "HittablesLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "GolfCartPassengersLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "ElectromagnetShieldLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "PlayerLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "GolfCartLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "VfxLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "ItemsLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "IceBlockLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "TrafficVehiclesMask", Kind.Property, SceneRenderFeature),
         };
 
         private static readonly List<string> _missing = new List<string>();
