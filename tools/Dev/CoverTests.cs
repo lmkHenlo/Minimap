@@ -7,6 +7,9 @@ namespace Minimap.Dev
         {
             Check(CoverRules.Classify(10f, 10f, float.NaN, float.NaN, float.NaN) == CoverKind.None, "nothing hit: bare ground");
             Check(CoverRules.Classify(10f, 10f, 18f, float.NaN, float.NaN) == CoverKind.Foliage, "leaves hit: foliage");
+            Check(CoverRules.Classify(10f, 10f, 9.5f, float.NaN, float.NaN) == CoverKind.None && CoverRules.Classify(10f, 10f, 9.8f, float.NaN, float.NaN) == CoverKind.Foliage,
+                "leaves first hit more than 0.25 m below the ground don't count (0.5 m below no, 0.2 m below yes)");
+            Check(CoverRules.Classify(10f, 9.7f, 9f, float.NaN, 10f) == CoverKind.Raised, "a buried leaf hit doesn't hide a raised piece");
             Check(CoverRules.Classify(10f, 10f, float.NaN, 14f, float.NaN) == CoverKind.Structure, "solid 4 m up: structure");
             Check(CoverRules.Classify(10f, 10f, float.NaN, 10.3f, float.NaN) == CoverKind.None, "solid flush with the ground is not a structure");
             Check(CoverRules.Classify(10f, 10f, 18f, 14f, float.NaN) == CoverKind.Foliage && CoverRules.Classify(10f, 10f, 12f, 14f, float.NaN) == CoverKind.Structure, "the higher of leaves and solid wins");

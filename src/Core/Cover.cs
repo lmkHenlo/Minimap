@@ -22,6 +22,12 @@ namespace Minimap
         /// <summary>Solid scenery must stand this far above the ground to count as a structure.</summary>
         internal const float StructureMinMetres = 0.5f;
 
+        /// <summary>
+        /// Leaves first hit further than this below the ground don't count (leaf triggers that reach under the ground
+        /// with nothing above it).
+        /// </summary>
+        internal const float FoliageBelowGroundMetres = 0.25f;
+
         /// <summary>A raised piece must stand this far above the terrain under it to be drawn.</summary>
         internal const float RaisedMinMetres = 0.1f;
 
@@ -37,7 +43,7 @@ namespace Minimap
         internal static CoverKind Classify(float ground, float terrainGround, float foliageTop, float structureTop, float raisedTop)
         {
             bool structure = !float.IsNaN(structureTop) && structureTop - ground >= StructureMinMetres;
-            bool foliage = !float.IsNaN(foliageTop);
+            bool foliage = !float.IsNaN(foliageTop) && foliageTop >= ground - FoliageBelowGroundMetres;
             if (structure && foliage) return foliageTop > structureTop ? CoverKind.Foliage : CoverKind.Structure;
             if (structure) return CoverKind.Structure;
             if (foliage) return CoverKind.Foliage;
