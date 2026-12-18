@@ -60,6 +60,16 @@ namespace Minimap.Dev
             Check(!failing.Completed && ReferenceEquals(failing.Error, boom) && failing.Output == null,
                   "a failing pass ends the job without a picture");
 
+            Check(MapBuilder.CoverPassFailed(failing.Error, failPass), "the pass's own error turns trees and structures off");
+            var sampleBoom = new InvalidOperationException("sampling failed");
+            var otherRaster = new MapRaster(32, 32, 1f, Vector2.zero);
+            var okPass = new FakeCoverPass { Raster = otherRaster };
+            var otherFail = new BakeJob(1, otherRaster, (x, y) => throw sampleBoom, style, null, cover: okPass);
+            RunToEnd(otherFail, 1000f, out _);
+            Check(otherFail.Error != null && !MapBuilder.CoverPassFailed(otherFail.Error, okPass) && !MapBuilder.CoverPassFailed(null, okPass) &&
+                  !MapBuilder.CoverPassFailed(otherFail.Error, null),
+                  "any other error in a cover job is a map failure, not a cover one");
+
             var cancelRaster = new MapRaster(32, 32, 1f, Vector2.zero);
             var cancelPass = new FakeCoverPass { Raster = cancelRaster };
             var cancelJob = new BakeJob(1, cancelRaster, ground, style, null, cover: cancelPass);

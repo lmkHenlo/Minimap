@@ -34,6 +34,8 @@ namespace Minimap
 
         /// <summary>What the running job is for, and so what its finish does.</summary>
         private static JobKind _jobKind;
+        /// <summary>The running cover job's trees-and-structures pass, to tell its errors from the picture's.</summary>
+        private static CoverSampler _jobCover;
         /// <summary>Times a new map from the start of its ground job to its saving (after the cover job, if any).</summary>
         private static readonly Stopwatch Build = new Stopwatch();
         /// <summary>
@@ -390,10 +392,15 @@ namespace Minimap
             return coverWanted ? AfterGround.ShowThenCover : AfterGround.ShowAndSave;
         }
 
+        /// <summary>Whether a cover job's error came from its trees-and-structures pass (not from composing the picture).</summary>
+        internal static bool CoverPassFailed(System.Exception jobError, ICoverPass cover) =>
+            jobError != null && cover != null && ReferenceEquals(jobError, cover.Error);
+
         private static void StartJob(BakeJob job, string cacheKey, JobKind kind)
         {
             CancelJob(); // never drop a running job without cancelling it (its cover pass holds native arrays)
             _job = job;
+            _jobCover = null;
             _key = cacheKey;
             _jobKind = kind;
             _steps = job.Steps(Budget, Settings.MapBudgetMs.Value).GetEnumerator();
@@ -404,11 +411,14 @@ namespace Minimap
         {
             BakeJob job = _job;
             JobKind kind = _jobKind;
+            CoverSampler cover = _jobCover;
             _job = null;
+            _jobCover = null;
             _steps = null;
             if (job.Error != null)
             {
-                if (kind == JobKind.Cover)
+                // Only the trees-and-structures pass failing turns them off; any other error is a failed map.
+                if (kind == JobKind.Cover && CoverPassFailed(job.Error, cover))
                 {
                     CoverFailed(job.Error);
                     return;
@@ -473,6 +483,7 @@ namespace Minimap
             // No buffers: the ground picture's arrays are still being uploaded.
             StartJob(new BakeJob(generation, raster, null, _pending.Style, HoleContext.Polygons, () => StillValid(generation),
                                  buildMips: true, cover: cover, fullCompose: true), _key, JobKind.Cover);
+            _jobCover = cover;
         }
 
         /// <summary>
@@ -588,6 +599,7 @@ namespace Minimap
                 return;
             _job.Cancel();
             _job = null;
+            _jobCover = null;
             _steps = null;
         }
 
