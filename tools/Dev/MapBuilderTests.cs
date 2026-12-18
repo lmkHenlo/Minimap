@@ -92,6 +92,19 @@ namespace Minimap.Dev
             Check(rebuilt.WaterHeight == 3f && rebuilt.WaterType == OutOfBoundsHazard.Lava && ReferenceEquals(rebuilt.Pools, now.Pools), "a rebuild takes the new water, lava and pools");
             Check(MapBuilder.StyleKey(rebuilt) == MapBuilder.StyleKey(keyed), "and keeps the rest of the saved map's style");
 
+            // RecolourKeepsTheKeysStyle: like a rebuild, a recolour keeps the shown map's style with the water refreshed.
+            MapStyle recoloured = MapBuilder.RecolourStyle(true, keyed, now, true);
+            Check(recoloured.WaterHeight == 3f && recoloured.WaterType == OutOfBoundsHazard.Lava && MapBuilder.StyleKey(recoloured) == MapBuilder.StyleKey(keyed),
+                "a recolour takes the new water and keeps the shown map's style (settings changed mid-hole apply from the next hole)");
+            Check(MapBuilder.StyleKey(MapBuilder.RecolourStyle(false, keyed, now, true)) == MapBuilder.StyleKey(now) && MapBuilder.RecolourStyle(false, keyed, now, true).WaterHeight == 3f,
+                "no map pending for this hole: the current style");
+            MapStyle coverGone = MapBuilder.RecolourStyle(true, keyed, now, false);
+            Check(!coverGone.Foliage && !coverGone.Structures && coverGone.Hillshade == keyed.Hillshade, "trees and structures turned off since: recoloured without them");
+
+            // GroundMipsOnlyWhenShown: a rebuild's ground picture that stays off screen needs no mipmaps.
+            Check(MapBuilder.GroundNeedsMips(false, false) && MapBuilder.GroundNeedsMips(true, true) && !MapBuilder.GroundNeedsMips(true, false),
+                "mipmaps for a shown ground picture or a map without cover, not for a hidden rebuild ground");
+
             // BakeStyleMaySave: a picture is saved only under the key of the style it shows.
             MapStyle drawn = MapBuilder.BakeStyle(keyed, keyed, true, out bool maySave);
             Check(maySave && drawn.Foliage && drawn.Structures, "the key's own style, cover working: drawn with cover and saved");

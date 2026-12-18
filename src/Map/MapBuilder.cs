@@ -123,12 +123,16 @@ namespace Minimap
             return haveMap ? WaterResponse.Rebuild : WaterResponse.Wait;
         }
 
-        /// <summary>Recolours the samples we already have; no resampling, and no caching (the key has no water level).</summary>
+        /// <summary>
+        /// Recolours the samples we already have; no resampling, and no caching (the key has no water level). Like a
+        /// rebuild, it keeps the shown map's style, so a settings change made mid-hole applies from the next hole.
+        /// </summary>
         private static void Recolour()
         {
             _recolourWanted = false;
             int generation = HoleContext.Generation;
-            StartJob(new BakeJob(generation, _lastRaster, null, CurrentStyle(), HoleContext.Polygons, () => StillValid(generation),
+            MapStyle style = RecolourStyle(_pending.Generation == generation, _pending.Style, CurrentStyle(), CoverLayers.Works);
+            StartJob(new BakeJob(generation, _lastRaster, null, style, HoleContext.Polygons, () => StillValid(generation),
                                  buildMips: true, buffers: _spare), null, JobKind.Recolour);
             _spare = null; // the new job owns them now
         }
@@ -223,6 +227,24 @@ namespace Minimap
             style.Pools = now.Pools;
             return style;
         }
+
+        /// <summary>
+        /// What a recolour draws: the shown map's style with the water of <paramref name="now"/> (as a rebuild does), or
+        /// <paramref name="now"/> when no map is pending for this hole; never trees or structures once they don't work.
+        /// </summary>
+        internal static MapStyle RecolourStyle(bool pendingForThisHole, MapStyle pendingStyle, MapStyle now, bool coverWorks)
+        {
+            MapStyle style = pendingForThisHole ? WithWater(pendingStyle, now) : now;
+            if (!coverWorks)
+            {
+                style.Foliage = false;
+                style.Structures = false;
+            }
+            return style;
+        }
+
+        /// <summary>Whether a new map's ground picture needs mipmaps: only when it is shown (it is never saved with cover to follow).</summary>
+        internal static bool GroundNeedsMips(bool coverWanted, bool showGround) => !coverWanted || showGround;
 
         /// <summary>
         /// What a new bake draws for <paramref name="wanted"/> (no trees or structures when they no longer work), and
@@ -354,13 +376,13 @@ namespace Minimap
             int generation = p.Generation;
             _lastRaster = raster;
             _lastRasterGeneration = generation;
+            bool coverWanted = p.Style.Foliage || p.Style.Structures;
+            _showGround = Current == null;
             var job = new BakeJob(generation, raster, (x, y) =>
             {
                 Vector2 c = raster.PixelCentreWorld(x, y);
                 return TerrainSampler.Sample(c.x, c.y);
-            }, p.Style, HoleContext.Polygons, () => StillValid(generation), buildMips: true);
-            bool coverWanted = p.Style.Foliage || p.Style.Structures;
-            _showGround = Current == null;
+            }, p.Style, HoleContext.Polygons, () => StillValid(generation), buildMips: GroundNeedsMips(coverWanted, _showGround));
             Build.Restart();
             StartJob(job, p.Key, coverWanted ? JobKind.Ground : JobKind.Map);
             Plugin.Log.LogInfo($"Building the map for {HoleContext.SceneName} ({p.Width}x{p.Height} at {p.MetresPerPixel:0.##} m/px)...");
