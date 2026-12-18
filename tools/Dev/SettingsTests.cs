@@ -24,7 +24,7 @@ namespace Minimap.Dev
             Check(Near(Settings.Opacity.Value, 0.9f), "opacity 0.9");
             Check(!Settings.ResetLayout.Value, "reset trigger off");
             Check(Settings.RotateWithCamera.Value, "rotates with camera by default");
-            Check(Near(Settings.ZoomMeters.Value, 160f), "zoom 160 m across");
+            Check(Near(Settings.ZoomMetres.Value, 160f), "zoom 160 m across");
             Check(Settings.AutoZoomWhileAiming.Value, "auto zoom on");
             Check(Settings.Hillshade.Value, "hillshade on");
             Check(Settings.ShowBoundary.Value, "boundary on");
@@ -35,11 +35,11 @@ namespace Minimap.Dev
             Check(Settings.ShowItemBoxes.Value && Settings.ShowCheckpoints.Value, "item boxes and checkpoints show by default");
             Check(Settings.ShowJumpPads.Value, "jump pads show by default");
             Check(Settings.EdgePointers.Value, "edge pointers on");
-            Check(Settings.RedTeamColour.Value == "" && Settings.BlueTeamColour.Value == "", "team colours empty (the usual red and blue) by default");
-            Check(!Settings.ShowRibbon.Value, "shot line off by default");
-            Check(!Settings.ShowReachFan.Value, "reach fan off by default");
+            Check(Same(Settings.RedTeamColour.Value, TeamColours.DefaultRed) && Same(Settings.BlueTeamColour.Value, TeamColours.DefaultBlue), "team colours default to the usual red and blue");
+            Check(!Settings.ShowShotLine.Value, "shot line off by default");
+            Check(!Settings.ShowReachArea.Value, "reach area off by default");
             Check(Settings.ShowFlagTick.Value, "flag tick on");
-            Check(Settings.FanDirections.Value == 32, "32 fan directions");
+            Check(Settings.ReachAreaDirections.Value == 32, "32 reach area directions");
             Check(Settings.ShowDistanceToPin.Value && Settings.ShowWind.Value && Settings.ShowCarry.Value, "info strip fields on");
             Check(Settings.Units.Value == DistanceUnit.Metres, "metres by default");
             Check(Near(Settings.MapDetailOverride.Value, 0f), "map detail is automatic (0) by default");
@@ -48,10 +48,20 @@ namespace Minimap.Dev
             Check(Settings.DebugDumpKey.Value == "", "no debug key by default");
             Check(!Settings.LogTimings.Value, "timing lines stay out of the log by default");
 
+            int Order(ConfigEntryBase e) => ((ConfigurationManagerAttributes)e.Description.Tags[0]).Order.Value;
+            ConfigEntryBase[] listed = { Settings.Enabled, Settings.ToggleKey, Settings.EditLayoutKey, Settings.FullMapKey, Settings.ShowOwnBall,
+                                         Settings.ShowOtherPlayers, Settings.ShowShotLine, Settings.ShowFlagTick, Settings.LogTimings };
+            bool descending = true;
+            for (int i = 1; i < listed.Length; i++)
+                descending &= Order(listed[i]) < Order(listed[i - 1]);
+            Check(descending, "config editors are told to list settings in the order the file has them");
+            Check(Settings.Enabled.Definition.Section == "1. General" && Settings.LogTimings.Definition.Section == "9. Troubleshooting",
+                  "sections are numbered so they sort in reading order");
+
             Settings.HeightPercent.Value = 90f;
             Check(Near(Settings.HeightPercent.Value, 60f), "height is clamped to 60%");
-            Settings.FanDirections.Value = 2;
-            Check(Settings.FanDirections.Value == 8, "fan directions clamped to 8");
+            Settings.ReachAreaDirections.Value = 2;
+            Check(Settings.ReachAreaDirections.Value == 8, "reach area directions clamped to 8");
 
             File.Delete(path);
         }

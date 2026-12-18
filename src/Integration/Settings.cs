@@ -1,17 +1,35 @@
 using BepInEx.Configuration;
+using UnityEngine;
 
 namespace Minimap
 {
-    /// <summary>Every setting of the mod, bound in one place. Saved in BepInEx/config/com.lmkhenlo.minimap.cfg.</summary>
+    /// <summary>
+    /// Every setting of the mod, bound in one place. Saved in BepInEx/config/com.lmkhenlo.minimap.cfg.
+    /// Sections are numbered because BepInEx and config editors sort them by name (a tenth section would need "01." style numbers, as "10." sorts before "2."); settings are listed in the order they
+    /// are bound here. Renaming a section or setting needs a move in <see cref="SettingsCarryOver"/>, or players lose it.
+    /// </summary>
     internal static class Settings
     {
+        internal const string SectionGeneral = "1. General";
+        internal const string SectionFullMap = "2. Full Map";
+        internal const string SectionLayout = "3. Layout";
+        internal const string SectionMap = "4. Map";
+        internal const string SectionMarkers = "5. Markers";
+        internal const string SectionShotLine = "6. Shot Line";
+        internal const string SectionInfoStrip = "7. Info Strip";
+        internal const string SectionMapBuilding = "8. Map Building";
+        internal const string SectionTroubleshooting = "9. Troubleshooting";
+
+        private const string KeyNames = "Key names: letters (M), F keys (F7), Tab, Digit1 for the 1 key, Backquote, LeftShift and so on. Empty means no key.";
+
         internal static ConfigEntry<bool> Enabled;
         internal static ConfigEntry<string> ToggleKey;
+        internal static ConfigEntry<string> EditLayoutKey;
+
         internal static ConfigEntry<string> FullMapKey;
         internal static ConfigEntry<string> FullMapButton;
         internal static ConfigEntry<FullMapMode> FullMapMode;
         internal static ConfigEntry<FullMapPosition> FullMapPosition;
-        internal static ConfigEntry<string> EditLayoutKey;
 
         internal static ConfigEntry<float> AnchorX;
         internal static ConfigEntry<float> AnchorY;
@@ -21,26 +39,26 @@ namespace Minimap
         internal static ConfigEntry<bool> ResetLayout;
 
         internal static ConfigEntry<bool> RotateWithCamera;
-        internal static ConfigEntry<float> ZoomMeters;
+        internal static ConfigEntry<float> ZoomMetres;
         internal static ConfigEntry<bool> AutoZoomWhileAiming;
         internal static ConfigEntry<bool> Hillshade;
         internal static ConfigEntry<bool> ShowBoundary;
 
+        internal static ConfigEntry<bool> ShowOwnBall;
         internal static ConfigEntry<bool> ShowOtherPlayers;
         internal static ConfigEntry<bool> TeammatesOnly;
         internal static ConfigEntry<bool> ShowOtherBalls;
-        internal static ConfigEntry<bool> ShowOwnBall;
+        internal static ConfigEntry<bool> EdgePointers;
         internal static ConfigEntry<bool> ShowItemBoxes;
         internal static ConfigEntry<bool> ShowCheckpoints;
         internal static ConfigEntry<bool> ShowJumpPads;
-        internal static ConfigEntry<bool> EdgePointers;
-        internal static ConfigEntry<string> RedTeamColour;
-        internal static ConfigEntry<string> BlueTeamColour;
+        internal static ConfigEntry<Color> RedTeamColour;
+        internal static ConfigEntry<Color> BlueTeamColour;
 
-        internal static ConfigEntry<bool> ShowRibbon;
-        internal static ConfigEntry<bool> ShowReachFan;
+        internal static ConfigEntry<bool> ShowShotLine;
         internal static ConfigEntry<bool> ShowFlagTick;
-        internal static ConfigEntry<int> FanDirections;
+        internal static ConfigEntry<bool> ShowReachArea;
+        internal static ConfigEntry<int> ReachAreaDirections;
 
         internal static ConfigEntry<bool> ShowDistanceToPin;
         internal static ConfigEntry<bool> ShowWind;
@@ -50,64 +68,136 @@ namespace Minimap
         internal static ConfigEntry<float> MapDetailOverride;
         internal static ConfigEntry<float> MapBudgetMs;
         internal static ConfigEntry<float> WaterStepMetres;
+
         internal static ConfigEntry<bool> ClearMapCache;
         internal static ConfigEntry<string> DebugDumpKey;
         internal static ConfigEntry<bool> LogTimings;
 
         internal static ConfigFile File { get; private set; }
 
+        private static ConfigFile _cfg;
+        private static int _order;
+
+        /// <summary>Binds one setting, listed after the one bound before it in config editors that read the order.</summary>
+        private static ConfigEntry<T> BindOne<T>(string section, string key, T defaultValue, string description, AcceptableValueBase range = null) =>
+            _cfg.Bind(section, key, defaultValue, new ConfigDescription(description, range, new ConfigurationManagerAttributes { Order = _order-- }));
+
         internal static void Bind(ConfigFile cfg)
         {
             File = cfg;
+            _cfg = cfg;
+            _order = 1000;
+            bool carried = SettingsCarryOver.Run(cfg);
 
-            Enabled = cfg.Bind("General", "Enabled", true, "Show the minimap.");
-            ToggleKey = cfg.Bind("General", "ToggleKey", "", "Key that hides or shows the minimap, as a key name (for example M). Empty means no key.");
-            FullMapKey = cfg.Bind("General", "FullMapKey", "C", "Hold this key to show the whole hole on a large map, turned so the tee is straight below the pin. Empty means no key.");
-            FullMapButton = cfg.Bind("General", "FullMapButton", "LeftStickPress", "Gamepad button for the full map: LeftStickPress, RightStickPress, or an Input System button name (South, East, West, North, Select, Start, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, DpadUp, DpadDown, DpadLeft, DpadRight). Empty means no button. The game uses most buttons; LeftStickPress is free on foot (it honks in a golf cart).");
-            FullMapMode = cfg.Bind("General", "FullMapMode", Minimap.FullMapMode.Hold, "Hold: the full map shows while the key or button is held. Toggle: a press opens it and the next press closes it.");
-            FullMapPosition = cfg.Bind("General", "FullMapPosition", Minimap.FullMapPosition.Left, "Where the full map sits: Left (clear of your golfer in the middle of the screen), Centre or Right.");
-            EditLayoutKey = cfg.Bind("General", "EditLayoutKey", "F7", "Key that turns layout editing on and off, which frees the cursor to move and resize the minimap.");
+            Enabled = BindOne(SectionGeneral, "Enabled", true,
+                "Show the minimap. Off also turns off the full map.");
+            ToggleKey = BindOne(SectionGeneral, "ToggleKey", "",
+                "Key that hides or shows the minimap. " + KeyNames);
+            EditLayoutKey = BindOne(SectionGeneral, "EditLayoutKey", "F7",
+                "Key that turns layout editing on and off. While editing, the cursor is free: drag the minimap to move it, drag its top-right handle to resize it, scroll over it to zoom, and right-click it for Reset position. " + KeyNames);
 
-            AnchorX = cfg.Bind("Layout", "AnchorX", 0.02f, new ConfigDescription("Left edge of the minimap, as a fraction of the screen width.", new AcceptableValueRange<float>(0f, 1f)));
-            AnchorY = cfg.Bind("Layout", "AnchorY", 0.32f, new ConfigDescription("Bottom edge of the minimap, as a fraction of the screen height.", new AcceptableValueRange<float>(0f, 1f)));
-            HeightPercent = cfg.Bind("Layout", "HeightPercent", 22f, new ConfigDescription("Height of the minimap as a percentage of the screen height.", new AcceptableValueRange<float>(10f, 60f)));
-            Aspect = cfg.Bind("Layout", "Aspect", 1.3333f, new ConfigDescription("Width divided by height of the minimap.", new AcceptableValueRange<float>(0.75f, 2f)));
-            Opacity = cfg.Bind("Layout", "Opacity", 0.9f, new ConfigDescription("How opaque the minimap is.", new AcceptableValueRange<float>(0.2f, 1f)));
-            ResetLayout = cfg.Bind("Layout", "ResetLayout", false, "Set to true to put the minimap back in its default place and size. It turns itself off again.");
+            FullMapKey = BindOne(SectionFullMap, "FullMapKey", "C",
+                "Key for the full map: a large map of the whole hole, turned so the tee is straight below the pin. Hold it or press it, depending on FullMapMode. " + KeyNames);
+            FullMapButton = BindOne(SectionFullMap, "FullMapButton", "LeftStickPress",
+                "Gamepad button for the full map: LeftStickPress, RightStickPress, South, East, West, North, Select, Start, LeftShoulder, RightShoulder, " +
+                "LeftTrigger, RightTrigger or a Dpad direction (DpadUp and so on). Empty means no button. " +
+                "The game uses most buttons; LeftStickPress is free on foot but honks the horn in a golf cart.");
+            FullMapMode = BindOne(SectionFullMap, "FullMapMode", Minimap.FullMapMode.Hold,
+                "Hold: the full map shows while the key or button is held. Toggle: one press opens it and the next closes it.");
+            FullMapPosition = BindOne(SectionFullMap, "FullMapPosition", Minimap.FullMapPosition.Left,
+                "Where the full map sits on screen. Left keeps it clear of your golfer in the middle.");
 
-            RotateWithCamera = cfg.Bind("Map", "RotateWithCamera", true, "Turn the map with the camera so the way you look is always up. Off shows north up.");
-            ZoomMeters = cfg.Bind("Map", "ZoomMeters", 160f, new ConfigDescription("How many metres of the hole the minimap shows from top to bottom.", new AcceptableValueRange<float>(60f, 600f)));
-            AutoZoomWhileAiming = cfg.Bind("Map", "AutoZoomWhileAiming", true, "Zoom out while lined up at your ball so the whole shot line fits. Needs ShowRibbon.");
-            Hillshade = cfg.Bind("Map", "Hillshade", true, "Shade slopes so hills and dips are visible on the map. Applies from the next hole.");
-            ShowBoundary = cfg.Bind("Map", "ShowBoundary", true, "Shade the ground just inside the edge of the playable area (a soft shadow, about 2 m). Applies from the next hole.");
+            AnchorX = BindOne(SectionLayout, "AnchorX", 0.02f,
+                "Left edge of the minimap: 0 is the left of the screen, 1 the right. Easier to set by dragging in layout editing (EditLayoutKey).",
+                new AcceptableValueRange<float>(0f, 1f));
+            AnchorY = BindOne(SectionLayout, "AnchorY", 0.32f,
+                "Bottom edge of the minimap: 0 is the bottom of the screen, 1 the top. Easier to set by dragging in layout editing (EditLayoutKey).",
+                new AcceptableValueRange<float>(0f, 1f));
+            HeightPercent = BindOne(SectionLayout, "HeightPercent", 22f,
+                "Height of the minimap, in percent of the screen height.",
+                new AcceptableValueRange<float>(10f, 60f));
+            Aspect = BindOne(SectionLayout, "Aspect", 1.3333f,
+                "Shape of the minimap, as width divided by height: 1.33 is 4:3, 1 is square, 0.75 is taller than wide.",
+                new AcceptableValueRange<float>(0.75f, 2f));
+            Opacity = BindOne(SectionLayout, "Opacity", 0.9f,
+                "How solid the minimap is: 1 is fully solid, 0.2 is faint.",
+                new AcceptableValueRange<float>(0.2f, 1f));
+            ResetLayout = BindOne(SectionLayout, "ResetLayout", false,
+                "Set to true to put the minimap back in its default place and height. It turns itself off again.");
 
-            ShowOtherPlayers = cfg.Bind("Markers", "ShowOtherPlayers", true, "Show other players on the map.");
-            TeammatesOnly = cfg.Bind("Markers", "TeammatesOnly", false, "In team matches, show only your teammates.");
-            ShowOtherBalls = cfg.Bind("Markers", "ShowOtherBalls", false, "Show other players' balls.");
-            ShowOwnBall = cfg.Bind("Markers", "ShowOwnBall", true, "Show your own ball.");
-            ShowItemBoxes = cfg.Bind("Markers", "ShowItemBoxes", true, "Show item boxes, coloured by type (blue-violet regular, salmon-orange mobility, yellow-orange jump); dimmed while refilling.");
-            ShowCheckpoints = cfg.Bind("Markers", "ShowCheckpoints", true, "Show checkpoints; yours is green.");
-            ShowJumpPads = cfg.Bind("Markers", "ShowJumpPads", true, "Show jump pads, pointing the way they launch you (a ring for pads that launch straight up).");
-            EdgePointers = cfg.Bind("Markers", "EdgePointers", true, "Keep the flag, your ball and teammates on the map's edge when they are off the map.");
-            RedTeamColour = cfg.Bind("Markers", "RedTeamColour", "", "Colour for the red team's markers and balls, as a hex code (for example #E8483E). Empty uses the usual red.");
-            BlueTeamColour = cfg.Bind("Markers", "BlueTeamColour", "", "Colour for the blue team's markers and balls, as a hex code (for example #3E8EEC). Empty uses the usual blue.");
+            RotateWithCamera = BindOne(SectionMap, "RotateWithCamera", true,
+                "Turn the map with the camera so the way you look is always up. Off keeps north up.");
+            ZoomMetres = BindOne(SectionMap, "ZoomMetres", 160f,
+                "How much of the hole the minimap shows from top to bottom, in metres (always metres, whatever Units is set to). Smaller is closer.",
+                new AcceptableValueRange<float>(60f, 600f));
+            AutoZoomWhileAiming = BindOne(SectionMap, "AutoZoomWhileAiming", true,
+                "Zoom out while you are lined up at your ball so the whole shot line fits. Needs ShowShotLine.");
+            Hillshade = BindOne(SectionMap, "Hillshade", true,
+                "Shade slopes so hills and dips show on the map. Applies from the next hole.");
+            ShowBoundary = BindOne(SectionMap, "ShowBoundary", true,
+                "Shade a narrow band (about 2 m) just inside the edge of the playable area. Applies from the next hole.");
 
-            ShowRibbon = cfg.Bind("ShotRange", "ShowRibbon", false, "Show the shot line: where your shot lands at each power while you are lined up at your ball. CARRY under the map works either way.");
-            ShowReachFan = cfg.Bind("ShotRange", "ShowReachFan", false, "Show the reach area: how far your ball can go in every direction, while you are away from it.");
-            ShowFlagTick = cfg.Bind("ShotRange", "ShowFlagTick", true, "Mark the power that reaches the flag on the shot line.");
-            FanDirections = cfg.Bind("ShotRange", "FanDirections", 32, new ConfigDescription("How many directions the reach area is worked out in.", new AcceptableValueRange<int>(8, 64)));
+            ShowOwnBall = BindOne(SectionMarkers, "ShowOwnBall", true,
+                "Show your own ball.");
+            ShowOtherPlayers = BindOne(SectionMarkers, "ShowOtherPlayers", true,
+                "Show other players. Off also hides their balls.");
+            TeammatesOnly = BindOne(SectionMarkers, "TeammatesOnly", false,
+                "In team matches, show only your teammates and their balls. Needs ShowOtherPlayers.");
+            ShowOtherBalls = BindOne(SectionMarkers, "ShowOtherBalls", false,
+                "Show other players' balls. Needs ShowOtherPlayers.");
+            EdgePointers = BindOne(SectionMarkers, "EdgePointers", true,
+                "When the flag, your ball or a teammate is off the map, keep a pointer to it on the map's edge.");
+            ShowItemBoxes = BindOne(SectionMarkers, "ShowItemBoxes", true,
+                "Show item boxes, coloured by type: blue-violet for regular, salmon-orange for mobility, yellow-orange for jump. Dimmed while refilling.");
+            ShowCheckpoints = BindOne(SectionMarkers, "ShowCheckpoints", true,
+                "Show checkpoints. Yours is green.");
+            ShowJumpPads = BindOne(SectionMarkers, "ShowJumpPads", true,
+                "Show jump pads, pointing the way they launch you. Pads that launch straight up show as a ring.");
+            RedTeamColour = BindOne(SectionMarkers, "RedTeamColour", (Color)TeamColours.DefaultRed,
+                "Colour of the red team's markers and balls, as a hex code (RRGGBBAA). Transparency is ignored, so markers stay solid.");
+            BlueTeamColour = BindOne(SectionMarkers, "BlueTeamColour", (Color)TeamColours.DefaultBlue,
+                "Colour of the blue team's markers and balls, as a hex code (RRGGBBAA). Transparency is ignored, so markers stay solid.");
 
-            ShowDistanceToPin = cfg.Bind("InfoStrip", "ShowDistanceToPin", true, "Show the distance from you to the pin under the map.");
-            ShowWind = cfg.Bind("InfoStrip", "ShowWind", true, "Show the wind direction and speed under the map.");
-            ShowCarry = cfg.Bind("InfoStrip", "ShowCarry", true, "Show the predicted carry of the shot you are charging under the map.");
-            Units = cfg.Bind("InfoStrip", "Units", DistanceUnit.Metres, "Units for distances.");
+            ShowShotLine = BindOne(SectionShotLine, "ShowShotLine", false,
+                "While you are lined up at your ball, show where your shot lands at each power. Also shows which way a player you spectate is aiming. The carry readout under the map doesn't need this.");
+            ShowFlagTick = BindOne(SectionShotLine, "ShowFlagTick", true,
+                "Mark the power that reaches the flag on the shot line. Needs ShowShotLine.");
+            ShowReachArea = BindOne(SectionShotLine, "ShowReachArea", false,
+                "While you are away from your ball and it has stopped, show how far it can go at full power in every direction.");
+            ReachAreaDirections = BindOne(SectionShotLine, "ReachAreaDirections", 32,
+                "How many directions the reach area is worked out in. More gives a smoother outline but takes more work.",
+                new AcceptableValueRange<int>(8, 64));
 
-            MapDetailOverride = cfg.Bind("Advanced", "MapDetailOverride", 0f, new ConfigDescription("Map detail in metres of ground per map pixel. 0 = automatic: matched to the screen height (the default zoom and minimap size), so changing the zoom or the minimap's size never rebuilds saved maps; detail tiles sharpen close zooms (maps are at most 4096 px a side). Set 0.1-2 to fix it; smaller is sharper but slower to build. Applies from the next hole.", new AcceptableValueRange<float>(0f, 2f)));
-            MapBudgetMs = cfg.Bind("Advanced", "MapBudgetMs", 2f, new ConfigDescription("Milliseconds per frame spent building a new hole's map. Detail tiles use at most a quarter of each frame, up to this.", new AcceptableValueRange<float>(0.5f, 8f)));
-            WaterStepMetres = cfg.Bind("Advanced", "WaterStepMetres", 0.05f, new ConfigDescription("How far rising or falling water and lava move, in metres, before the map is recoloured. Smaller follows the shoreline more closely but recolours more often (each recolour is a short upload on the main thread).", new AcceptableValueRange<float>(0.01f, 1f)));
-            ClearMapCache = cfg.Bind("Advanced", "ClearMapCache", false, "Set to true to delete the saved hole maps. It turns itself off again.");
-            DebugDumpKey = cfg.Bind("Advanced", "DebugDumpKey", "", "Key that saves the current map to a PNG and logs shot checks, for troubleshooting. Empty means no key.");
-            LogTimings = cfg.Bind("Advanced", "LogTimings", false, "Write timing lines to the log (slow steps, long frames, map uploads, following the water), for troubleshooting stutter.");
+            ShowDistanceToPin = BindOne(SectionInfoStrip, "ShowDistanceToPin", true,
+                "Show the distance from you to the pin under the map.");
+            ShowWind = BindOne(SectionInfoStrip, "ShowWind", true,
+                "Show the wind direction and speed under the map.");
+            ShowCarry = BindOne(SectionInfoStrip, "ShowCarry", true,
+                "While you are lined up, show under the map how far your shot will carry at full power, or at the power you are charging (ROLL for putts).");
+            Units = BindOne(SectionInfoStrip, "Units", DistanceUnit.Metres,
+                "Units for the distances and wind under the map: Metres shows wind in km/h, Yards in mph.");
+
+            MapDetailOverride = BindOne(SectionMapBuilding, "MapDetailOverride", 0f,
+                "Map sharpness, in metres of ground per map pixel. 0 is automatic and suits most players. " +
+                "0.1 to 2 fixes it: smaller is sharper but slower to build. Applies from the next hole.",
+                new AcceptableValueRange<float>(0f, 2f));
+            MapBudgetMs = BindOne(SectionMapBuilding, "MapBudgetMs", 2f,
+                "Milliseconds per frame spent building a new hole's map. Higher builds it sooner but can cause stutter.",
+                new AcceptableValueRange<float>(0.5f, 8f));
+            WaterStepMetres = BindOne(SectionMapBuilding, "WaterStepMetres", 0.05f,
+                "How far rising or falling water and lava move, in metres, before the map is recoloured. " +
+                "Smaller follows the shoreline more closely but recolours more often.",
+                new AcceptableValueRange<float>(0.01f, 1f));
+
+            ClearMapCache = BindOne(SectionTroubleshooting, "ClearMapCache", false,
+                "Set to true to delete the saved hole maps, so each hole's map is built again. It turns itself off again.");
+            DebugDumpKey = BindOne(SectionTroubleshooting, "DebugDumpKey", "",
+                "Key that saves the current map to a PNG and writes shot checks to the log. " + KeyNames);
+            LogTimings = BindOne(SectionTroubleshooting, "LogTimings", false,
+                "Write timing lines to the log (slow steps, long frames, map uploads, water updates), to help find stutter.");
+
+            if (carried)
+                cfg.Save();
         }
     }
 }

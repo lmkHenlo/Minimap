@@ -229,19 +229,21 @@ namespace Minimap
             if (!options.ShowOthers)
                 return;
             Vector2 half = state.Frame.SizePx * 0.5f;
+            // Only in team matches: without a team of your own (free for all, or while spectating) nobody is a teammate.
+            bool teammatesOnly = options.TeammatesOnly && options.LocalTeam != Team.None;
 
             if (options.ShowOtherBalls)
             {
                 for (int i = 0; i < players.Count; i++)
                 {
                     ref readonly TrackedPlayer p = ref players[i];
-                    if (!p.Snapshot.HasBall || IsSpectated(p.Snapshot, options) || (options.TeammatesOnly && !IsTeammate(p.Snapshot.Team, options.LocalTeam)))
+                    if (!p.Snapshot.HasBall || IsSpectated(p.Snapshot, options) || (teammatesOnly && !IsTeammate(p.Snapshot.Team, options.LocalTeam)))
                         continue;
                     AddPoint(state, MarkerKind.OtherBall, p.Snapshot.Ball, half, false, 0f, 1f, 1f, (byte)p.Snapshot.Team);
                 }
             }
 
-            if (!options.TeammatesOnly)
+            if (!teammatesOnly)
             {
                 for (int i = 0; i < players.Count; i++)
                 {

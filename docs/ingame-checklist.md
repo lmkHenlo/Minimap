@@ -1,7 +1,7 @@
 # In-game checks
 
 These checks need the game. Tick them in a play session before a release. Checks that read timing lines
-(`Slow step`, `Long frame`, `Map uploaded`, `Followed the water`) need `Advanced > LogTimings = true`.
+(`Slow step`, `Long frame`, `Map uploaded`, `Followed the water`) need `9. Troubleshooting > LogTimings = true`.
 
 Install for testing: build with `pwsh ./build.ps1 -BepInExCore "<r2modman profile>\BepInEx\core"`, then copy
 `bin\Minimap.dll` to `<r2modman profile>\BepInEx\plugins\lmkHenlo-Minimap\`.
@@ -9,12 +9,12 @@ Install for testing: build with `pwsh ./build.ps1 -BepInExCore "<r2modman profil
 ## Task 1: Loads
 
 - [ ] `LogOutput.log` shows `Minimap 0.1.1 loaded.` and no `Not found in this version of the game` lines.
-- [ ] `BepInEx/config/com.lmkhenlo.minimap.cfg` exists with the defaults (EditLayoutKey = F7, Units = Metres, ShowRibbon = false, ShowReachFan = false).
-- [ ] With the defaults, no shot line or reach area appears, the map does not zoom out while lined up, and CARRY (or ROLL) still shows under the map while lined up. Switch `ShowRibbon` and `ShowReachFan` on for the shot line and reach area checks below.
+- [ ] `BepInEx/config/com.lmkhenlo.minimap.cfg` exists with the defaults (EditLayoutKey = F7, Units = Metres, ShowShotLine = false, ShowReachArea = false).
+- [ ] With the defaults, no shot line or reach area appears, the map does not zoom out while lined up, and CARRY (or ROLL) still shows under the map while lined up. Switch `ShowShotLine` and `ShowReachArea` on for the shot line and reach area checks below.
 
 ## Task 4: Hole map bake
 
-Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
+Set `9. Troubleshooting > DebugDumpKey` (for example `F9`) before the session.
 
 - [ ] Play every hole of every course once. Press the dump key on each: every `BepInEx/Minimap_dump_<scene>.png` shows recognisable fairway, green, sand, water and the boundary.
 - [ ] The log shows `Map built in N s` per hole, and every first-visit bake finishes before tee-off. Record the times in `docs/perf.md`.
@@ -37,7 +37,7 @@ Set `Advanced > DebugDumpKey` (for example `F9`) before the session.
 - [ ] Moving across the hole: new tiles appear ahead without hitches; frame time stays steady while tiles are built (record in `docs/perf.md`).
 - [ ] On a lava or rising-water hole, tiles keep showing while the level rises and are replaced with the new level shortly after.
 - [ ] Revisiting a hole: tiles in view appear almost at once (loaded from `BepInEx/cache/lmkHenlo-Minimap/tiles/`).
-- [ ] The log's `Building the map ... at N m/px` matches about (ZoomMeters / minimap height in screen pixels / 2), rounded to 0.05, unless the hole is too big for 4096 px. Record first-visit build times in `docs/perf.md`: about 4x the old ones is expected.
+- [ ] The log's `Building the map ... at N m/px` matches about (ZoomMetres / minimap height in screen pixels / 2), rounded to 0.05, unless the hole is too big for 4096 px. Record first-visit build times in `docs/perf.md`: about 4x the old ones is expected.
 - [ ] At the default zoom, the map looks crisper than before (thin paths and shorelines clean, no shimmer when turning), and no detail tiles are needed unless you zoom in past the setting.
 
 ## Task 5: Minimap view
@@ -90,7 +90,7 @@ With `DebugDumpKey` set:
 
 - [ ] Line up at your ball and press the debug key: the log's `Shot check: largest difference` is 0.05 m or less, for a full swing and for a putt, on 3 holes.
 - [ ] Walk away from your ball once it has stopped: the reach area appears around it, tinted by where full power lands.
-- [ ] The log shows one `Reach fan: 32 directions in N ms` line per change (new ball spot, pitch, club), not every frame, and N is under 2 ms. If it is not, set the `FanDirections` default to 16 and note it in the CHANGELOG.
+- [ ] The log shows one `Reach area: 32 directions in N ms` line per change (new ball spot, pitch, club), not every frame, and N is under 2 ms. If it is not, set the `ReachAreaDirections` default to 16 and note it in the CHANGELOG.
 - [ ] Frame time with the reach area showing and hidden differs by less than 0.1 ms.
 
 ## Task 9: Layout editing, info strip, units
@@ -138,14 +138,14 @@ With `DebugDumpKey` set:
 
 ## Controls, team colours, full map zoom, watched aim line (Dec 11, second batch)
 
-- [ ] Team match, `RedTeamColour = #FFD700` and `BlueTeamColour = #00E5FF`: red-team markers and balls are gold, blue-team ones cyan, straight away. Empty both: back to the usual red and blue. A bad code (`#12`) keeps the default and the log says why.
+- [ ] Team match, `RedTeamColour = FFD700FF` and `BlueTeamColour = 00E5FFFF`: red-team markers and balls are gold, blue-team ones cyan, straight away. Set both back to their defaults (`E8483EFF`, `3E8EECFF`): the usual red and blue. A see-through colour (`FFD70033`) still draws solid. A bad code (`#12`) keeps the default and BepInEx's log says why.
 - [ ] Gamepad: hold L3 on foot, the full map shows; let go, it goes. In a golf cart L3 still honks (and shows the map while held). `FullMapButton = Select`: Select shows the map and the game's scoreboard too; `FullMapButton =` empty: no gamepad button.
 - [ ] `FullMapMode = Toggle`: tap C (or L3), the map stays open; tap again, it closes. Opened, then F7 or the hole ending: it closes and stays closed until tapped again.
 - [ ] Full map up, mouse wheel up: it zooms toward you in steps, and the map stays sharp when close (detail tiles). It stops at about 40 m across, and when you are near the hole's edge the view stops at the edge instead of showing beyond it. Wheel down: back to the whole hole and no further. Close and reopen: the whole hole again.
 - [ ] Lined up to swing with the full map up: the wheel zooms the map but does not change your swing pitch; after closing, the wheel changes pitch again. Mouse look still turns the camera while it is up.
 - [ ] Gamepad: full map up, right stick up and down zooms smoothly, and the camera does not turn; after closing, the right stick looks around again.
 - [ ] The log has no `may also change swing pitch` or `will not be paused while the full map is up` warning.
-- [ ] Spectate a player with `ShowRibbon = true`: while they line up, a white dashed line runs from their ball to the map's edge the way they aim, turning as they turn. It goes when they swing or stop aiming. `ShowRibbon = false`: no line. Not spectating: no line for anyone else.
+- [ ] Spectate a player with `ShowShotLine = true`: while they line up, a white dashed line runs from their ball to the map's edge the way they aim, turning as they turn. It goes when they swing or stop aiming. `ShowShotLine = false`: no line. Not spectating: no line for anyone else.
 - [ ] The aim line points where their ball actually goes (watch a full swing). Send a log line or screenshot if it is off by a fixed angle.
 - [ ] Load into a match and spawn: the log's `Long frame` line at your first spawn no longer lists `drawing the minimap` (it was about 4 ms) and `info strip` is well under 4 ms, or there is no such line. At start-up there may be a `creating the minimap: map picture` part instead. The strip still switches to the game's font (`Info strip: using the game's HUD font and wind badge.`), on every hole.
 - [ ] Item boxes, checkpoints and jump pads still show on every hole, including ones that appear partway through. The log never says `will be searched for in the scene`. On a hole load, `finding item boxes, checkpoints and jump pads` is no longer among the parts of a `Long frame` line (or well under the earlier 4-5 ms).
@@ -167,3 +167,12 @@ With `DebugDumpKey` set:
 - [ ] Open a BepInEx config editor and type a C into a text field: the full map does not open. Close the editor and press C in play: the full map opens (focus left in the closed editor does not block it).
 - [ ] After typing in a BepInEx config editor and closing it, press F7 to edit the layout, then F7 again: editing ends.
 - [ ] `LogOutput.log` has no `The minimap's keys can't check` lines.
+
+## Settings (0.1.1)
+
+- [ ] Start the game with a 0.1.0 settings file that has some changed values (layout, `FullMapMode`, `ShowRibbon = true`, `ZoomMeters`). The log says `Moved N settings from Minimap 0.1.0 ...` (40 when the team colours were empty, 42 when both were set); every value is the same under its new section and name (`ShowShotLine`, `ZoomMetres`); `com.lmkhenlo.minimap.cfg.bak` holds the old file.
+- [ ] Restart: no `Moved` line, and the `.bak` file is unchanged.
+- [ ] A 0.1.0 file with `RedTeamColour = #FFD700` loads as `FFD700FF`, and red-team markers are gold.
+- [ ] `TeammatesOnly = true` in a match without teams: other players and their balls still show.
+- [ ] The file has sections `[1. General]` to `[9. Troubleshooting]` in that order, and no old sections (`[General]`, `[Advanced]` ...).
+- [ ] In an in-game config editor, the Minimap sections are in the same order as the file, and so are the settings inside each; the team colours show a colour picker.

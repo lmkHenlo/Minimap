@@ -16,7 +16,7 @@ namespace Minimap
 
         internal static void OnSetTerrainLayers()
         {
-            if (_disabled || !ShotDisplay.ReadEstimate(Settings.ShowRibbon.Value, Settings.ShowCarry.Value))
+            if (_disabled || !ShotDisplay.ReadEstimate(Settings.ShowShotLine.Value, Settings.ShowCarry.Value))
                 return;
             try
             {
@@ -50,7 +50,7 @@ namespace Minimap
         {
             PlayerGolfer golfer = GameManager.LocalPlayerAsGolfer;
             bool aiming = golfer != null && golfer.IsAimingSwing;
-            Model.Sync(aiming, !_disabled && ShotDisplay.ReadEstimate(Settings.ShowRibbon.Value, Settings.ShowCarry.Value), HoleContext.Generation, Time.unscaledTime);
+            Model.Sync(aiming, !_disabled && ShotDisplay.ReadEstimate(Settings.ShowShotLine.Value, Settings.ShowCarry.Value), HoleContext.Generation, Time.unscaledTime);
         }
 
         internal static void OnHide()
