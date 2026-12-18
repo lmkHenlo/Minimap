@@ -1,3 +1,4 @@
+using System;
 using BepInEx.Configuration;
 using UnityEngine;
 
@@ -25,6 +26,11 @@ namespace Minimap
         internal static ConfigEntry<bool> Enabled;
         internal static ConfigEntry<string> ToggleKey;
         internal static ConfigEntry<string> EditLayoutKey;
+        internal static ConfigEntry<string> MapStyleKey;
+        /// <summary>How the map is drawn (config key "MapStyle"; the name avoids the <see cref="MapStyle"/> struct).</summary>
+        internal static ConfigEntry<MapView> MapStyleChoice;
+        /// <summary>Raised when the map style changes, from the style key or a config editor.</summary>
+        internal static event Action MapStyleChanged;
 
         internal static ConfigEntry<string> FullMapKey;
         internal static ConfigEntry<string> FullMapButton;
@@ -98,6 +104,9 @@ namespace Minimap
             EditLayoutKey = BindOne(SectionGeneral, "EditLayoutKey", "F7",
                 "Key that turns layout editing on and off. While editing, the cursor is free: drag the minimap to move it, drag its top-right handle to resize it, scroll over it to zoom, and right-click it for Reset position. " + KeyNames);
 
+            MapStyleKey = BindOne(SectionGeneral, "MapStyleKey", "F6",
+                "Key that steps through the map styles (Drawn, Satellite, Plain). Empty turns it off. " + KeyNames);
+
             FullMapKey = BindOne(SectionFullMap, "FullMapKey", "C",
                 "Key for the full map: a large map of the whole hole, turned so the tee is straight below the pin. Hold it or press it, depending on FullMapMode. " + KeyNames);
             FullMapButton = BindOne(SectionFullMap, "FullMapButton", "LeftStickPress",
@@ -127,6 +136,9 @@ namespace Minimap
             ResetLayout = BindOne(SectionLayout, "ResetLayout", false,
                 "Set to true to put the minimap back in its default place and height. It turns itself off again.");
 
+            MapStyleChoice = BindOne(SectionMap, "MapStyle", MapView.Drawn,
+                "How the map is drawn. Drawn: the map's own colours with the real trees and structures seen from above. Satellite: the hole as seen from above. Plain: the map's own colours only. MapStyleKey steps through them.");
+            MapStyleChoice.SettingChanged += (_, __) => MapStyleChanged?.Invoke();
             RotateWithCamera = BindOne(SectionMap, "RotateWithCamera", true,
                 "Turn the map with the camera so the way you look is always up. Off keeps north up.");
             ZoomMetres = BindOne(SectionMap, "ZoomMetres", 160f,
@@ -138,10 +150,10 @@ namespace Minimap
                 "Shade slopes so hills and dips show on the map. Applies from the next hole.");
             ShowBoundary = BindOne(SectionMap, "ShowBoundary", true,
                 "Shade a narrow band (about 2 m) just inside the edge of the playable area. Applies from the next hole.");
-            ShowFoliage = BindOne(SectionMap, "ShowFoliage", true,
-                "Draw trees, bushes and plants on the map. Applies from the next hole.");
-            ShowStructures = BindOne(SectionMap, "ShowStructures", true,
-                "Draw structures (buildings, vehicles, poles, rocks), tree trunks and raised pieces such as bridges and sidewalks on the map. Applies from the next hole.");
+            ShowFoliage = BindOne(SectionMap, "ShowFoliage", false,
+                "Older drawing of trees, bushes and plants from sampled shapes; MapStyle is the usual way to see them. Applies from the next hole.");
+            ShowStructures = BindOne(SectionMap, "ShowStructures", false,
+                "Older drawing of structures (buildings, vehicles, poles, rocks), tree trunks and raised pieces such as bridges and sidewalks from sampled shapes; MapStyle is the usual way to see them. Applies from the next hole.");
 
             ShowOwnBall = BindOne(SectionMarkers, "ShowOwnBall", true,
                 "Show your own ball.");

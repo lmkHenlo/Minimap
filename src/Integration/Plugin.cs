@@ -235,6 +235,8 @@ namespace Minimap
                 return;
             if (!_lateSteps[0].Off && Keys.Pressed(Settings.EditLayoutKey.Value))
                 _editor.Toggle();
+            if (!_lateSteps[0].Off && Keys.Pressed(Settings.MapStyleKey.Value))
+                Settings.MapStyleChoice.Value = MapViews.Next(Settings.MapStyleChoice.Value);
             // Editing whose per-frame update stopped running (an earlier step failed) gives the game its input back.
             if (LayoutEditor.Active && !LayoutEditor.Live)
             {

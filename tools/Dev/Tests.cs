@@ -11,6 +11,7 @@ namespace Minimap.Dev
         internal static int Run()
         {
             SettingsTests();
+            MapViewTests();
             CarryOverTests();
             CoreTests();
             MapRasterTests();

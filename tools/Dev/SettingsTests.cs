@@ -28,7 +28,17 @@ namespace Minimap.Dev
             Check(Settings.AutoZoomWhileAiming.Value, "auto zoom on");
             Check(Settings.Hillshade.Value, "hillshade on");
             Check(Settings.ShowBoundary.Value, "boundary on");
-            Check(Settings.ShowFoliage.Value && Settings.ShowStructures.Value, "trees and structures are on by default");
+            Check(!Settings.ShowFoliage.Value && !Settings.ShowStructures.Value, "the older sampled trees and structures are off by default");
+            Check(Settings.MapStyleChoice.Value == MapView.Drawn, "the map style is Drawn by default");
+            Check(Settings.MapStyleChoice.Definition.Section == "4. Map" && Settings.MapStyleChoice.Definition.Key == "MapStyle", "MapStyle is in the Map section");
+            Check(Settings.MapStyleKey.Value == "F6" && Settings.MapStyleKey.Definition.Section == "1. General", "the style key defaults to F6 in General");
+            Check(Settings.ShowFoliage.Description.Description.Contains("MapStyle") && Settings.ShowStructures.Description.Description.Contains("MapStyle"),
+                  "the older tree and structure settings point to MapStyle");
+            int styleEvents = 0;
+            Settings.MapStyleChanged += () => styleEvents++;
+            Settings.MapStyleChoice.Value = MapView.Satellite;
+            Check(styleEvents == 1 && Settings.MapStyleChoice.Value == MapView.Satellite, "changing the map style raises MapStyleChanged once");
+            Settings.MapStyleChoice.Value = MapView.Drawn;
             Check(Settings.ShowFoliage.Definition.Section == "4. Map" && Settings.ShowStructures.Definition.Section == "4. Map", "both in the Map section");
             Check(Settings.ShowOtherPlayers.Value, "other players on");
             Check(!Settings.TeammatesOnly.Value, "teammates-only off");
