@@ -204,6 +204,15 @@ namespace Minimap
             CoverChanged();
         }
 
+        /// <summary>Marks the pixel at <paramref name="index"/> (y x Width + x) as this cover with this top.</summary>
+        internal void SetCover(int index, CoverKind kind, byte top)
+        {
+            EnsureCover();
+            _cover[index] = (byte)kind;
+            _coverTop[index] = top;
+            CoverChanged();
+        }
+
         /// <summary>Removes the cover from every pixel whose centre lies in <paramref name="world"/> (world x/z).</summary>
         internal void ClearCover(Rect world)
         {
