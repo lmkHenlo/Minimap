@@ -76,7 +76,7 @@ namespace Minimap.Dev
             var plain = new MapStyle { Hillshade = true, Boundary = true };
             var cover = plain; cover.Foliage = true; cover.Structures = true;
             Check(MapBuilder.StyleKey(plain) != MapBuilder.StyleKey(cover), "maps with and without cover are saved apart");
-            Check(MapBuilder.StyleKey(cover) >= 6 * 32, "earlier 0.2.0 test maps rebuild");
+            Check(MapBuilder.StyleKey(cover) == 6 * 32 + 1 + 2 + 8 + 16, "earlier 0.2.0 test maps rebuild");
             Check(MapBuilder.StyleKey(plain) != 4 * 8 + 3, "no 0.1.x saved map (style version 4) is reused");
             var onlyF = plain; onlyF.Foliage = true; var onlyS = plain; onlyS.Structures = true;
             Check(MapBuilder.StyleKey(onlyF) != MapBuilder.StyleKey(onlyS), "each setting has its own saved map");

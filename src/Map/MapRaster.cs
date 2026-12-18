@@ -941,10 +941,11 @@ namespace Minimap
         /// <summary>
         /// How a pixel with cover or canopy is drawn. The canopy shows when leaves are on and the highest leaves'
         /// top within the canopy radius is above the water; leaves are only ever drawn as the canopy, and a trunk or
-        /// pole well under it (canopy over half strength) is too, so trees show no trunk dots. With leaves on, a trunk is
-        /// otherwise drawn only when zoomed in close (<see cref="TrunkDetailMetresPerPixel"/>); farther out it is ground or canopy. Other cover is drawn as
-        /// itself when its setting is on and its top is above the water (a raised piece's light tint then goes over the
-        /// canopy there, if any), else the canopy over it (if any) shows.
+        /// pole well under it (canopy over half strength) is too, so trees show no trunk dots. With leaves on, a
+        /// trunk is otherwise drawn only when zoomed in close (<see cref="TrunkDetailMetresPerPixel"/>); farther out
+        /// it is ground or canopy. Other cover is drawn as itself when its setting is on and its top is above the
+        /// water (a raised piece's light tint then goes over the canopy there, if any), else the canopy over it
+        /// (if any) shows.
         /// Depends on nothing but the pixel itself, so an in-place recolour need not look at neighbours.
         /// </summary>
         private byte CoverUpAt(int x, int y, int i, MapStyle style)
