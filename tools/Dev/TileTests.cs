@@ -106,6 +106,112 @@ namespace Minimap.Dev
                 }
             }
             Check(worst <= 2, $"tiles match the whole map at every pixel, edges included (worst difference {worst})");
+
+            TileStyleTests();
+        }
+
+        /// <summary>Detail tiles in the map styles: keyed per style, Plain as before, stored only once composed.</summary>
+        private static void TileStyleTests()
+        {
+            // GridKeyPerView: a style switch starts a fresh grid (and its own saved tiles); Plain keeps today's key.
+            const int styleKey = 7 * 32 + 3;
+            int plain = DetailTiles.GridKey(styleKey, MapView.Plain);
+            int drawn = DetailTiles.GridKey(styleKey, MapView.Drawn);
+            int satellite = DetailTiles.GridKey(styleKey, MapView.Satellite);
+            Check(plain == styleKey, "Plain tiles keep today's grid key, so their saved tiles are today's");
+            Check(drawn != plain && satellite != plain && drawn != satellite, "each map style has its own grid key");
+            Check(DetailTiles.GridKey(styleKey + 1, MapView.Drawn) != drawn, "the drawn options still change the key in a style");
+            Check(DetailTiles.GridKey(styleKey, MapView.Drawn) != DetailTiles.GridKey(styleKey + 1, MapView.Plain) &&
+                  DetailTiles.GridKey(styleKey, MapView.Satellite) != DetailTiles.GridKey(styleKey + 2, MapView.Plain),
+                "a style's key never matches another option set's Plain key");
+
+            // Which style the tiles are built in: Plain when renders can't be made (or failed for this hole).
+            Check(DetailTiles.TileView(MapView.Drawn, true, false) == MapView.Drawn, "renders work: tiles in Drawn");
+            Check(DetailTiles.TileView(MapView.Satellite, true, false) == MapView.Satellite, "renders work: tiles in Satellite");
+            Check(DetailTiles.TileView(MapView.Drawn, false, false) == MapView.Plain && DetailTiles.TileView(MapView.Satellite, false, false) == MapView.Plain,
+                "renders unavailable: plain drawn tiles");
+            Check(DetailTiles.TileView(MapView.Satellite, true, true) == MapView.Plain, "a tile's render failed on this hole: plain drawn tiles");
+            Check(DetailTiles.TileView(MapView.Plain, true, false) == MapView.Plain, "Plain stays Plain");
+
+            // PlainUnchanged: Plain tiles never get a style job (no renders asked for): the tile is the drawn crop as today.
+            Check(!TileStyleJob.Wanted(MapView.Plain) && TileStyleJob.Wanted(MapView.Drawn) && TileStyleJob.Wanted(MapView.Satellite),
+                "only Drawn and Satellite tiles are composed with renders");
+
+            const int px = 8, n = px * px;
+            var world = new Rect(10f, 20f, 8f, 8f);
+            string nowhere = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "minimap-no-such-render-" + System.Guid.NewGuid().ToString("N") + ".png");
+            Color32[] drawnPx = Pattern(n, 11), with = Pattern(n, 12), without = Pattern(n, 13);
+
+            // WaitingTileNotStored, then StoredOnceComposed.
+            RenderPair asked = null;
+            var saved = new List<string>();
+            var job = new TileStyleJob(MapView.Drawn, 5, 9, world, px, false, null, nowhere,
+                (r, w, h, g, wk) => asked = new RenderPair(r, w, h, g, wk),
+                (path, sat, cut, w, h) => saved.Add(path));
+            Check(job.NeedsDrawn, "a Drawn tile needs its drawn pixels");
+            Check(Wait(() => { job.Step(); return asked != null; }), "no saved render: the tile's rect is rendered");
+            Check(asked != null && asked.World == world && asked.Width == px && asked.Height == px && asked.Generation == 5 && asked.WaterKey == 9,
+                "the render covers the tile's rect at its pixel size, for its hole and water level");
+            job.SetDrawn(drawnPx);
+            for (int k = 0; k < 20; k++) job.Step();
+            Check(!job.Ready && job.Output == null && !DetailTiles.MayStoreStyled(job, 5, drawn, drawn),
+                "a tile waiting for its render is not stored (the whole-hole map shows under it)");
+            asked.With = (Color32[])with.Clone();
+            asked.Without = (Color32[])without.Clone();
+            asked.Done = true;
+            Check(Wait(() => { job.Step(); return job.Ready || job.Failed; }) && job.Ready, "once rendered, the tile is composed");
+            var cut = new Color32[n];
+            SceneImage.Cutout(with, without, cut);
+            var expected = new Color32[n];
+            SceneImage.ComposeDrawn(drawnPx, cut, false, expected);
+            Check(SameImage(job.Output, expected), "the stored tile is the drawn tile with the cut-out over it");
+            Check(saved.Count == 1 && saved[0] == nowhere, "the tile's render pair is saved for next time");
+            Check(DetailTiles.MayStoreStyled(job, 5, drawn, drawn), "a composed tile for this hole and grid is stored");
+            Check(!DetailTiles.MayStoreStyled(job, 6, drawn, drawn), "a composed tile for the last hole is not stored");
+            Check(!DetailTiles.MayStoreStyled(job, 5, drawn, satellite), "a composed tile for another style's grid is not stored");
+
+            // Satellite tiles need no drawn pixels and use the boundary shade when given.
+            RenderPair satAsked = null;
+            var satJob = new TileStyleJob(MapView.Satellite, 5, 9, world, px, true, null, nowhere,
+                (r, w, h, g, wk) => satAsked = new RenderPair(r, w, h, g, wk) { With = (Color32[])with.Clone(), Without = (Color32[])without.Clone(), Done = true },
+                (path, sat, c, w, h) => { });
+            Check(!satJob.NeedsDrawn, "a Satellite tile needs no drawn pixels");
+            Check(Wait(() => { satJob.Step(); return satJob.Ready || satJob.Failed; }) && satJob.Ready, "a Satellite tile is composed from its render alone");
+            var satExpected = new Color32[n];
+            SceneImage.ComposeSatellite(with, null, satExpected);
+            Check(SameImage(satJob.Output, satExpected), "boundary off: the Satellite tile is the render, daylit on a night hole");
+
+            // LateRenderIgnored: a render landing for a tile that was replaced (cancelled) is never used.
+            RenderPair lateAsked = null;
+            var lateSaved = new List<string>();
+            var late = new TileStyleJob(MapView.Drawn, 5, 9, world, px, false, null, nowhere,
+                (r, w, h, g, wk) => lateAsked = new RenderPair(r, w, h, g, wk),
+                (path, sat, c, w, h) => lateSaved.Add(path));
+            late.SetDrawn(drawnPx);
+            Check(Wait(() => { late.Step(); return lateAsked != null; }), "the replaced tile had asked for its render");
+            late.Cancel();
+            lateAsked.With = (Color32[])with.Clone();
+            lateAsked.Without = (Color32[])without.Clone();
+            lateAsked.Done = true;
+            for (int k = 0; k < 50; k++) { late.Step(); System.Threading.Thread.Sleep(1); }
+            Check(!late.Ready && late.Output == null && lateSaved.Count == 0 && !DetailTiles.MayStoreStyled(late, 5, drawn, drawn),
+                "a late render for a replaced tile is ignored (not composed, saved or stored)");
+
+            // A render for another hole or water level (or a failed one) is never composed into the tile.
+            foreach ((int g, int wk, bool fail, string what) in new[] { (4, 9, false, "the last hole"), (5, 8, false, "an older water level"), (5, 9, true, "a failed (replaced) render") })
+            {
+                var stale = new TileStyleJob(MapView.Drawn, 5, 9, world, px, false, null, nowhere,
+                    (r, w, h, _, __) =>
+                    {
+                        var p = new RenderPair(r, w, h, g, wk) { With = (Color32[])with.Clone(), Without = (Color32[])without.Clone(), Done = true };
+                        if (fail) p.Fail();
+                        return p;
+                    },
+                    (path, sat, c, w, h) => { });
+                stale.SetDrawn(drawnPx);
+                Check(Wait(() => { stale.Step(); return stale.Ready || stale.Failed; }) && stale.Failed && stale.Output == null,
+                    $"a render for {what} is dropped and the tile is not composed");
+            }
         }
 
         private static BakeJob BakeAll(BakeJob job)

@@ -9,6 +9,8 @@ namespace Minimap
     /// Sharp tiles laid over the whole-hole map when zoomed in close, built a little per frame for the area in view
     /// (nearest first) after the whole-hole map is done. Kept in memory (least recently used dropped first) and saved
     /// to disk. The view asks for what it needs with <see cref="Request"/> and draws <see cref="Shown"/>.
+    /// In the Drawn and Satellite styles each tile is also rendered from above at its own rect (see
+    /// <see cref="TileStyleJob"/>) and shown only once composed; Plain tiles are the drawn tiles alone.
     /// </summary>
     internal static class DetailTiles
     {
@@ -43,6 +45,8 @@ namespace Minimap
             internal TileGrid Grid;
             internal TileLru<Tile> Tiles;
             internal string HoleKey;
+            /// <summary>The key of this level's saved tile renders (the same for every style: renders don't depend on it).</summary>
+            internal string RenderKey;
         }
 
         // The last two levels are kept, so switching between the minimap and the full map's close zoom (each with
@@ -55,6 +59,8 @@ namespace Minimap
         private static readonly Stopwatch Budget = new Stopwatch();
 
         private static int _gridGeneration = -1, _gridStyle;
+        /// <summary>Stands for the style in tile render keys: renders depend only on the hole, detail, water and render version.</summary>
+        private const int RenderKeyStyle = -RenderCache.RenderVersion;
         private static Rect _gridExtent;
 
         private static BakeJob _job;
@@ -66,6 +72,13 @@ namespace Minimap
         /// <summary>The style key the running job draws with (checked against the grid's key before saving).</summary>
         private static int _jobStyle;
         private static IEnumerator<bool> _steps;
+
+        /// <summary>The running tile's style step (Drawn or Satellite; null for Plain), with what its tile is stored with.</summary>
+        private static TileStyleJob _style;
+        private static MapRaster _styleSamples;
+        private static Tile _styleReplaces;
+        /// <summary>The hole on which a tile's render failed: its tiles are plain from then on (the whole-hole map's style still shows).</summary>
+        private static int _styleFailedGeneration = -1;
         /// <summary>The hole whose tiles failed to draw: none more are built for it (the whole-hole map still shows).</summary>
         private static int _failedGeneration = -1;
 
@@ -106,7 +119,7 @@ namespace Minimap
             _frameMs = _frameMs <= 0f ? dt : Mathf.Lerp(_frameMs, dt, 0.1f);
             Shown.Clear();
             // A job for a hole that is gone is dropped at once, so its cover pass frees what it holds.
-            if (_job != null && _job.Generation != HoleContext.Generation)
+            if ((_job != null && _job.Generation != HoleContext.Generation) || (_style != null && _style.Generation != HoleContext.Generation))
                 CancelJob();
             if (!_show || HoleContext.Hole == null || MapBuilder.Current == null)
                 return;
@@ -153,6 +166,8 @@ namespace Minimap
 
             Budget.Restart();
             float budgetMs = TileGrid.TileBudgetMs(Settings.MapBudgetMs.Value, _frameMs);
+            // The style step's waiting (saved render, render, workers) moves on alongside the drawing.
+            _style?.Step();
             while (Budget.Elapsed.TotalMilliseconds < budgetMs)
             {
                 if (_job != null)
@@ -161,6 +176,13 @@ namespace Minimap
                         return; // out of time this frame
                     if (!FinishJob())
                         return; // the style changed: the grid is keyed afresh next frame before more tiles start
+                    continue;
+                }
+                if (_style != null)
+                {
+                    _style.Step();
+                    if (!FinishStyle())
+                        return; // still waiting for its render or composition (or its render failed)
                     continue;
                 }
                 if (!StartNext(water))
@@ -191,10 +213,30 @@ namespace Minimap
                     }
                     return true;
                 }
+                int generation = HoleContext.Generation;
+                MapStyle style = MapBuilder.CurrentStyle();
+                // The tile's own style and map style, checked against the grid's key before it is kept.
+                MapView view = CurrentTileView();
+                _jobStyle = GridKey(MapBuilder.StyleKey(style), view);
+                _jobTile = key;
+                _jobReplaces = have;
+                _jobWater = water;
+                if (TileStyleJob.Wanted(view))
+                {
+                    Rect world = Grid.TileRect(key);
+                    BoundaryShape boundary = view == MapView.Satellite && style.Boundary
+                        ? new BoundaryShape(Grid.TilePx, Grid.TilePx, Grid.MetresPerPixel, world.min, HoleContext.Polygons)
+                        : null;
+                    _style = new TileStyleJob(view, generation, water, world, Grid.TilePx, style.Night, boundary,
+                                              RenderCache.TilePath(_active.RenderKey, key, water));
+                    _styleReplaces = have;
+                    _styleSamples = null;
+                    if (!_style.NeedsDrawn)
+                        return true; // Satellite: the render alone makes the tile
+                }
                 // Same tile at an older water level with its samples (and cover) kept: just redraw. Otherwise sample afresh.
                 bool redraw = have != null && have.Layer != null;
                 MapRaster raster = redraw ? Grid.NewRaster(key, have.Layer, have.Height, have.Cover, have.CoverTop) : Grid.NewRaster(key);
-                int generation = HoleContext.Generation;
                 System.Func<int, int, (byte, float)> sample = null;
                 if (!redraw)
                     sample = (x, y) =>
@@ -203,15 +245,10 @@ namespace Minimap
                         return TerrainSampler.Sample(p.x, p.y);
                     };
                 // Tiles are small: trees and structures are added in the same job; a redraw keeps the ones it found.
-                MapStyle style = MapBuilder.CurrentStyle();
                 bool coverWanted = (style.Foliage || style.Structures) && !raster.HasCover;
                 _jobCover = coverWanted ? new CoverSampler(raster, CoverLayers.Current) : null;
                 _job = new BakeJob(generation, raster, sample, style, HoleContext.Polygons, () => MapBuilder.StillValid(generation),
                                    cover: _jobCover);
-                _jobStyle = MapBuilder.StyleKey(style);
-                _jobTile = key;
-                _jobReplaces = have;
-                _jobWater = water;
                 _steps = _job.Steps(Budget, TileGrid.TileBudgetMs(Settings.MapBudgetMs.Value, _frameMs)).GetEnumerator();
                 return true;
             }
@@ -220,6 +257,25 @@ namespace Minimap
 
         /// <summary>Whether a tile drawn with <paramref name="jobStyleKey"/> may be kept and saved under a grid keyed by <paramref name="gridStyleKey"/>.</summary>
         internal static bool MaySaveTile(int jobStyleKey, int gridStyleKey) => jobStyleKey == gridStyleKey;
+
+        /// <summary>
+        /// The tile grid's key: the drawn style's key, plus the map style for Drawn and Satellite, so a style switch starts
+        /// a fresh grid and each style saves its own tiles. Plain keeps the drawn key, so Plain tiles are today's tiles.
+        /// </summary>
+        internal static int GridKey(int styleKey, MapView view) =>
+            view == MapView.Plain ? styleKey : styleKey + ((int)view + 1) * 0x1000000;
+
+        private static MapView CurrentTileView() =>
+            TileView(Settings.MapStyleChoice.Value, SceneRender.Works, _styleFailedGeneration == HoleContext.Generation);
+
+        /// <summary>The style tiles are built in: the chosen one, or Plain when renders can't be made or a tile's failed on this hole.</summary>
+        internal static MapView TileView(MapView chosen, bool renderWorks, bool failedThisHole) =>
+            renderWorks && !failedThisHole ? chosen : MapView.Plain;
+
+        /// <summary>Whether a style step's tile may be stored: composed, not replaced, for this hole and a grid of the same key.</summary>
+        internal static bool MayStoreStyled(TileStyleJob job, int liveGeneration, int jobGridKey, int gridKey) =>
+            job != null && job.Ready && !job.Cancelled && job.Output != null && job.Generation == liveGeneration &&
+            MaySaveTile(jobGridKey, gridKey);
 
         /// <summary>Takes in the finished job's tile; false when the style changed (cover failed) and no more should start this frame.</summary>
         private static bool FinishJob()
@@ -235,6 +291,7 @@ namespace Minimap
             {
                 // A failed trees-and-structures pass turns them off for the session; the tiles then start over
                 // without them (the style changes), so they are not turned off for the hole.
+                CancelStyle();
                 if (cover != null && ReferenceEquals(job.Error, cover.Error))
                 {
                     CoverLayers.Disable($"Trees and structures could not be added to the map: {job.Error}");
@@ -246,18 +303,70 @@ namespace Minimap
                 return true;
             }
             if (!job.Completed || !MapBuilder.StillValid(job.Generation) || Grid == null)
+            {
+                CancelStyle();
                 return true;
+            }
             // Never keep or save a tile under a key made for another style (e.g. drawn without cover for a cover grid).
             if (!MaySaveTile(_jobStyle, _gridStyle))
+            {
+                CancelStyle();
                 return false;
+            }
+            Color32[] pixels = Grid.Crop(job.Output);
+            if (_style != null)
+            {
+                // Drawn style: the drawn tile waits for its render; nothing is stored or shown until it is composed.
+                _style.SetDrawn(pixels);
+                _styleSamples = job.Raster;
+                return true;
+            }
+            KeepTile(pixels, job.Raster, replaces);
+            return true;
+        }
+
+        /// <summary>
+        /// Takes in the style step's tile once composed; false while it is still waiting (nothing more starts this
+        /// frame) or when its render failed (the tiles then go plain for this hole, keyed afresh next frame).
+        /// </summary>
+        private static bool FinishStyle()
+        {
+            TileStyleJob style = _style;
+            if (style.Failed)
+            {
+                CancelStyle();
+                // Renders turned off for the session say so themselves; otherwise this hole's tiles go plain, said once.
+                if (SceneRender.Works && _styleFailedGeneration != style.Generation)
+                {
+                    _styleFailedGeneration = style.Generation;
+                    Plugin.Log.LogInfo($"Detail tiles show the plain drawn style on {HoleContext.SceneName}: a tile's overhead view was not made ({style.Why}).");
+                }
+                return false;
+            }
+            if (!style.Ready)
+                return false;
+            MapRaster samples = _styleSamples;
+            Tile replaces = _styleReplaces;
+            _style = null;
+            _styleSamples = null;
+            _styleReplaces = null;
+            if (!MapBuilder.StillValid(style.Generation) || Grid == null)
+                return true;
+            if (!MayStoreStyled(style, HoleContext.Generation, _jobStyle, _gridStyle))
+                return false;
+            KeepTile(style.Output, samples, replaces);
+            return true;
+        }
+
+        /// <summary>Puts a finished tile's pixels on the GPU, saves them under the grid's key and stores the tile.</summary>
+        private static void KeepTile(Color32[] pixels, MapRaster samples, Tile replaces)
+        {
             var tex = new Texture2D(Grid.TilePx, Grid.TilePx, TextureFormat.RGBA32, true);
             MapCache.Prepare(tex);
-            Color32[] pixels = Grid.Crop(job.Output);
             tex.SetPixels32(pixels);
             tex.Apply(true, false);
             MapCache.SaveInBackground(MapCache.TilePath(_active.HoleKey, _jobTile, _jobWater), pixels, Grid.TilePx, Grid.TilePx);
-            Store(_jobTile, tex, _jobWater, job.Raster, replaces);
-            return true;
+            Store(_jobTile, tex, _jobWater, samples, replaces);
         }
 
         /// <summary>
@@ -289,11 +398,11 @@ namespace Minimap
         {
             if (_level <= 0f)
                 return false;
-            int style = MapBuilder.StyleKey(MapBuilder.CurrentStyle());
+            int style = GridKey(MapBuilder.StyleKey(MapBuilder.CurrentStyle()), CurrentTileView());
             Rect extent = MapBuilder.CurrentWorldRect;
             if (_gridGeneration != HoleContext.Generation || _gridExtent != extent || _gridStyle != style)
             {
-                // A new hole, whole-hole map or style: every level's tiles are out of date.
+                // A new hole, whole-hole map, drawn style or map style: every level's tiles are out of date.
                 CancelJob();
                 Levels.Clear();
                 _active = null;
@@ -313,6 +422,7 @@ namespace Minimap
                 Grid = new TileGrid(extent, level, MapBuilder.CurrentStyle().Foliage),
                 Tiles = new TileLru<Tile>(Capacity, t => Object.Destroy(t.Texture)),
                 HoleKey = MapCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, level, style),
+                RenderKey = MapCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, level, RenderKeyStyle),
             }, out bool made);
             if (made)
                 Plugin.Log.LogInfo($"Detail tiles for {HoleContext.SceneName} at {level:0.###} m/px ({_active.Grid.Columns}x{_active.Grid.Rows} possible).");
@@ -329,6 +439,16 @@ namespace Minimap
             _jobCover = null;
             _steps = null;
             _jobReplaces = null;
+            CancelStyle();
+        }
+
+        /// <summary>Drops the style step; a render of it still in flight lands unwatched and is never used.</summary>
+        private static void CancelStyle()
+        {
+            _style?.Cancel();
+            _style = null;
+            _styleSamples = null;
+            _styleReplaces = null;
         }
 
         /// <summary>Marks a saved tile as recently used, so tidying deletes the oldest-used tiles first.</summary>
@@ -342,6 +462,180 @@ namespace Minimap
             {
                 // Only affects which tiles are tidied first (e.g. a read-only or locked file).
             }
+        }
+    }
+}
+
+namespace Minimap
+{
+    /// <summary>
+    /// One detail tile's way to the Drawn or Satellite style: its render pair read from disk, or rendered at the tile's
+    /// rect and pixel size (then cut out on a worker and saved), then composed on a worker with its drawn pixels (Drawn)
+    /// or the boundary shade (Satellite). The main thread calls <see cref="Step"/> once in a while; each call only checks
+    /// what has finished. Until <see cref="Ready"/> the tile is neither stored nor shown. A render that lands after
+    /// <see cref="Cancel"/>, or for another hole or water level, is never used. Never throws to the caller.
+    /// </summary>
+    internal sealed class TileStyleJob
+    {
+        internal readonly MapView View;
+        internal readonly int Generation, WaterKey;
+        internal readonly Rect World;
+        internal readonly int Px;
+
+        private readonly bool _night;
+        private readonly BoundaryShape _boundary;
+        private readonly string _renderPath;
+        private readonly System.Func<Rect, int, int, int, int, RenderPair> _request;
+        private readonly System.Action<string, Color32[], Color32[], int, int> _save;
+
+        private RenderLoad _load;
+        private RenderPair _pair;
+        private CutoutJob _cut;
+        private ComposeJob _compose;
+        private Color32[] _drawn, _satellite, _cutout;
+
+        /// <summary>The composed tile is in <see cref="Output"/>.</summary>
+        internal bool Ready { get; private set; }
+        /// <summary>No tile will come (its render failed or was dropped, or it could not be cut out or composed); see <see cref="Why"/>.</summary>
+        internal bool Failed { get; private set; }
+        internal bool Cancelled { get; private set; }
+        internal string Why { get; private set; }
+        /// <summary>The composed tile (Px x Px, bottom row first) once <see cref="Ready"/>.</summary>
+        internal Color32[] Output { get; private set; }
+
+        /// <summary>Only Drawn and Satellite tiles are composed with renders; Plain tiles are the drawn tiles alone.</summary>
+        internal static bool Wanted(MapView view) => view != MapView.Plain;
+
+        /// <summary>Drawn tiles lay the cut-out over the drawn tile; Satellite tiles are the render alone.</summary>
+        internal bool NeedsDrawn => View == MapView.Drawn;
+
+        /// <summary>
+        /// Starts looking for the tile's saved render pair at <paramref name="renderPath"/>; if there is none it is
+        /// rendered with <paramref name="request"/> (default <see cref="SceneRender.Request"/>) and saved with
+        /// <paramref name="save"/> (default <see cref="RenderCache.SaveTo"/>).
+        /// </summary>
+        internal TileStyleJob(MapView view, int generation, int waterKey, Rect world, int px, bool night, BoundaryShape boundary,
+                              string renderPath, System.Func<Rect, int, int, int, int, RenderPair> request = null,
+                              System.Action<string, Color32[], Color32[], int, int> save = null)
+        {
+            View = view;
+            Generation = generation;
+            WaterKey = waterKey;
+            World = world;
+            Px = px;
+            _night = night;
+            _boundary = boundary;
+            _renderPath = renderPath;
+            _request = request ?? SceneRender.Request;
+            _save = save ?? RenderCache.SaveTo;
+            _load = RenderLoad.Start(renderPath, px, px);
+        }
+
+        /// <summary>Hands over the drawn tile (Px x Px), which the composition then reads.</summary>
+        internal void SetDrawn(Color32[] pixels) => _drawn = pixels;
+
+        /// <summary>Drops the tile (it was replaced): nothing that lands later is used, cut out, saved or composed.</summary>
+        internal void Cancel()
+        {
+            Cancelled = true;
+            _compose?.Cancel();
+            _compose = null;
+            _load = null;
+            _pair = null; // a pair in flight lands unwatched
+            _cut = null;
+            _drawn = null;
+            _satellite = null;
+            _cutout = null;
+            Output = null;
+            Ready = false;
+        }
+
+        /// <summary>Moves on as far as what has finished allows; never waits.</summary>
+        internal void Step()
+        {
+            if (Cancelled || Ready || Failed)
+                return;
+            try
+            {
+                if (_load != null)
+                {
+                    if (!_load.Done)
+                        return;
+                    RenderLoad load = _load;
+                    _load = null;
+                    if (!load.Missing)
+                    {
+                        _satellite = load.Satellite;
+                        _cutout = load.Cutout;
+                    }
+                    else
+                        _pair = _request(World, Px, Px, Generation, WaterKey);
+                }
+                if (_pair != null)
+                {
+                    RenderPair pair = _pair;
+                    if (!pair.Done && !pair.Failed)
+                        return;
+                    _pair = null;
+                    if (!MapBuilder.RenderIsCurrent(pair, Generation, WaterKey) || pair.Width != Px || pair.Height != Px)
+                    {
+                        Fail("it could not be rendered");
+                        return;
+                    }
+                    _cut = CutoutJob.Start(pair.With, pair.Without);
+                }
+                if (_cut != null)
+                {
+                    if (!_cut.Done)
+                        return;
+                    CutoutJob cut = _cut;
+                    _cut = null;
+                    if (cut.Error != null)
+                    {
+                        Fail($"its trees and structures could not be cut out: {cut.Error.Message}");
+                        return;
+                    }
+                    _satellite = cut.Satellite;
+                    _cutout = cut.Cutout;
+                    // Never changed after this, so the saving worker reads them safely.
+                    _save(_renderPath, _satellite, _cutout, Px, Px);
+                }
+                if (_satellite == null || _cutout == null || (NeedsDrawn && _drawn == null))
+                    return;
+                if (_compose == null)
+                {
+                    _compose = ComposeJob.Start(View, Px, Px, _drawn, _cutout, _night, _satellite, null,
+                                                View == MapView.Satellite ? _boundary : null);
+                    return;
+                }
+                if (!_compose.Done)
+                    return;
+                ComposeJob job = _compose;
+                _compose = null;
+                if (job.Error != null || job.Output == null)
+                {
+                    Fail($"it could not be composed: {job.Error?.Message ?? "no picture"}");
+                    return;
+                }
+                Output = job.Output;
+                _drawn = null;
+                _satellite = null;
+                _cutout = null;
+                Ready = true;
+            }
+            catch (System.Exception e)
+            {
+                Fail($"{e.GetType().Name}: {e.Message}");
+            }
+        }
+
+        private void Fail(string why)
+        {
+            Failed = true;
+            Why = why;
+            _drawn = null;
+            _satellite = null;
+            _cutout = null;
         }
     }
 }
