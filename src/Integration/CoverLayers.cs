@@ -24,6 +24,9 @@ namespace Minimap
         private static int _cacheGeneration;
         private static CoverMasks _cache;
 
+        /// <summary>Test hook: stands in for the game read; returning null means the game isn't loaded.</summary>
+        internal static Func<CoverMasks?> TestReader;
+
         /// <summary>Whether trees and structures can be drawn: no missing game member, no earlier failure, and all three layers exist.</summary>
         internal static bool Works
         {
@@ -48,7 +51,10 @@ namespace Minimap
                 {
                     try
                     {
-                        masks = ReadGame();
+                        CoverMasks? read = TestReader != null ? TestReader() : ReadGame();
+                        if (read == null)
+                            return default; // the game isn't loaded yet: not a failure, and not cached, so the next call retries
+                        masks = read.Value;
                     }
                     catch (Exception e)
                     {
@@ -66,6 +72,8 @@ namespace Minimap
         /// <summary>The solid scenery is whatever blocks explosions except the terrain and its additions; the additions are the raised pieces.</summary>
         internal static CoverMasks From(int foliageMask, int explosionOccludersMask, int terrainMask, int terrainAdditionLayer)
         {
+            if (terrainAdditionLayer < 0 || terrainAdditionLayer > 31)
+                return default;
             int raised = 1 << terrainAdditionLayer;
             return new CoverMasks(foliageMask, explosionOccludersMask & ~terrainMask & ~raised, raised);
         }
@@ -84,6 +92,7 @@ namespace Minimap
         {
             _broken = false;
             _hasCache = false;
+            TestReader = null;
         }
 
         /// <summary>Test hook: pretends the game gave these masks for the current hole.</summary>
@@ -96,9 +105,11 @@ namespace Minimap
 
         // Kept in its own method so a missing member fails here, inside the try, not when Current is compiled.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static CoverMasks ReadGame()
+        private static CoverMasks? ReadGame()
         {
             LayerSettings s = GameManager.LayerSettings;
+            if (s == null)
+                return null;
             return From(s.FoliageMask.value, s.ExplosionOccludersMask.value, s.TerrainMask.value, s.TerrainAdditionLayer);
         }
     }

@@ -17,6 +17,21 @@ namespace Minimap.Dev
             CoverLayers.Disable("test again");
             Check(!CoverLayers.Works, "a second Disable keeps it off");
             CoverLayers.ResetForTests();
+
+            CoverMasks? reading = null;
+            CoverLayers.TestReader = () => reading;
+            Check(!CoverLayers.Works, "game not loaded: layers unavailable");
+            reading = m;
+            Check(CoverLayers.Works, "game loaded later in the same hole: works, since unavailable was neither cached nor a failure");
+            CoverLayers.ResetForTests();
+
+            CoverLayers.TestReader = () => throw new System.InvalidOperationException("boom");
+            Check(!CoverLayers.Works, "a real exception turns the feature off");
+            CoverLayers.TestReader = () => m;
+            Check(!CoverLayers.Works, "and it stays off");
+            CoverLayers.ResetForTests();
+
+            Check(CoverLayers.From(1, 1 << 14, 0, 32).Solid == 0 && CoverLayers.From(1, 1 << 14, 0, -1).Raised == 0, "a layer outside 0..31 gives empty masks");
         }
     }
 }
