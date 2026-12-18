@@ -91,7 +91,16 @@ little points at the game; a slow step names the part of the mod to look at.
 - Icons: drawing the icon set took about 174 ms in one go on the main thread (measured in tools/Dev, .NET 8). They
   are now drawn on a worker thread and uploaded a few frames later; the minimap's markers appear a moment after it.
 
-## Trees and structures pass (first visit, MapBudgetMs = 2)
+## Overhead renders (map styles)
+
+Fill in from the log line `Rendered the overhead view in N ms (Scene, WxH).`, written once per hole (`LogTimings` on
+is not needed). Also note the worst frame around it, and how long zoomed-in tiles take to fill in.
+
+| Course | Hole | Map size (px) | Rendered the overhead view (ms) | Worst frame (ms) |
+|---|---|---|---|---|
+| (to fill from the playtest) | | | | |
+
+## Older trees and structures pass (ShowFoliage / ShowStructures on; first visit, MapBudgetMs = 2)
 
 Fill in from the log line `Added trees and structures in N s (Scene).` on a hole's first visit (`LogTimings` on). The
 ground map shows first; this is the extra time until the saved map is complete. Also note the worst frame while it runs.

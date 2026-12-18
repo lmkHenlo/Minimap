@@ -27,7 +27,12 @@ It is a [BepInEx 5](https://github.com/BepInEx/BepInEx) plugin and patches the g
 The minimap shows:
 
 - **The hole.** A flat, stylised map of the current hole: fairway, green, rough, sand, paths, roads, ice and snow, plus water or lava at its current level, with hill shading and the edge of the playable area. Each hole's map is built from the game's own terrain data the first time you play it, a little each frame, and saved so it loads at once next time.
-- **Trees and structures.** Trees, bushes and plants are drawn as soft, darker green patches over the ground with gentle shading, so a forest reads as one patch rather than single trees. Solid structures (cranes, parked cars, boulders, cabins) and large rocks are a darker, less saturated version of the ground they stand on, with shaded edges; small rocks, pebbles, props and short posts are left out. Tree trunks outside dense canopy show as dark dots only when you are zoomed in close (or with `ShowFoliage` off), and lampposts and other tall thin posts are dots. Raised pieces (bridges, sidewalks, barriers) are tinted light stone. Trees go under once the water or lava rises past their tops, roughly (on slopes the edges can lag a little); a structure standing in water but taller than it is still drawn. Traffic, carts, item boxes, jump pads, checkpoints, the hole, the tee and swinging hazards are not drawn as structures. On a hole's first visit the ground map appears first and the trees and structures are added a moment later. `ShowFoliage` and `ShowStructures` switch them off.
+- **Three map styles.** Press **F6** (`MapStyleKey`) to step through them, or set `MapStyle` in `4. Map`:
+  - **Drawn** (the default): the drawn map with the game's own trees and structures seen from above, with their shadows, laid over it.
+  - **Satellite**: the hole as it looks from above, scenery, water and the land beyond the playable area included.
+  - **Plain**: the drawn map alone, as in 0.1.0.
+
+  The overhead views are rendered with the game's own models under a fixed light, so the map looks the same whatever the time of day or weather. On a night hole Drawn darkens the trees and structures to match the map, and Satellite stays daylit. Players, balls, carts, item boxes, effects and the hole's beam are left out. Rising water or lava renders the view again. If rendering isn't available, the map falls back to the plain drawn map and the log says so once. `ShowFoliage` and `ShowStructures` are the older way of drawing trees and structures, from sampled shapes; they are off by default.
 - **You.** A white notched arrow that points where you are looking.
 - **Other players.** Teammates appear as red or blue triangles and stay on the map's edge when far away. Opponents appear as smaller grey triangles that fade with distance. Other players' balls can be switched on.
 - **Your ball.** A ring that pulses while the ball is moving, and stays on the map's edge when it is off the map.
@@ -89,6 +94,7 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 |---|---|---|---|
 | 1. General | Enabled | true | Show the minimap. Off also turns off the full map. |
 | 1. General | ToggleKey | (none) | Key that hides or shows the minimap, for example `M`. |
+| 1. General | MapStyleKey | F6 | Key that steps the map style Drawn, Satellite, Plain. Empty means no key. |
 | 1. General | EditLayoutKey | F7 | Key for layout editing. (The game uses F1 and F2 for vote-kick votes.) |
 | 2. Full Map | FullMapKey | C | Key for the full map of the hole (tee below the pin). Empty means no key. |
 | 2. Full Map | FullMapButton | LeftStickPress | Gamepad button for the full map: LeftStickPress, RightStickPress, South, East, West, North, Select, Start, the shoulders, the triggers or a Dpad direction (`DpadUp`...). Empty means no button. |
@@ -104,8 +110,9 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 4. Map | AutoZoomWhileAiming | true | Zoom out while lined up so the whole shot line fits. Needs `ShowShotLine`. |
 | 4. Map | Hillshade | true | Shade slopes. Applies from the next hole. |
 | 4. Map | ShowBoundary | true | Shade a narrow band (about 2 m) just inside the edge of the playable area. Applies from the next hole. |
-| 4. Map | ShowFoliage | true | Draw trees, bushes and plants on the map. Applies from the next hole. |
-| 4. Map | ShowStructures | true | Draw structures (buildings, vehicles, poles, rocks), tree trunks and raised pieces such as bridges and sidewalks on the map. Applies from the next hole. |
+| 4. Map | MapStyle | Drawn | `Drawn`: the drawn map with the game's real trees and structures seen from above. `Satellite`: the hole as seen from above. `Plain`: the drawn map alone. |
+| 4. Map | ShowFoliage | false | The older drawing of trees, bushes and plants from sampled shapes. Applies from the next hole. |
+| 4. Map | ShowStructures | false | The older drawing of structures (buildings, vehicles, poles, rocks), tree trunks and raised pieces such as bridges and sidewalks from sampled shapes. Applies from the next hole. |
 | 5. Markers | ShowOwnBall | true | Show your ball. |
 | 5. Markers | ShowOtherPlayers | true | Show other players. Off also hides their balls. |
 | 5. Markers | TeammatesOnly | false | In team matches, show only teammates and their balls; other matches show everyone. Needs `ShowOtherPlayers`. |
@@ -133,12 +140,14 @@ Saved maps are kept in `BepInEx/cache/lmkHenlo-Minimap/`. When the minimap is la
 tiles are built for the area in view over the whole-hole map (nearest first, after the whole-hole map is done); they are
 saved in `BepInEx/cache/lmkHenlo-Minimap/tiles/`, which is kept under 256 MB by deleting the least recently used tiles.
 
+The overhead renders for Drawn and Satellite are saved too, so a hole you have played loads at once: whole-hole renders in `BepInEx/cache/lmkHenlo-Minimap/renders/` (kept under 512 MB) and tile renders with the tiles. `ClearMapCache` deletes them with the saved maps.
+
 ## Limitations
 
 - **Wind is not included.** The shot line and the reach area use the game's own prediction, which, like the power bar, leaves out wind. Use the wind badge to judge it.
 - **Full swings show where the ball first lands, not where it stops.** Bounces and roll after landing are not predicted. Putts show where the ball stops.
 - **Only the ground is tested along the flight.** Trees, props and buildings in the ball's path are not, so a shot can clip something the line passes over.
-- **Some objects are not on the map.** Trees and solid structures are drawn (see above), but networked or moving things (traffic, carts, item boxes, jump pads, checkpoints, swinging hazards) are not drawn as structures.
+- **Some objects are not on the map.** Trees and solid structures are drawn (see above), but networked or moving things (traffic, carts, item boxes, jump pads, checkpoints, swinging hazards) are not part of the overhead view; item boxes, jump pads and checkpoints have their own markers.
 - **The reach area goes beyond what the base game shows.** The game itself never shows how far your ball can go in every direction. It is off by default; switch it on with `ShowReachArea`.
 - Not supported: VR, dragging with a gamepad (set the position in the config instead), and the effect of items on shots.
 

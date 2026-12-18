@@ -177,7 +177,26 @@ With `DebugDumpKey` set:
 - [ ] The file has sections `[1. General]` to `[9. Troubleshooting]` in that order, and no old sections (`[General]`, `[Advanced]` ...).
 - [ ] In an in-game config editor, the Minimap sections are in the same order as the file, and so are the settings inside each; the team colours show a colour picker.
 
+## Map styles (0.2.0)
+
+- [ ] F6 steps Drawn, Satellite, Plain and back to Drawn; the style you left it on is still there after a restart. With `MapStyleKey` empty, F6 does nothing; `MapStyle` in a config editor still switches it.
+- [ ] Drawn with the defaults: real trees and structures with shadows, and no old blobs (`ShowFoliage` / `ShowStructures` are off).
+- [ ] Satellite matches the scenery, water and the land beyond the boundary included; the boundary band shows only with `ShowBoundary`.
+- [ ] Plain looks the same as 0.1.0.
+- [ ] The look is the same at any time of day, in any weather, and on a night hole (Drawn objects darkened to match the map; Satellite stays daylit).
+- [ ] Zoomed in on Drawn and Satellite, the tiles are sharp and match the whole-hole map.
+- [ ] Satellite tile edges: no visible seams in shadows or detail at the closest zoom.
+- [ ] Zoomed in close on Drawn/Satellite: tiles fill in reasonably quickly; panning back over seen areas is quick.
+- [ ] The render comes out the right way up (north at the top, matches the drawn map).
+- [ ] Rising water or lava on a hole renders it again, and trees vanish under it.
+- [ ] Change hole while a render is in progress: the new hole never shows the old hole's trees.
+- [ ] No players, balls, carts, item boxes, effects or the hole beam in the renders.
+- [ ] The log has one `Rendered the overhead view in N ms` line per hole; record the numbers in `docs/perf.md`.
+- [ ] The renders' readback colours match the spike's images.
+
 ## Trees and structures (0.2.0)
+
+This section applies only with `ShowFoliage` / `ShowStructures` turned on (both are off by default; the map styles above replace them).
 
 Switch `9. Troubleshooting > LogTimings` on for the timing checks. Delete a hole's saved map, or play a hole for the first time, to see the first-visit steps.
 
