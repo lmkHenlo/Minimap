@@ -30,6 +30,11 @@ namespace Minimap.Dev
             Check(CoverRules.Shown(CoverKind.Foliage, true, false) && !CoverRules.Shown(CoverKind.Foliage, false, true), "leaves follow ShowFoliage");
             Check(CoverRules.Shown(CoverKind.Raised, false, true) && CoverRules.Shown(CoverKind.Pole, false, true), "raised pieces and poles follow ShowStructures");
             Check(!CoverRules.Shown(CoverKind.None, true, true), "bare ground is never cover");
+            Check(CoverRules.PoleShowsOver(CoverKind.None, 0, 8) && CoverRules.PoleShowsOver(CoverKind.Raised, 12, 8),
+                "a pole shows over bare ground and over raised pieces, however tall");
+            Check(!CoverRules.PoleShowsOver(CoverKind.Structure, 16, 8) && CoverRules.PoleShowsOver(CoverKind.Structure, 16, 16) &&
+                  CoverRules.PoleShowsOver(CoverKind.Structure, 4, 8) && !CoverRules.PoleShowsOver(CoverKind.Foliage, 24, 8),
+                "over a structure or leaves, only a pole at least as tall shows");
             Check(CoverRules.Submerged(10f, 16, 14.5f) && !CoverRules.Submerged(10f, 16, 13.9f), "under water once the water passes the top");
         }
     }

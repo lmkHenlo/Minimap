@@ -184,7 +184,8 @@ namespace Minimap
 
         /// <summary>
         /// Marks every pixel whose centre is within <paramref name="radiusMetres"/> (never under one pixel, so a stamp
-        /// always marks at least one pixel) of <paramref name="centreWorld"/> as this cover with this top.
+        /// always marks at least one pixel) of <paramref name="centreWorld"/> as this cover with this top. A pole
+        /// marks only pixels it shows over (<see cref="CoverRules.PoleShowsOver"/>).
         /// </summary>
         internal void StampCover(Vector2 centreWorld, float radiusMetres, CoverKind kind, byte top)
         {
@@ -203,6 +204,8 @@ namespace Minimap
                     if (dx * dx + dy * dy >= r2)
                         continue;
                     int i = y * Width + x;
+                    if (kind == CoverKind.Pole && !CoverRules.PoleShowsOver((CoverKind)_cover[i], _coverTop[i], top))
+                        continue;
                     _cover[i] = (byte)kind;
                     _coverTop[i] = top;
                 }

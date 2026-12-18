@@ -87,6 +87,13 @@ namespace Minimap
             }
         }
 
+        /// <summary>
+        /// Whether a pole with this top is stamped over a pixel's current cover: over bare ground and raised pieces,
+        /// and elsewhere only when at least as tall (so poles under roofs and bridges don't show through them).
+        /// </summary>
+        internal static bool PoleShowsOver(CoverKind current, byte currentTop, byte poleTop) =>
+            current == CoverKind.None || current == CoverKind.Raised || poleTop >= currentTop;
+
         /// <summary>True once the water has passed the top of the cover.</summary>
         internal static bool Submerged(float ground, byte top, float waterHeight) => ground + DecodeTop(top) < waterHeight;
     }

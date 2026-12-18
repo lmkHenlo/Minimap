@@ -55,6 +55,16 @@ namespace Minimap.Dev
             for (int i = 0; i < stamped.Cover.Length; i++)
                 if (stamped.Cover[i] != 0) marked++;
             Check(marked > 1, $"a tiny stamp between pixel centres still marks something ({marked - 1})");
+            // A pole under a taller roof leaves the roof alone; one standing above it is drawn.
+            MapRaster roofed = Flat(16, 16, TerrainLayer.Fairway);
+            roofed.StampCover(roofed.PixelCentreWorld(8, 8), 3f, CoverKind.Structure, CoverRules.EncodeTop(5f));
+            roofed.StampCover(roofed.PixelCentreWorld(8, 8), 0.1f, CoverKind.Pole, CoverRules.EncodeTop(3f));
+            Check(roofed.Cover[8 * 16 + 8] == (byte)CoverKind.Structure && roofed.CoverTop[8 * 16 + 8] == CoverRules.EncodeTop(5f),
+                "a pole under a roof is not stamped into it");
+            roofed.StampCover(roofed.PixelCentreWorld(8, 8), 0.1f, CoverKind.Pole, CoverRules.EncodeTop(7f));
+            Check(roofed.Cover[8 * 16 + 8] == (byte)CoverKind.Pole, "a pole above the roof is");
+            roofed.StampCover(roofed.PixelCentreWorld(8, 8), 0.1f, CoverKind.Trunk, CoverRules.EncodeTop(1f));
+            Check(roofed.Cover[8 * 16 + 8] == (byte)CoverKind.Trunk, "trunks still stamp over anything");
             stamped.ClearCover(new Rect(0f, 0f, 16f, 16f));
             bool cleared = true;
             for (int i = 0; i < stamped.Cover.Length; i++)
