@@ -25,8 +25,12 @@ namespace Minimap
         /// <summary>Half the height (metres) of the box that looks for trunks, poles and moving things.</summary>
         private const float OverlapHalfHeight = 1000f;
         private const int MinCommandsPerJob = 256;
-        /// <summary>The budget is checked after this many pixels or colliders.</summary>
+        /// <summary>The budget is checked after this many pixels.</summary>
         private const int CheckEvery = 256;
+        /// <summary>The budget is checked after this many pixels while looking for the highest ground (a cheap loop).</summary>
+        private const int ScanCheckEvery = 4096;
+        /// <summary>The budget is checked after this many colliders (each walks its parents and may clear an area).</summary>
+        private const int ColliderCheckEvery = 16;
         /// <summary>How far (pixels) to look for sampled ground under a trunk or pole whose own pixel has none.</summary>
         private const int GroundSearchPixels = 3;
 
@@ -45,6 +49,10 @@ namespace Minimap
         private int[] _slotPixel;
         private int _next, _count, _read;
         private float _rayStart;
+        // Looking for the highest ground, a span at a time.
+        private int _scanNext;
+        private float _maxGround = float.MinValue;
+        private bool _anyGround;
 
         private Collider[] _colliders;
         private byte[] _action;
@@ -62,6 +70,12 @@ namespace Minimap
         internal static bool IsPole(Vector3 boundsSize, float metresPerPixel) =>
             boundsSize.x < 2f * metresPerPixel && boundsSize.z < 2f * metresPerPixel;
 
+        /// <summary>
+        /// Whether a trunk of this footprint radius is drawn: only from half a pixel, so trunks are never enlarged and
+        /// show only on fine maps (poles, by contrast, always mark at least one pixel).
+        /// </summary>
+        internal static bool StampsTrunk(float radiusMetres, float metresPerPixel) => radiusMetres >= 0.5f * metresPerPixel;
+
         public void Cancel()
         {
             _cancelled = true;
@@ -72,9 +86,25 @@ namespace Minimap
         {
             try
             {
-                if (_cancelled || !Guard(Begin) || _cancelled)
+                // Making the cover arrays is one step of its own; then the highest ground is found a span at a time.
+                if (_cancelled || !Guard(MakeCover))
                     yield break;
+                yield return true;
+                if (_cancelled) yield break;
                 int pixels = _raster.Width * _raster.Rows;
+                while (true)
+                {
+                    if (!Scan(budget, budgetMs))
+                        yield break;
+                    if (_scanNext >= pixels)
+                        break;
+                    yield return true;
+                    if (_cancelled) yield break;
+                }
+                if (!_anyGround)
+                    yield break; // no ground to look above
+                if (!Guard(Allocate) || _cancelled)
+                    yield break;
 
                 // Rays, one batch at a time: fill the commands, let the job threads cast them, read the hits.
                 while (_next < pixels)
@@ -112,6 +142,11 @@ namespace Minimap
                     }
                 }
                 DisposeArrays();
+                if (budget.Elapsed.TotalMilliseconds >= budgetMs)
+                {
+                    yield return true; // the box query is one step of its own; start it on a fresh frame
+                    if (_cancelled) yield break;
+                }
 
                 // Trunks, poles and moving things: clear the moving ones first, so a trunk beside one still shows.
                 if (_cancelled || !Guard(Overlap))
@@ -150,25 +185,45 @@ namespace Minimap
             }
         }
 
-        /// <summary>Makes the cover arrays and the batch arrays; false when there is no ground to look above.</summary>
-        private bool Begin()
+        private bool MakeCover()
         {
             _raster.EnsureCover();
-            float[] heights = _raster.Height;
-            bool[] sampled = _raster.Sampled;
-            float max = float.MinValue;
-            int count = 0;
-            for (int i = 0; i < heights.Length; i++)
+            return true;
+        }
+
+        /// <summary>Looks for the highest sampled ground until every pixel is seen or the budget is spent.</summary>
+        private bool Scan(Stopwatch budget, float budgetMs)
+        {
+            try
             {
-                if (!sampled[i] || !IsFinite(heights[i]))
-                    continue;
-                count++;
-                if (heights[i] > max) max = heights[i];
+                float[] heights = _raster.Height;
+                bool[] sampled = _raster.Sampled;
+                int pixels = heights.Length, seen = 0;
+                while (_scanNext < pixels)
+                {
+                    int i = _scanNext++;
+                    if (sampled[i] && IsFinite(heights[i]))
+                    {
+                        _anyGround = true;
+                        if (heights[i] > _maxGround) _maxGround = heights[i];
+                    }
+                    if (++seen % ScanCheckEvery == 0 && budget.Elapsed.TotalMilliseconds >= budgetMs)
+                        break;
+                }
+                return true;
             }
-            if (count == 0)
+            catch (Exception e)
+            {
+                Error = e;
                 return false;
-            _rayStart = max + RayLift;
-            int size = Math.Min(BatchSize, count);
+            }
+        }
+
+        /// <summary>Makes the batch arrays, reused by every batch.</summary>
+        private bool Allocate()
+        {
+            _rayStart = _maxGround + RayLift;
+            int size = Math.Min(BatchSize, _raster.Width * _raster.Rows);
             _slotPixel = new int[size];
             _foliageRays = new NativeArray<RaycastCommand>(size, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             _solidRays = new NativeArray<RaycastCommand>(size, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
@@ -216,12 +271,14 @@ namespace Minimap
 
         private bool Schedule()
         {
+            // Each batch is recorded as soon as it is scheduled, so if a later one fails, Release still waits for it.
             int n = _count;
-            JobHandle a = RaycastCommand.ScheduleBatch(_foliageRays.GetSubArray(0, n), _foliageHits.GetSubArray(0, n), MinCommandsPerJob, 1, default);
-            JobHandle b = RaycastCommand.ScheduleBatch(_solidRays.GetSubArray(0, n), _solidHits.GetSubArray(0, n), MinCommandsPerJob, 1, default);
-            JobHandle c = RaycastCommand.ScheduleBatch(_raisedRays.GetSubArray(0, n), _raisedHits.GetSubArray(0, n), MinCommandsPerJob, 1, default);
-            _job = JobHandle.CombineDependencies(a, b, c);
+            _job = RaycastCommand.ScheduleBatch(_foliageRays.GetSubArray(0, n), _foliageHits.GetSubArray(0, n), MinCommandsPerJob, 1, default);
             _scheduled = true;
+            JobHandle solid = RaycastCommand.ScheduleBatch(_solidRays.GetSubArray(0, n), _solidHits.GetSubArray(0, n), MinCommandsPerJob, 1, default);
+            _job = JobHandle.CombineDependencies(_job, solid);
+            JobHandle raised = RaycastCommand.ScheduleBatch(_raisedRays.GetSubArray(0, n), _raisedHits.GetSubArray(0, n), MinCommandsPerJob, 1, default);
+            _job = JobHandle.CombineDependencies(_job, raised);
             JobHandle.ScheduleBatchedJobs();
             return true;
         }
@@ -307,7 +364,7 @@ namespace Minimap
                             Stamp(c.bounds, _action[k] == Trunk ? CoverKind.Trunk : CoverKind.Pole, mpp);
                         }
                     }
-                    if (++done % CheckEvery == 0 && budget.Elapsed.TotalMilliseconds >= budgetMs)
+                    if (++done % ColliderCheckEvery == 0 && budget.Elapsed.TotalMilliseconds >= budgetMs)
                         break;
                 }
                 return true;
@@ -340,6 +397,8 @@ namespace Minimap
             if (!(above > 0f))
                 return; // buried: nothing shows from above
             float radius = kind == CoverKind.Trunk ? Mathf.Max(b.extents.x, b.extents.z) : mpp;
+            if (kind == CoverKind.Trunk && !StampsTrunk(radius, mpp))
+                return; // thinner than half a pixel: drawing it would enlarge it
             _raster.StampCover(centre, radius, kind, CoverRules.EncodeTop(above));
         }
 
