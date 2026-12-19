@@ -98,7 +98,7 @@ is not needed). Also note the worst frame around it, and how long zoomed-in tile
 
 | Course | Hole | Map size (px) | Rendered the overhead view (ms) | Worst frame (ms) |
 |---|---|---|---|---|
-| (to fill from the playtest) | | | | |
+| Driving range | — | 2554 x 2479 | 75 (request to readback, RTX 5080) | no long frame from the minimap; style switches upload in at most 0.6 ms per frame |
 
 ## Older trees and structures pass (ShowFoliage / ShowStructures on; first visit, MapBudgetMs = 2)
 
