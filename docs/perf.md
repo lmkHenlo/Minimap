@@ -93,14 +93,16 @@ little points at the game; a slow step names the part of the mod to look at.
 
 ## Overhead renders (map styles)
 
-Fill in from the log line `Rendered the overhead view in N ms (Scene, WxH).`, written once per hole (`LogTimings` on
-is not needed). Also note the worst frame around it, and how long zoomed-in tiles take to fill in.
+Fill in from the log line `Rendered the overhead view in N ms (main thread M ms; Scene, WxH).`, written once per hole
+(`LogTimings` on is not needed). N is request to readback (mostly waiting on the GPU); M is the main thread's time
+copying both layers out when their readbacks land. Also note the worst frame around it, and how long zoomed-in tiles
+take to fill in.
 
-| Course | Hole | Map size (px) | Rendered the overhead view (ms) | Worst frame (ms) |
-|---|---|---|---|---|
-| Driving range | — | 2554 x 2479 | 75 (request to readback, RTX 5080) | no long frame from the minimap; style switches upload in at most 0.6 ms per frame |
+| Course | Hole | Map size (px) | Rendered the overhead view (ms) | Main thread (ms) | Worst frame (ms) |
+|---|---|---|---|---|---|
+| Driving range | — | 2554 x 2479 | 75 (request to readback, RTX 5080) | not measured yet | no long frame from the minimap; style switches upload in at most 0.6 ms per frame |
 
-## Older trees and structures pass (ShowTreeShapes / ShowStructureShapes on; first visit, MapBudgetMs = 2)
+## Sampled trees and structures pass (ShowTreeShapes / ShowStructureShapes on; first visit, MapBudgetMs = 2)
 
 Fill in from the log line `Added trees and structures in N s (Scene).` on a hole's first visit (`LogTimings` on). The
 ground map shows first; this is the extra time until the saved map is complete. Also note the worst frame while it runs.

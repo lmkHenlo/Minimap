@@ -237,8 +237,13 @@ namespace Minimap
         private static void Read(RenderPair pair, RenderTexture rt, bool with) =>
             AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32, request => Landed(pair, rt, with, request));
 
+        /// <summary>
+        /// A layer's readback has landed (on the main thread). The time spent here is added to the pair, so the
+        /// once-per-hole render log line shows the main thread's share.
+        /// </summary>
         private static void Landed(RenderPair pair, RenderTexture rt, bool with, AsyncGPUReadbackRequest request)
         {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
                 bool failed = pair.Failed, stale = pair.Generation != HoleContext.Generation;
@@ -291,6 +296,7 @@ namespace Minimap
             finally
             {
                 Release(rt);
+                pair.AddReadbackMs((System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
             }
         }
 

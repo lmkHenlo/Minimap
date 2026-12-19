@@ -190,7 +190,7 @@ namespace Minimap
                 new GuardedStep("layout editing keys", EditKeys, ReleaseEditing),
                 new GuardedStep("following the hole", HoleContext.Tick),
                 new GuardedStep("building or loading the hole map", MapBuilder.Tick),
-                new GuardedStep("detail tiles", DetailTiles.Tick),
+                DetailTiles.MakeStep(),
                 new GuardedStep("map dump key", DumpKey),
                 new GuardedStep("reading the shot estimate", EstimateReader.Sync),
                 new GuardedStep("reach area", _fan.Update),
@@ -352,8 +352,7 @@ namespace Minimap
             if (_view != null && _view.FullMap.HasValue)
             {
                 _view.FullMap = null;
-                _lastSize = Vector2.zero;
-                ApplyLayout();
+                _lastSize = Vector2.zero; // DrawView puts the minimap back where it was
             }
         }
 
@@ -369,6 +368,10 @@ namespace Minimap
 
         private void DrawView()
         {
+            // The minimap's place and size are applied here, every frame the full map isn't showing, so a failed
+            // full-map step can't stop layout changes (moving, resizing, a new resolution) from applying.
+            if (!_view.FullMap.HasValue)
+                ApplyLayout();
             if (_addOthers == null)
                 _addOthers = AddOthers;
             _view.Tick(Time.unscaledDeltaTime, _addOthers);
@@ -428,9 +431,8 @@ namespace Minimap
                 if (_view.FullMap.HasValue)
                 {
                     _view.FullMap = null;
-                    _lastSize = Vector2.zero; // put the minimap back where it was
+                    _lastSize = Vector2.zero; // DrawView puts the minimap back where it was
                 }
-                ApplyLayout();
                 return;
             }
             Vector2 canvas = _view.CanvasSize;

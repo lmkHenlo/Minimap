@@ -75,6 +75,12 @@ namespace Minimap
         }
 
         /// <summary>
+        /// While the whole-hole map is being built, tiles keep showing only if the grid belongs to the hole being
+        /// built (rising water); a new hole's build shows none of the last hole's tiles.
+        /// </summary>
+        internal static bool ShowWhileBuilding(int gridGeneration, int holeGeneration) => gridGeneration == holeGeneration;
+
+        /// <summary>
         /// The full map's tiles are built at its closest zoom's detail. They are worth building only once the view
         /// is zoomed in far enough that they cover it: when it needs at most 1.5x as many as are kept (the nearest
         /// ones are built), or twice as many to stay on once shown, so zooming across the line doesn't flicker.

@@ -16,6 +16,8 @@ namespace Minimap
         internal readonly int WaterKey;
         internal bool Done, Failed;
         internal Color32[] With, Without;
+        /// <summary>Main-thread time spent copying the layers out of their readbacks (ms), for the render time log line.</summary>
+        internal double ReadbackMs { get; private set; }
 
         internal RenderPair(Rect world, int width, int height, int generation, int waterKey)
         {
@@ -34,6 +36,8 @@ namespace Minimap
             With = null;
             Without = null;
         }
+
+        internal void AddReadbackMs(double ms) => ReadbackMs += ms;
 
         internal bool SameView(RenderPair other) =>
             World == other.World && Width == other.Width && Height == other.Height;

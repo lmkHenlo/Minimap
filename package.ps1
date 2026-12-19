@@ -18,6 +18,9 @@ if ($changelog -notmatch "## \[$([regex]::Escape($manifest.version_number))\]") 
 
 $dll = Join-Path $PSScriptRoot "bin/Minimap.dll"
 if (-not (Test-Path $dll)) { throw "Build the DLL first: $dll is missing." }
+# The DLL's product version is its AssemblyInformationalVersion (Plugin.Version, see src/Integration/AssemblyInfo.cs).
+$dllVersion = (Get-Item $dll).VersionInfo.ProductVersion
+if ($dllVersion -ne $manifest.version_number) { throw "bin/Minimap.dll is version $dllVersion, not $($manifest.version_number): rebuild it first." }
 
 $stage = Join-Path ([IO.Path]::GetTempPath()) ("minimap-package-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $stage | Out-Null

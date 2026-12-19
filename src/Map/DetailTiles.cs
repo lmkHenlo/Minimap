@@ -111,6 +111,12 @@ namespace Minimap
             _fullMap = fullMap;
         }
 
+        /// <summary>
+        /// The plugin's per-frame step for the tiles. If it fails, <see cref="Shutdown"/> clears what it was showing,
+        /// so old tiles aren't drawn over later holes. <paramref name="body"/> stands in for <see cref="Tick"/> in tests.
+        /// </summary>
+        internal static GuardedStep MakeStep(System.Action body = null) => new GuardedStep("detail tiles", body ?? Tick, Shutdown);
+
         internal static void Shutdown()
         {
             CancelJob();
@@ -135,8 +141,11 @@ namespace Minimap
             if (!_show || HoleContext.Hole == null || MapBuilder.Current == null)
                 return;
             // While the whole-hole map is being (re)drawn - rising water - keep showing tiles but build none,
-            // and leave the grid alone so nothing is thrown away.
+            // and leave the grid alone so nothing is thrown away. A new hole's map being built shows none: the grid
+            // is still the last hole's.
             bool building = MapBuilder.Building;
+            if (building && !TileGrid.ShowWhileBuilding(_gridGeneration, HoleContext.Generation))
+                return;
             if (!building && !EnsureGrid())
                 return;
             if (Grid == null)

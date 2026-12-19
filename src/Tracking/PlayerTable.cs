@@ -6,9 +6,9 @@ namespace Minimap
     /// <summary>Another player as read from the game this frame.</summary>
     internal struct PlayerSnapshot
     {
-        /// <summary>The player's connection id.</summary>
+        /// <summary>The player object's instance id (a new object is a new player).</summary>
         internal int Id;
-        /// <summary>Which player object this is (a new object behind a reused id is a new player).</summary>
+        /// <summary>The same value as <see cref="Id"/> from the game; the table still treats a change as a new player.</summary>
         internal int InstanceId;
         internal Vector3 Pos;
         internal float YawDeg;
@@ -32,7 +32,7 @@ namespace Minimap
 
     /// <summary>
     /// Other players for the minimap, smoothed over 0.15 s. A player who leaves is dropped the same frame;
-    /// a jump over 15 m (respawn) or a new player object behind the same id is shown at once, not glided to.
+    /// a jump over 15 m (respawn) is shown at once, not glided to.
     /// </summary>
     internal sealed class PlayerTable
     {

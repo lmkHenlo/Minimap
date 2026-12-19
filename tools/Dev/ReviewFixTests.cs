@@ -40,9 +40,9 @@ namespace Minimap.Dev
             var fan = new FanModel();
             fan.Begin(Key(0f), 1, new Vector2(10f, 10f));
             fan.SetDirection(0, 0f, Samples(TerrainLayer.Fairway), null);
-            Check(fan.ShowsFor(new Vector2(10.1f, 10f), true), "the ball resting where the fan was worked out: shown");
-            Check(!fan.ShowsFor(new Vector2(10f, 10f), false), "the ball moving: hidden");
-            Check(!fan.ShowsFor(new Vector2(30f, 10f), true), "the ball resting somewhere else: hidden until worked out again");
+            Check(fan.ShowsFor(new Vector2(10.1f, 10f), true, false), "the ball resting where the fan was worked out: shown");
+            Check(!fan.ShowsFor(new Vector2(10f, 10f), false, false), "the ball moving: hidden");
+            Check(!fan.ShowsFor(new Vector2(30f, 10f), true, false), "the ball resting somewhere else: hidden until worked out again");
         }
     }
 }

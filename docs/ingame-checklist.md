@@ -90,6 +90,7 @@ With `DebugDumpKey` set:
 
 - [ ] Line up at your ball and press the debug key: the log's `Shot check: largest difference` is 0.05 m or less, for a full swing and for a putt, on 3 holes.
 - [ ] Walk away from your ball once it has stopped: the reach area appears around it, tinted by where full power lands.
+- [ ] With `ShowShotLine` and `ShowCarry` both off, line up at the resting ball: the reach area hides, and comes back when you let go of aim.
 - [ ] The log shows one `Reach area: 32 directions in N ms` line per change (new ball spot, pitch, club), not every frame, and N is under 2 ms. If it is not, set the `ReachAreaDirections` default to 16 and note it in the CHANGELOG.
 - [ ] Frame time with the reach area showing and hidden differs by less than 0.1 ms.
 
@@ -180,7 +181,7 @@ With `DebugDumpKey` set:
 ## Map styles (0.2.0)
 
 - [ ] F6 steps Drawn, Satellite, Plain and back to Drawn; the style you left it on is still there after a restart. With `MapStyleKey` empty, F6 does nothing; `MapStyle` in a config editor still switches it.
-- [ ] Drawn with the defaults: real trees and structures with shadows, and no old blobs (`ShowTreeShapes` / `ShowStructureShapes` are off).
+- [ ] Drawn with the defaults: real trees and structures with shadows, and no sampled shapes (`ShowTreeShapes` / `ShowStructureShapes` are off).
 - [ ] Satellite matches the scenery, water and the land beyond the boundary included; the boundary band shows only with `ShowBoundary`.
 - [ ] Plain looks the same as 0.1.0.
 - [ ] The look is the same at any time of day, in any weather, and on a night hole (Drawn objects darkened to match the map; Satellite stays daylit).
@@ -191,7 +192,7 @@ With `DebugDumpKey` set:
 - [ ] Rising water or lava on a hole renders it again, and trees vanish under it.
 - [ ] Change hole while a render is in progress: the new hole never shows the old hole's trees.
 - [ ] No players, balls, carts, item boxes, effects or the hole beam in the renders.
-- [ ] The log has one `Rendered the overhead view in N ms` line per hole; record the numbers in `docs/perf.md`.
+- [ ] The log has one `Rendered the overhead view in N ms (main thread M ms; ...)` line per hole; record both numbers in `docs/perf.md`.
 - [ ] The renders' readback colours match the spike's images.
 - [ ] After a restart, a hole played with Drawn or Satellite loads its saved render at once (no new `Rendered the overhead view` line), and a file in `renders/` was written for it (the mod's own PNG writer; check no `Could not save the map render` warning).
 - [ ] With `DetailTiles` off, the `renders/` folder still stays under 512 MB (a `Deleted N old saved map files from renders.` line once it is full).

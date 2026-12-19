@@ -730,6 +730,15 @@ namespace Minimap
         /// Whether a finished render pair is the one wanted now: done (not failed or replaced), for this hole and this
         /// water or lava level, with both layers whole. Anything else that lands is dropped.
         /// </summary>
+        /// <summary>
+        /// The once-per-hole log line: request to readback (mostly GPU wait), and how much of it the main thread
+        /// spent copying the layers out when they landed.
+        /// </summary>
+        internal static string RenderTimeLine(double totalMs, double mainThreadMs, string scene, int width, int height) =>
+            string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                          "Rendered the overhead view in {0:0} ms (main thread {1:0.0} ms; {2}, {3}x{4}).",
+                          totalMs, mainThreadMs, scene, width, height);
+
         internal static bool RenderIsCurrent(RenderPair pair, int generation, int waterKey) =>
             pair != null && pair.Done && !pair.Failed && pair.Generation == generation && pair.WaterKey == waterKey &&
             pair.With != null && pair.Without != null &&
@@ -927,7 +936,7 @@ namespace Minimap
                     if (!_renderTimeLogged)
                     {
                         _renderTimeLogged = true;
-                        Plugin.Log.LogInfo($"Rendered the overhead view in {RenderTime.Elapsed.TotalMilliseconds:0} ms ({HoleContext.SceneName}, {pair.Width}x{pair.Height}).");
+                        Plugin.Log.LogInfo(RenderTimeLine(RenderTime.Elapsed.TotalMilliseconds, pair.ReadbackMs, HoleContext.SceneName, pair.Width, pair.Height));
                     }
                     _cutJob = CutoutJob.Start(pair.With, pair.Without);
                     return;
