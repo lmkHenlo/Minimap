@@ -52,8 +52,8 @@ namespace Minimap
         internal static ConfigEntry<bool> AutoZoomWhileAiming;
         internal static ConfigEntry<bool> Hillshade;
         internal static ConfigEntry<bool> ShowBoundary;
-        internal static ConfigEntry<bool> ShowFoliage;
-        internal static ConfigEntry<bool> ShowStructures;
+        internal static ConfigEntry<bool> ShowTreeShapes;
+        internal static ConfigEntry<bool> ShowStructureShapes;
 
         internal static ConfigEntry<bool> ShowOwnBall;
         internal static ConfigEntry<bool> ShowOtherPlayers;
@@ -107,9 +107,6 @@ namespace Minimap
             EditLayoutKey = BindOne(SectionGeneral, "EditLayoutKey", "F7",
                 "Key that turns layout editing on and off. While editing, the cursor is free: drag the minimap to move it, drag its top-right handle to resize it, scroll over it to zoom, and right-click it for Reset position. " + KeyNames);
 
-            MapStyleKey = BindOne(SectionGeneral, "MapStyleKey", "F6",
-                "Key that steps through the map styles (Drawn, Satellite, Plain). Empty turns it off. " + KeyNames);
-
             FullMapKey = BindOne(SectionFullMap, "FullMapKey", "C",
                 "Key for the full map: a large map of the whole hole, turned so the tee is straight below the pin. Hold it or press it, depending on FullMapMode. " + KeyNames);
             FullMapButton = BindOne(SectionFullMap, "FullMapButton", "LeftStickPress",
@@ -140,8 +137,11 @@ namespace Minimap
                 "Set to true to put the minimap back in its default place and height. It turns itself off again.");
 
             MapStyleChoice = BindOne(SectionMap, "MapStyle", MapView.Drawn,
-                "How the map is drawn. Drawn: the map's own colours with the real trees and structures seen from above. Satellite: the hole as seen from above. Plain: the map's own colours only. MapStyleKey steps through them.");
+                "How the map is drawn, and it changes at once. Drawn: the drawn map (ground colours, water, hillshade) with the real trees and structures seen from above. " +
+                "Satellite: the hole as seen from above. Plain: the drawn map only. MapStyleKey steps through them.");
             MapStyleChoice.SettingChanged += (_, __) => MapStyleChanged?.Invoke();
+            MapStyleKey = BindOne(SectionMap, "MapStyleKey", "F6",
+                "Key that steps through the map styles (Drawn, Satellite, Plain). Empty turns it off. " + KeyNames);
             RotateWithCamera = BindOne(SectionMap, "RotateWithCamera", true,
                 "Turn the map with the camera so the way you look is always up. Off keeps north up.");
             ZoomMetres = BindOne(SectionMap, "ZoomMetres", 160f,
@@ -150,13 +150,13 @@ namespace Minimap
             AutoZoomWhileAiming = BindOne(SectionMap, "AutoZoomWhileAiming", true,
                 "Zoom out while you are lined up at your ball so the whole shot line fits. Needs ShowShotLine.");
             Hillshade = BindOne(SectionMap, "Hillshade", true,
-                "Shade slopes so hills and dips show on the map. Applies from the next hole.");
+                "Shade slopes so hills and dips show on the map. Shows in Drawn and Plain only; Satellite ignores it. Applies from the next hole.");
             ShowBoundary = BindOne(SectionMap, "ShowBoundary", true,
-                "Shade a narrow band (about 2 m) just inside the edge of the playable area. Applies from the next hole.");
-            ShowFoliage = BindOne(SectionMap, "ShowFoliage", false,
-                "Older drawing of trees, bushes and plants from sampled shapes; MapStyle is the usual way to see them. Applies from the next hole.");
-            ShowStructures = BindOne(SectionMap, "ShowStructures", false,
-                "Older drawing of structures (buildings, vehicles, poles, rocks), tree trunks and raised pieces such as bridges and sidewalks from sampled shapes; MapStyle is the usual way to see them. Applies from the next hole.");
+                "Shade a narrow band (about 2 m) just inside the edge of the playable area. Shows in all three styles. Applies from the next hole.");
+            ShowTreeShapes = BindOne(SectionMap, "ShowTreeShapes", false,
+                "Older, simpler drawing of trees, bushes and plants from sampled shapes. Shows in Drawn and Plain. Applies from the next hole.");
+            ShowStructureShapes = BindOne(SectionMap, "ShowStructureShapes", false,
+                "Older, simpler drawing of buildings, rocks, tree trunks and bridges from sampled shapes. Shows in Drawn and Plain. Applies from the next hole.");
 
             ShowOwnBall = BindOne(SectionMarkers, "ShowOwnBall", true,
                 "Show your own ball.");
@@ -194,7 +194,7 @@ namespace Minimap
             ShowWind = BindOne(SectionInfoStrip, "ShowWind", true,
                 "Show the wind direction and speed under the map.");
             ShowCarry = BindOne(SectionInfoStrip, "ShowCarry", true,
-                "While you are lined up, show under the map how far your shot will carry at full power, or at the power you are charging (ROLL for putts).");
+                "While you are lined up, show under the map how far your shot will carry at full power, or at the power you are charging. On the putter it shows ROLL: how far the ball rolls.");
             Units = BindOne(SectionInfoStrip, "Units", DistanceUnit.Metres,
                 "Units for the distances and wind under the map: Metres shows wind in km/h, Yards in mph.");
 
@@ -211,7 +211,7 @@ namespace Minimap
                 new AcceptableValueRange<float>(0.01f, 1f));
 
             ClearMapCache = BindOne(SectionTroubleshooting, "ClearMapCache", false,
-                "Set to true to delete the saved hole maps, so each hole's map is built again. It turns itself off again.");
+                "Set to true to delete the saved hole maps and overhead renders, so each hole's map is built again. It turns itself off again.");
             DebugDumpKey = BindOne(SectionTroubleshooting, "DebugDumpKey", "",
                 "Key that saves the current map to a PNG and writes shot checks to the log. " + KeyNames);
             LogTimings = BindOne(SectionTroubleshooting, "LogTimings", false,

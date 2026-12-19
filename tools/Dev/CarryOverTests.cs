@@ -59,6 +59,20 @@ namespace Minimap.Dev
             Check(o.Count == 0 && warnings.Count == 1 && warnings[0].Contains("nope") && warnings[0].Contains("RedTeamColour"),
                   "an invalid colour is dropped with a warning that names it");
 
+            o = new Dictionary<ConfigDefinition, string>
+            {
+                [D(Settings.SectionMap, "ShowFoliage")] = "true",
+                [D(Settings.SectionMap, "ShowStructures")] = "true",
+                [D(Settings.SectionGeneral, "MapStyleKey")] = "F9",
+            };
+            Check(SettingsCarryOver.HasOldSettings(o), "settings from the test builds are recognised");
+            Check(SettingsCarryOver.Apply(o, warnings) == 3 && o.Count == 3 && o[D(Settings.SectionMap, "ShowTreeShapes")] == "true"
+                  && o[D(Settings.SectionMap, "ShowStructureShapes")] == "true" && o[D(Settings.SectionMap, "MapStyleKey")] == "F9",
+                  "the test builds' renamed and moved settings move, and the old lines go");
+            o = new Dictionary<ConfigDefinition, string> { [D(Settings.SectionMap, "ShowFoliage")] = "true", [D(Settings.SectionMap, "ShowTreeShapes")] = "false" };
+            SettingsCarryOver.Apply(o, warnings);
+            Check(o.Count == 1 && o[D(Settings.SectionMap, "ShowTreeShapes")] == "false", "a new name already present wins over a test build's old one");
+
             string[] v010 =
             {
                 "General.Enabled", "General.ToggleKey", "General.FullMapKey", "General.FullMapButton", "General.FullMapMode", "General.FullMapPosition", "General.EditLayoutKey",
@@ -98,8 +112,8 @@ namespace Minimap.Dev
             Settings.Bind(cfg);
             var bound = new HashSet<ConfigDefinition>(cfg.Keys);
             var targets = new HashSet<ConfigDefinition>(SettingsCarryOver.Moves.Select(m => D(m.NewSection, m.NewKey)));
-            var addedSince010 = new HashSet<ConfigDefinition> { D(Settings.SectionMap, "ShowFoliage"), D(Settings.SectionMap, "ShowStructures"),
-                D(Settings.SectionMap, "MapStyle"), D(Settings.SectionGeneral, "MapStyleKey") };
+            var addedSince010 = new HashSet<ConfigDefinition> { D(Settings.SectionMap, "ShowTreeShapes"), D(Settings.SectionMap, "ShowStructureShapes"),
+                D(Settings.SectionMap, "MapStyle"), D(Settings.SectionMap, "MapStyleKey") };
             bound.ExceptWith(addedSince010);
             Check(bound.SetEquals(targets) && SettingsCarryOver.Moves.Length == bound.Count, "every setting has exactly one move from 0.1.0 (settings added later have none)");
             File.Delete(path);
@@ -132,6 +146,14 @@ namespace Minimap.Dev
             Settings.Bind(cfg);
             Check(File.ReadAllText(path + ".bak") == "earlier" && Near(Settings.ZoomMetres.Value, 307.2f),
                   "loading a current file again changes nothing and leaves the backup alone");
+
+            File.WriteAllText(path, "[1. General]\nMapStyleKey = F9\n\n[4. Map]\nShowFoliage = true\nShowStructures = true\n");
+            cfg = new ConfigFile(path, false);
+            Settings.Bind(cfg);
+            saved = File.ReadAllText(path);
+            Check(Settings.MapStyleKey.Value == "F9" && Settings.ShowTreeShapes.Value && Settings.ShowStructureShapes.Value
+                  && !saved.Contains("ShowFoliage") && !saved.Contains("ShowStructures =") && saved.Contains("ShowTreeShapes = true"),
+                  "a test build's file keeps its style key and old-drawing switches under the new names, and the old lines leave the file");
 
             File.Delete(path);
             File.Delete(path + ".bak");

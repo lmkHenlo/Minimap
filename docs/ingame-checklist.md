@@ -180,7 +180,7 @@ With `DebugDumpKey` set:
 ## Map styles (0.2.0)
 
 - [ ] F6 steps Drawn, Satellite, Plain and back to Drawn; the style you left it on is still there after a restart. With `MapStyleKey` empty, F6 does nothing; `MapStyle` in a config editor still switches it.
-- [ ] Drawn with the defaults: real trees and structures with shadows, and no old blobs (`ShowFoliage` / `ShowStructures` are off).
+- [ ] Drawn with the defaults: real trees and structures with shadows, and no old blobs (`ShowTreeShapes` / `ShowStructureShapes` are off).
 - [ ] Satellite matches the scenery, water and the land beyond the boundary included; the boundary band shows only with `ShowBoundary`.
 - [ ] Plain looks the same as 0.1.0.
 - [ ] The look is the same at any time of day, in any weather, and on a night hole (Drawn objects darkened to match the map; Satellite stays daylit).
@@ -200,7 +200,7 @@ With `DebugDumpKey` set:
 
 ## Trees and structures (0.2.0)
 
-This section applies only with `ShowFoliage` / `ShowStructures` turned on (both are off by default; the map styles above replace them).
+This section applies only with `ShowTreeShapes` / `ShowStructureShapes` turned on (both are off by default; the map styles above replace them).
 
 Switch `9. Troubleshooting > LogTimings` on for the timing checks. Delete a hole's saved map, or play a hole for the first time, to see the first-visit steps.
 
@@ -213,7 +213,7 @@ Switch `9. Troubleshooting > LogTimings` on for the timing checks. Delete a hole
 - [ ] Zoom in on a low wall or fence crossing a tile edge: it isn't cut off at the edge.
 - [ ] Small bushes and thin hedges soften away: decide whether that's the look you want.
 - [ ] Thin straight fences: do they look the same at every zoom? (Decide whether they should.)
-- [ ] `ShowFoliage = false`: after the next hole, canopies are gone and structures remain. `ShowStructures = false`: after the next hole, structures, trunks, poles and raised pieces are gone and canopies remain. Each change rebuilds that hole's saved map once. With `ShowStructures = false`, tree trunks and poles under a canopy show as canopy, not as bare-ground holes in it.
+- [ ] `ShowTreeShapes = false`: after the next hole, canopies are gone and structures remain. `ShowStructureShapes = false`: after the next hole, structures, trunks, poles and raised pieces are gone and canopies remain. Each change rebuilds that hole's saved map once. With `ShowStructureShapes = false`, tree trunks and poles under a canopy show as canopy, not as bare-ground holes in it.
 - [ ] First visit to a hole: the ground map appears first, then trees and structures. The log says `Added trees and structures in N s (Scene).`, followed by `Map built in N s (Scene).` (or check that the saved map's file in `BepInEx/cache/lmkHenlo-Minimap/` is newer than the `Added trees and structures` line).
 - [ ] Second visit to the same hole: the map loads complete, with no `Added trees and structures` line.
 - [ ] A saved map from 0.1.0 is rebuilt once (first visit shows ground, then cover), then loads complete.

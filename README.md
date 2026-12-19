@@ -32,7 +32,7 @@ The minimap shows:
   - **Satellite**: the hole as it looks from above, scenery, water and the land beyond the playable area included.
   - **Plain**: the drawn map alone, as in 0.1.0.
 
-  The overhead views are rendered with the game's own models under a fixed light, so the map looks the same whatever the time of day or weather. On a night hole Drawn darkens the trees and structures to match the map, and Satellite stays daylit. Players, balls, carts, item boxes, effects and the hole's beam are left out. Rising water or lava renders the view again. If rendering isn't available, the map falls back to the plain drawn map and the log says so once. `ShowFoliage` and `ShowStructures` are the older way of drawing trees and structures, from sampled shapes; they are off by default.
+  The overhead views are rendered with the game's own models under a fixed light, so the map looks the same whatever the time of day or weather. On a night hole Drawn darkens the trees and structures to match the map, and Satellite stays daylit. Players, balls, carts, item boxes, effects and the hole's beam are left out. Rising water or lava renders the view again. If rendering isn't available, the map falls back to the plain drawn map and the log says so once. `ShowTreeShapes` and `ShowStructureShapes` are the older way of drawing trees and structures, from sampled shapes; they are off by default.
 - **You.** A white notched arrow that points where you are looking.
 - **Other players.** Teammates appear as red or blue triangles and stay on the map's edge when far away. Opponents appear as smaller grey triangles that fade with distance. Other players' balls can be switched on.
 - **Your ball.** A ring that pulses while the ball is moving, and stays on the map's edge when it is off the map.
@@ -94,7 +94,6 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 |---|---|---|---|
 | 1. General | Enabled | true | Show the minimap. Off also turns off the full map. |
 | 1. General | ToggleKey | (none) | Key that hides or shows the minimap, for example `M`. |
-| 1. General | MapStyleKey | F6 | Key that steps the map style Drawn, Satellite, Plain. Empty means no key. |
 | 1. General | EditLayoutKey | F7 | Key for layout editing. (The game uses F1 and F2 for vote-kick votes.) |
 | 2. Full Map | FullMapKey | C | Key for the full map of the hole (tee below the pin). Empty means no key. |
 | 2. Full Map | FullMapButton | LeftStickPress | Gamepad button for the full map: LeftStickPress, RightStickPress, South, East, West, North, Select, Start, the shoulders, the triggers or a Dpad direction (`DpadUp`...). Empty means no button. |
@@ -105,14 +104,15 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 3. Layout | Aspect | 1.3333 | Width divided by height: 1.33 is 4:3, 1 is square, 0.75 is taller than wide. |
 | 3. Layout | Opacity | 0.9 | How solid the minimap is: 1 is fully solid, 0.2 is faint. |
 | 3. Layout | ResetLayout | false | Set to true to put the minimap back in its default place and height; it turns itself off. |
+| 4. Map | MapStyle | Drawn | `Drawn`: the drawn map (ground colours, water, hillshade) with the game's real trees and structures seen from above. `Satellite`: the hole as seen from above. `Plain`: the drawn map only. Changes at once. |
+| 4. Map | MapStyleKey | F6 | Key that steps the map style Drawn, Satellite, Plain. Empty means no key. |
 | 4. Map | RotateWithCamera | true | Turn the map with the camera; off keeps north up. |
 | 4. Map | ZoomMetres | 160 | Metres of the hole shown from top to bottom (60–600), whatever `Units` is set to. |
 | 4. Map | AutoZoomWhileAiming | true | Zoom out while lined up so the whole shot line fits. Needs `ShowShotLine`. |
-| 4. Map | Hillshade | true | Shade slopes. Applies from the next hole. |
-| 4. Map | ShowBoundary | true | Shade a narrow band (about 2 m) just inside the edge of the playable area. Applies from the next hole. |
-| 4. Map | MapStyle | Drawn | `Drawn`: the drawn map with the game's real trees and structures seen from above. `Satellite`: the hole as seen from above. `Plain`: the drawn map alone. |
-| 4. Map | ShowFoliage | false | The older drawing of trees, bushes and plants from sampled shapes. Applies from the next hole. |
-| 4. Map | ShowStructures | false | The older drawing of structures (buildings, vehicles, poles, rocks), tree trunks and raised pieces such as bridges and sidewalks from sampled shapes. Applies from the next hole. |
+| 4. Map | Hillshade | true | Shade slopes so hills and dips show. Drawn and Plain only; Satellite ignores it. Applies from the next hole. |
+| 4. Map | ShowBoundary | true | Shade a narrow band (about 2 m) just inside the edge of the playable area. Shows in all three styles. Applies from the next hole. |
+| 4. Map | ShowTreeShapes | false | Older, simpler drawing of trees, bushes and plants from sampled shapes. Shows in Drawn and Plain. Applies from the next hole. |
+| 4. Map | ShowStructureShapes | false | Older, simpler drawing of buildings, rocks, tree trunks and bridges from sampled shapes. Shows in Drawn and Plain. Applies from the next hole. |
 | 5. Markers | ShowOwnBall | true | Show your ball. |
 | 5. Markers | ShowOtherPlayers | true | Show other players. Off also hides their balls. |
 | 5. Markers | TeammatesOnly | false | In team matches, show only teammates and their balls; other matches show everyone. Needs `ShowOtherPlayers`. |
@@ -132,7 +132,7 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 8. Map Building | MapDetailOverride | 0 | Map sharpness in metres of ground per map pixel. 0 = automatic (matched to the screen height; changing the zoom or minimap size never rebuilds saved maps). 0.1–2 fixes it. Applies from the next hole. |
 | 8. Map Building | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map. Higher builds it sooner but can stutter. Detail tiles use at most a quarter of each frame, up to this. |
 | 8. Map Building | WaterStepMetres | 0.05 | How far water and lava move before the map is recoloured (0.01–1 m). Smaller follows the shoreline more closely. |
-| 9. Troubleshooting | ClearMapCache | false | Set to true to delete the saved maps; it turns itself off. |
+| 9. Troubleshooting | ClearMapCache | false | Set to true to delete the saved maps and overhead renders; it turns itself off. |
 | 9. Troubleshooting | DebugDumpKey | (none) | Key that saves the current map as a PNG and logs a shot-line check. |
 | 9. Troubleshooting | LogTimings | false | Write timing lines to the log (slow steps, long frames, map uploads, following the water), for troubleshooting stutter. |
 

@@ -292,8 +292,8 @@ namespace Minimap
             Hillshade = Settings.Hillshade.Value,
             Boundary = Settings.ShowBoundary.Value,
             Night = HoleContext.IsNight,
-            Foliage = Settings.ShowFoliage.Value && CoverLayers.Works,
-            Structures = Settings.ShowStructures.Value && CoverLayers.Works,
+            Foliage = Settings.ShowTreeShapes.Value && CoverLayers.Works,
+            Structures = Settings.ShowStructureShapes.Value && CoverLayers.Works,
         };
 
         /// <summary><paramref name="style"/> with the water, lava and pools of <paramref name="now"/> (a rebuild keeps the rest of its saved map's style).</summary>
@@ -444,7 +444,7 @@ namespace Minimap
         /// </summary>
         private static void Bake(MapStyle style)
         {
-            CoverLayers.ReportMissingLayers(Settings.ShowFoliage.Value || Settings.ShowStructures.Value);
+            CoverLayers.ReportMissingLayers(Settings.ShowTreeShapes.Value || Settings.ShowStructureShapes.Value);
             style = BakeStyle(_pending.Style, style, CoverLayers.Works, out bool maySave);
             if (!maySave)
                 _pending.Key = null; // shown, never saved: the key is for a map that looks different

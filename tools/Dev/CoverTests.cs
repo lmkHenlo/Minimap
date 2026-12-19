@@ -26,9 +26,9 @@ namespace Minimap.Dev
             Check(CoverRules.TopOf(CoverKind.Structure, 12f, 14f, 11f) == 14f && CoverRules.TopOf(CoverKind.Raised, float.NaN, float.NaN, 11f) == 11f, "TopOf returns the top Classify used");
             Check(float.IsNaN(CoverRules.TopOf(CoverKind.None, 12f, 14f, 11f)), "no cover has no top");
             Check(CoverRules.EncodeTop(4f) == 16 && CoverRules.EncodeTop(-1f) == 0 && CoverRules.EncodeTop(100f) == 255 && Near(CoverRules.DecodeTop(16), 4f), "tops in quarter metres, capped");
-            Check(CoverRules.Shown(CoverKind.Trunk, false, true) && !CoverRules.Shown(CoverKind.Trunk, true, false), "trunks follow ShowStructures");
-            Check(CoverRules.Shown(CoverKind.Foliage, true, false) && !CoverRules.Shown(CoverKind.Foliage, false, true), "leaves follow ShowFoliage");
-            Check(CoverRules.Shown(CoverKind.Raised, false, true) && CoverRules.Shown(CoverKind.Pole, false, true), "raised pieces and poles follow ShowStructures");
+            Check(CoverRules.Shown(CoverKind.Trunk, false, true) && !CoverRules.Shown(CoverKind.Trunk, true, false), "trunks follow ShowStructureShapes");
+            Check(CoverRules.Shown(CoverKind.Foliage, true, false) && !CoverRules.Shown(CoverKind.Foliage, false, true), "leaves follow ShowTreeShapes");
+            Check(CoverRules.Shown(CoverKind.Raised, false, true) && CoverRules.Shown(CoverKind.Pole, false, true), "raised pieces and poles follow ShowStructureShapes");
             Check(!CoverRules.Shown(CoverKind.None, true, true), "bare ground is never cover");
             Check(CoverRules.PoleShowsOver(CoverKind.None, 0, 8) && CoverRules.PoleShowsOver(CoverKind.Raised, 12, 8),
                 "a pole shows over bare ground and over raised pieces, however tall");

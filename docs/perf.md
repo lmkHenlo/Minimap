@@ -100,7 +100,7 @@ is not needed). Also note the worst frame around it, and how long zoomed-in tile
 |---|---|---|---|---|
 | Driving range | — | 2554 x 2479 | 75 (request to readback, RTX 5080) | no long frame from the minimap; style switches upload in at most 0.6 ms per frame |
 
-## Older trees and structures pass (ShowFoliage / ShowStructures on; first visit, MapBudgetMs = 2)
+## Older trees and structures pass (ShowTreeShapes / ShowStructureShapes on; first visit, MapBudgetMs = 2)
 
 Fill in from the log line `Added trees and structures in N s (Scene).` on a hole's first visit (`LogTimings` on). The
 ground map shows first; this is the extra time until the saved map is complete. Also note the worst frame while it runs.
