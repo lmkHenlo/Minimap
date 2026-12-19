@@ -184,7 +184,7 @@ namespace Minimap
             ShowFlagTick = BindOne(SectionShotLine, "ShowFlagTick", true,
                 "Mark the power that reaches the flag on the shot line. Needs ShowShotLine.");
             ShowReachArea = BindOne(SectionShotLine, "ShowReachArea", false,
-                "While you are away from your ball and it has stopped, show how far it can go at full power in every direction.");
+                "Once your ball has stopped and you are not lined up at it, show how far it can go at full power in every direction.");
             ReachAreaDirections = BindOne(SectionShotLine, "ReachAreaDirections", 32,
                 "How many directions the reach area is worked out in. More gives a smoother outline but takes more work.",
                 new AcceptableValueRange<int>(8, 64));

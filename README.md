@@ -38,7 +38,7 @@ The minimap shows:
 - **Your ball.** A ring that pulses while the ball is moving, and stays on the map's edge when it is off the map.
 - **The flag and tee.** The hole is a white disc with a flag on it; the tee is a tee peg.
 - **The shot line (optional, off by default: `ShowShotLine`).** While you are lined up at your ball, a line shows where the ball lands at every power from none to full, coloured by the ground it lands on. Water, lava and out of bounds have their own colours. The line comes from the same prediction the game uses for the coloured bands on its power bar, so it updates at once when you change club, pitch, aim or form. A tick marks the power that reaches the flag.
-- **The reach area (optional, off by default: `ShowReachArea`).** When you are away from your ball and it has stopped, a shaded area shows how far it can go at full power in every direction, tinted by where it would land.
+- **The reach area (optional, off by default: `ShowReachArea`).** Once your ball has stopped and you are not lined up at it, a shaded area shows how far it can go at full power in every direction, tinted by where it would land.
 - **An info strip.** It shows the distance to the pin, the wind's direction and speed, and the carry (or, for putts, the roll) of the shot you are lining up. It uses the game's own HUD font, and the wind is a small copy of the game's wind badge (same colours, turned to match the map).
 
 By default the map turns with the camera, so the way you look is always up. It can be switched to north-up. With the shot line switched on, the map zooms out while you are lined up so the whole line fits, then eases back.
@@ -125,7 +125,7 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 5. Markers | BlueTeamColour | 3E8EECFF | Colour of the blue team's markers and balls (RRGGBBAA; transparency is ignored). |
 | 6. Shot Line | ShowShotLine | false | Show the shot line while lined up. The carry readout under the map works either way. |
 | 6. Shot Line | ShowFlagTick | true | Mark the power that reaches the flag on the shot line. Needs `ShowShotLine`. |
-| 6. Shot Line | ShowReachArea | false | Show the reach area when you are away from your ball and it has stopped. |
+| 6. Shot Line | ShowReachArea | false | Show the reach area once your ball has stopped and you are not lined up at it. |
 | 6. Shot Line | ReachAreaDirections | 32 | Directions the reach area is worked out in (8–64). More is smoother but takes more work. |
 | 7. Info Strip | ShowDistanceToPin, ShowWind, ShowCarry | true | What the strip under the map shows. |
 | 7. Info Strip | Units | Metres | `Metres` (wind in km/h) or `Yards` (wind in mph). |

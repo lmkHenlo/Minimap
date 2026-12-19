@@ -119,11 +119,11 @@ namespace Minimap
 
         internal static void Shutdown()
         {
+            Shown.Clear(); // first, so nothing old is drawn even if the rest throws
             CancelJob();
             Levels.Clear();
             _active = null;
             _gridGeneration = -1;
-            Shown.Clear();
             Drops.Clear();
             NotOnDisk.Clear();
             _memoLevel = null;
