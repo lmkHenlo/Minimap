@@ -154,9 +154,9 @@ namespace Minimap
             ShowBoundary = BindOne(SectionMap, "ShowBoundary", true,
                 "Shade a narrow band (about 2 m) just inside the edge of the playable area. Shows in all three styles. Applies from the next hole.");
             ShowTreeShapes = BindOne(SectionMap, "ShowTreeShapes", false,
-                "Older, simpler drawing of trees, bushes and plants from sampled shapes. Shows in Drawn and Plain. Applies from the next hole.");
+                "Simpler drawing of trees, bushes and plants from sampled shapes; MapStyle is the usual way to see them (Drawn already shows the real ones). Shows in Drawn and Plain. Applies from the next hole.");
             ShowStructureShapes = BindOne(SectionMap, "ShowStructureShapes", false,
-                "Older, simpler drawing of buildings, rocks, tree trunks and bridges from sampled shapes. Shows in Drawn and Plain. Applies from the next hole.");
+                "Simpler drawing of buildings, rocks, tree trunks and bridges from sampled shapes; MapStyle is the usual way to see them (Drawn already shows the real ones). Shows in Drawn and Plain. Applies from the next hole.");
 
             ShowOwnBall = BindOne(SectionMarkers, "ShowOwnBall", true,
                 "Show your own ball.");

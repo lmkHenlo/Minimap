@@ -32,7 +32,7 @@ The minimap shows:
   - **Satellite**: the hole as it looks from above, scenery, water and the land beyond the playable area included.
   - **Plain**: the drawn map alone, as in 0.1.0.
 
-  The overhead views are rendered with the game's own models under a fixed light, so the map looks the same whatever the time of day or weather. On a night hole Drawn darkens the trees and structures to match the map, and Satellite stays daylit. Players, balls, carts, item boxes, effects and the hole's beam are left out. Rising water or lava renders the view again. If rendering isn't available, the map falls back to the plain drawn map and the log says so once. `ShowTreeShapes` and `ShowStructureShapes` are the older way of drawing trees and structures, from sampled shapes; they are off by default.
+  The overhead views are rendered with the game's own models under a fixed light, so the map looks the same whatever the time of day or weather. On a night hole Drawn darkens the trees and structures to match the map, and Satellite stays daylit. Players, balls, carts, item boxes, effects and the hole's beam are left out. Rising water or lava renders the view again. If rendering isn't available, the map falls back to the plain drawn map and the log says so once. `ShowTreeShapes` and `ShowStructureShapes` add a simpler drawing of trees and structures from sampled shapes; they are off by default, and the map styles are the usual way to see them.
 - **You.** A white notched arrow that points where you are looking.
 - **Other players.** Teammates appear as red or blue triangles and stay on the map's edge when far away. Opponents appear as smaller grey triangles that fade with distance. Other players' balls can be switched on.
 - **Your ball.** A ring that pulses while the ball is moving, and stays on the map's edge when it is off the map.
@@ -111,8 +111,8 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 4. Map | AutoZoomWhileAiming | true | Zoom out while lined up so the whole shot line fits. Needs `ShowShotLine`. |
 | 4. Map | Hillshade | true | Shade slopes so hills and dips show. Drawn and Plain only; Satellite ignores it. Applies from the next hole. |
 | 4. Map | ShowBoundary | true | Shade a narrow band (about 2 m) just inside the edge of the playable area. Shows in all three styles. Applies from the next hole. |
-| 4. Map | ShowTreeShapes | false | Older, simpler drawing of trees, bushes and plants from sampled shapes. Shows in Drawn and Plain. Applies from the next hole. |
-| 4. Map | ShowStructureShapes | false | Older, simpler drawing of buildings, rocks, tree trunks and bridges from sampled shapes. Shows in Drawn and Plain. Applies from the next hole. |
+| 4. Map | ShowTreeShapes | false | Simpler drawing of trees, bushes and plants from sampled shapes; MapStyle is the usual way to see them (Drawn already shows the real ones). Shows in Drawn and Plain. Applies from the next hole. |
+| 4. Map | ShowStructureShapes | false | Simpler drawing of buildings, rocks, tree trunks and bridges from sampled shapes; MapStyle is the usual way to see them (Drawn already shows the real ones). Shows in Drawn and Plain. Applies from the next hole. |
 | 5. Markers | ShowOwnBall | true | Show your ball. |
 | 5. Markers | ShowOtherPlayers | true | Show other players. Off also hides their balls. |
 | 5. Markers | TeammatesOnly | false | In team matches, show only teammates and their balls; other matches show everyone. Needs `ShowOtherPlayers`. |

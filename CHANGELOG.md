@@ -15,11 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The overhead views use a fixed light, so the map looks the same at any time of day and in any weather. On night holes Drawn darkens trees and structures to match the map; Satellite stays daylit. Players, balls, carts, item boxes, effects and the hole's beam are left out. Rising water or lava renders the view again.
 - Overhead renders are saved with the maps (whole-hole renders for a hole's first water level, kept under 512 MB, tile renders with the tiles) and cleared by `ClearMapCache`. Zoomed in close, sharp tiles are rendered too. The render time is logged once per hole.
 - If rendering isn't available, the map falls back to the plain drawn map and the log says so once.
-- The older drawing of trees, bushes and plants (`ShowTreeShapes`) and of structures, trunks, poles and raised pieces (`ShowStructureShapes`), from sampled shapes. On a hole's first visit the ground map appears first and these are added a moment later. Saved maps from 0.1.0 are rebuilt once, and changing either setting applies from the next hole.
+- Optional simpler drawing of trees, bushes and plants (`ShowTreeShapes`) and of structures, trunks, poles and raised pieces (`ShowStructureShapes`) from sampled shapes, both off by default. On a hole's first visit the ground map appears first and these are added a moment later. Saved maps from 0.1.0 are rebuilt once, and changing either setting applies from the next hole.
 
 ### Changed
 
-- `ShowTreeShapes` and `ShowStructureShapes` are off by default; the Drawn style shows real trees and structures instead.
 - The settings file is easier to read: numbered sections in reading order (General, Full Map, Layout, Map, Markers, Shot Line, Info Strip, Map Building, Troubleshooting), related settings next to each other, and descriptions that say what the numbers mean, which settings need another one and how to name keys.
 - Some settings have clearer names: `ShowRibbon` is now `ShowShotLine`, `ShowReachFan` is `ShowReachArea`, `FanDirections` is `ReachAreaDirections` and `ZoomMeters` is `ZoomMetres`.
 - Team colours (`RedTeamColour`, `BlueTeamColour`) are colour settings with the usual red and blue as defaults, so config editors that support it show a colour picker.
