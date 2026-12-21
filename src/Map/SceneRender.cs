@@ -23,6 +23,12 @@ namespace Minimap
         private static readonly List<RenderPair> InFlight = new List<RenderPair>();
         private static GameObject _cameraObject;
         private static Camera _camera;
+        private static UniversalAdditionalCameraData _cameraExtra;
+        /// <summary>The scan of the current hole's roofs, made before its first render.</summary>
+        private static RoofScan _roofs;
+        /// <summary>The pair being rendered, a part a frame, and what is left of it.</summary>
+        private static RenderPair _current;
+        private static readonly Queue<Part> Parts = new Queue<Part>();
         private static bool _broken;
         private static int _readbackErrors;
         /// <summary>Whether this graphics device reads textures back without stalling: 0 not asked yet, 1 yes, 2 no.</summary>
@@ -30,6 +36,8 @@ namespace Minimap
 
         /// <summary>Readback errors in a session that turn the renders off; fewer only drop their pairs.</summary>
         internal const int MaxReadbackErrors = 3;
+        /// <summary>How far above the cup the camera is.</summary>
+        private const float CameraHeight = 300f;
 
         /// <summary>
         /// Whether overhead renders can be made: the game members exist, the device can read renders back, the layers
@@ -92,9 +100,17 @@ namespace Minimap
         /// Asks for a render of the world rect at w × h for this generation and water level. Returns the pair to
         /// watch; it is already Failed if rendering doesn't work.
         /// </summary>
-        internal static RenderPair Request(Rect world, int w, int h, int generation, int waterKey)
+        internal static RenderPair Request(Rect world, int w, int h, int generation, int waterKey) =>
+            Request(new RenderPair(world, w, h, generation, waterKey));
+
+        /// <summary>Like <see cref="Request(Rect, int, int, int, int)"/>, without the lava (or water) that rises and falls here, and with it alone.</summary>
+        internal static RenderPair RequestDry(Rect world, int w, int h, int generation) =>
+            Request(new RenderPair(world, w, h, generation, 0, dry: true));
+
+        private static RenderPair Request(RenderPair pair)
         {
-            var pair = new RenderPair(world, w, h, generation, waterKey);
+            int w = pair.Width, h = pair.Height;
+            Rect world = pair.World;
             if (!Works || w <= 0 || h <= 0 || world.width <= 0f || world.height <= 0f)
             {
                 pair.Fail();
@@ -103,33 +119,130 @@ namespace Minimap
             return Queue.Add(pair);
         }
 
-        /// <summary>Submits the next waiting pair, if any (called once per frame from Plugin.Update).</summary>
+        /// <summary>
+        /// Renders the next part of the pair being made, else starts the next waiting one (called once per frame from
+        /// Plugin.Update). The hole's roofs are found first, a little a frame, the first time a render is wanted.
+        /// </summary>
         internal static void Tick()
         {
-            if (Queue.Count == 0)
+            for (int k = InFlight.Count - 1; k >= 0; k--)
+                if (InFlight[k].Done || InFlight[k].Failed)
+                    InFlight.RemoveAt(k);
+            if (_current != null && (_current.Failed || _current.Generation != HoleContext.Generation))
+                StopCurrent();
+            if (_current == null && Queue.Count == 0)
                 return;
             if (!Works)
             {
+                StopCurrent();
                 Queue.Clear();
                 return;
             }
-            RenderPair pair = Queue.Next(HoleContext.Generation);
-            if (pair == null)
-                return;
             try
             {
-                Submit(pair);
+                if (_current == null)
+                {
+                    if (!RoofsReady())
+                        return;
+                    _current = Queue.Next(HoleContext.Generation);
+                    if (_current == null)
+                        return;
+                    MakeParts(_current);
+                }
+                Submit(Parts.Dequeue());
+                if (Parts.Count == 0)
+                    _current = null; // all of it is on its way
             }
             catch (Exception e)
             {
-                pair.Fail();
+                StopCurrent();
                 Disable($"Overhead renders failed ({e.GetType().Name}: {e.Message}), so the map shows the plain drawn style.");
             }
+        }
+
+        private static void StopCurrent()
+        {
+            _current?.Fail();
+            _current = null;
+            Parts.Clear();
+        }
+
+        /// <summary>One render (with and without the objects) of a pair: all of it, the part under some roofs, or the lava alone.</summary>
+        private sealed class Part
+        {
+            internal readonly RenderPair Pair;
+            /// <summary>The cut this part shows (an index into the roofs' heights), or -1.</summary>
+            internal readonly int Cut;
+            internal readonly RoofMap Roofs;
+            internal readonly bool LavaOnly;
+            internal Color32[] With, Without;
+
+            internal Part(RenderPair pair, int cut = -1, RoofMap roofs = null, bool lavaOnly = false)
+            {
+                Pair = pair;
+                Cut = cut;
+                Roofs = roofs;
+                LavaOnly = lavaOnly;
+            }
+        }
+
+        private static void MakeParts(RenderPair pair)
+        {
+            Parts.Clear();
+            Parts.Enqueue(new Part(pair));
+            RoofMap roofs = _roofs?.Roofs;
+            if (roofs != null)
+                foreach (int k in roofs.UsedIn(pair.World))
+                    Parts.Enqueue(new Part(pair, k, roofs));
+            if (pair.Dry)
+                Parts.Enqueue(new Part(pair, lavaOnly: true));
+            pair.PartsLeft = Parts.Count;
+        }
+
+        /// <summary>Whether this hole's roofs are known; steps the search for them until they are.</summary>
+        private static bool RoofsReady()
+        {
+            int generation = HoleContext.Generation;
+            if (_roofs == null || _roofs.Generation != generation)
+            {
+                _roofs?.Cancel();
+                _roofs = null;
+                CoverMasks cover = CoverLayers.Current;
+                var ground = new List<Vector3> { HoleContext.Cup };
+                if (HoleContext.Tee.HasValue)
+                    ground.Add(HoleContext.Tee.Value);
+                _roofs = new RoofScan(generation, HoleContext.BoundsWorld, cover.Solid | cover.Raised, SceneLayers.TerrainMask(),
+                                      HoleContext.Cup.y + CameraHeight - 1f, ground, HoleContext.WaterHeight);
+            }
+            if (_roofs.Done)
+                return true;
+            _roofs.Step(Mathf.Max(0.5f, Settings.MapBudgetMs.Value));
+            if (!_roofs.Done)
+                return false;
+            if (_roofs.Error != null)
+                Plugin.Log?.LogWarning($"Roofs and overhangs could not be looked for on {HoleContext.SceneName}, so they may hide what is below them ({_roofs.Error.GetType().Name}: {_roofs.Error.Message}).");
+            else
+                Plugin.Log?.LogInfo(RoofLine(HoleContext.SceneName, _roofs.Roofs, _roofs.Seconds));
+            return true;
+        }
+
+        /// <summary>The once-per-hole log line about roofs.</summary>
+        internal static string RoofLine(string scene, RoofMap roofs, double seconds)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            if (roofs == null)
+                return string.Format(culture, "No roofs to look under on {0} ({1:0.0} s).", scene, seconds);
+            int cells = 0;
+            foreach (byte c in roofs.Cut)
+                if (c != 0) cells++;
+            return string.Format(culture, "Looking under the roofs on {0}: {1:0}% of the map, cut at {2} height(s) ({3:0.0} s).",
+                                 scene, 100.0 * cells / roofs.Cut.Length, roofs.Heights.Length, seconds);
         }
 
         /// <summary>Drops waiting renders and any still being read back (on hole change or when the map is replaced).</summary>
         internal static void Clear()
         {
+            StopCurrent();
             Queue.Clear();
             foreach (RenderPair pair in InFlight)
                 pair.Fail();
@@ -140,6 +253,8 @@ namespace Minimap
         internal static void Shutdown()
         {
             Clear();
+            _roofs?.Cancel();
+            _roofs = null;
             if (_cameraObject != null)
                 UnityEngine.Object.Destroy(_cameraObject);
             _cameraObject = null;
@@ -160,43 +275,58 @@ namespace Minimap
             Plugin.Log?.LogWarning(reason);
         }
 
-        private static void Submit(RenderPair pair)
+        private static void Submit(Part part)
         {
+            RenderPair pair = part.Pair;
             CoverMasks cover = CoverLayers.Current;
             int objects = cover.Foliage | cover.Solid | cover.Raised;
             SceneExclusions? ex = SceneLayers.ReadGame();
             if (ex == null)
             {
-                pair.Fail(); // the game isn't loaded: not a failure of the renders
+                StopCurrent(); // the game isn't loaded: not a failure of the renders
                 return;
             }
             Camera main = Camera.main;
             int with = SceneLayers.StaticMask(main != null ? main.cullingMask : ~0, ex.Value);
             int without = with & ~objects;
+            int lavaLayer = -1;
+            if (pair.Dry)
+            {
+                lavaLayer = LavaSurface.SpareLayer(LayerMask.LayerToName);
+                if (lavaLayer < 0)
+                {
+                    StopCurrent();
+                    return;
+                }
+                with = part.LavaOnly ? 1 << lavaLayer : with & ~(1 << lavaLayer);
+                without = part.LavaOnly ? 0 : without & ~(1 << lavaLayer);
+            }
 
-            Camera cam = CameraFor(pair.World);
+            Camera cam = CameraFor(pair.World, part.Cut < 0 ? float.NaN : part.Roofs.Heights[part.Cut]);
             RenderTexture withRt = null, withoutRt = null;
             try
             {
                 withRt = NewTarget(pair.Width, pair.Height);
                 if (!RenderPipeline.SupportsRenderRequest(cam, new RenderPipeline.StandardRequest { destination = withRt }))
                 {
-                    pair.Fail();
+                    StopCurrent();
                     Disable("Overhead renders aren't supported here, so the map shows the plain drawn style.");
                     return;
                 }
                 withoutRt = NewTarget(pair.Width, pair.Height);
                 // Both in the same frame under the same light, so animated shaders can't show up as a difference.
                 using (new FixedLight())
+                using (lavaLayer < 0 ? null : new LavaSurface.OnLayer(lavaLayer))
                 {
                     Render(cam, with, withRt);
                     Render(cam, without, withoutRt);
                 }
-                InFlight.Add(pair);
+                if (!InFlight.Contains(pair))
+                    InFlight.Add(pair);
                 // Handed over one at a time: once a readback is started its callback owns the texture.
-                Read(pair, withRt, true);
+                Read(part, withRt, true);
                 withRt = null;
-                Read(pair, withoutRt, false);
+                Read(part, withoutRt, false);
                 withoutRt = null;
             }
             finally
@@ -234,15 +364,16 @@ namespace Minimap
         }
 
         /// <summary>Starts the readback of one layer; once started, the texture is released when it lands, whatever happens.</summary>
-        private static void Read(RenderPair pair, RenderTexture rt, bool with) =>
-            AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32, request => Landed(pair, rt, with, request));
+        private static void Read(Part part, RenderTexture rt, bool with) =>
+            AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32, request => Landed(part, rt, with, request));
 
         /// <summary>
         /// A layer's readback has landed (on the main thread). The time spent here is added to the pair, so the
         /// once-per-hole render log line shows the main thread's share.
         /// </summary>
-        private static void Landed(RenderPair pair, RenderTexture rt, bool with, AsyncGPUReadbackRequest request)
+        private static void Landed(Part part, RenderTexture rt, bool with, AsyncGPUReadbackRequest request)
         {
+            RenderPair pair = part.Pair;
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
@@ -279,14 +410,22 @@ namespace Minimap
                 var px = new Color32[pair.Width * pair.Height];
                 data.CopyTo(px);
                 if (with)
-                    pair.With = px;
+                    part.With = px;
                 else
-                    pair.Without = px;
-                if (pair.With != null && pair.Without != null)
+                    part.Without = px;
+                if (part.With == null || part.Without == null)
+                    return;
+                if (part.Cut < 0 && !part.LavaOnly)
                 {
-                    pair.Done = true;
-                    InFlight.Remove(pair);
+                    // The first part to land: the others are put into its pictures.
+                    pair.With = part.With;
+                    pair.Without = part.Without;
+                    PartDone(pair);
                 }
+                else if (pair.With == null || pair.Without == null)
+                    Drop(pair); // its first part never came
+                else
+                    PutTogether(part, pair.With, pair.Without);
             }
             catch (Exception e)
             {
@@ -298,6 +437,41 @@ namespace Minimap
                 Release(rt);
                 pair.AddReadbackMs((System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
             }
+        }
+
+        /// <summary>Puts a landed part into its pair's pictures on a worker (each part has its own pixels, so they can't clash).</summary>
+        private static void PutTogether(Part part, Color32[] with, Color32[] without)
+        {
+            RenderPair pair = part.Pair;
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    if (part.LavaOnly)
+                    {
+                        SceneImage.Cutout(part.With, part.Without, part.Without);
+                        pair.Lava = part.Without;
+                    }
+                    else
+                    {
+                        part.Roofs.Blend(part.Cut, pair.World, pair.Width, pair.Height, part.With, with);
+                        part.Roofs.Blend(part.Cut, pair.World, pair.Width, pair.Height, part.Without, without);
+                    }
+                    PartDone(pair);
+                }
+                catch (Exception e)
+                {
+                    pair.Fail();
+                    Plugin.Log?.LogWarning($"An overhead render could not be put together ({e.GetType().Name}: {e.Message}).");
+                }
+            });
+        }
+
+        /// <summary>Counts a finished part; the last one makes the pair done (unless it was dropped meanwhile). Any thread.</summary>
+        internal static void PartDone(RenderPair pair)
+        {
+            if (System.Threading.Interlocked.Decrement(ref pair.PartsLeft) <= 0 && !pair.Failed)
+                pair.Done = true;
         }
 
         private static void Drop(RenderPair pair)
@@ -314,8 +488,9 @@ namespace Minimap
             UnityEngine.Object.Destroy(rt);
         }
 
-        /// <summary>The hidden camera, made once and reused, placed straight above the rect's centre and framing it exactly. North is up.</summary>
-        private static Camera CameraFor(Rect b)
+        /// <summary>The hidden camera, made once and reused, placed straight above the rect's centre and framing it exactly. North is
+        /// up. Everything above <paramref name="cutAt"/> (if given) is left out, its shadows too.</summary>
+        private static Camera CameraFor(Rect b, float cutAt = float.NaN)
         {
             if (_camera == null)
             {
@@ -333,11 +508,14 @@ namespace Minimap
                 UniversalAdditionalCameraData extra = _camera.GetUniversalAdditionalCameraData();
                 extra.renderPostProcessing = false;
                 extra.antialiasing = AntialiasingMode.None;
-                extra.renderShadows = true;
+                _cameraExtra = extra;
             }
+            bool cut = !float.IsNaN(cutAt);
+            _camera.nearClipPlane = cut ? Mathf.Clamp(HoleContext.Cup.y + CameraHeight - cutAt, 1f, _camera.farClipPlane - 1f) : 1f;
+            _cameraExtra.renderShadows = !cut;
             _camera.orthographicSize = b.height * 0.5f;
             _camera.aspect = b.width / b.height;
-            _cameraObject.transform.SetPositionAndRotation(new Vector3(b.center.x, HoleContext.Cup.y + 300f, b.center.y),
+            _cameraObject.transform.SetPositionAndRotation(new Vector3(b.center.x, HoleContext.Cup.y + CameraHeight, b.center.y),
                 Quaternion.Euler(90f, 0f, 0f));
             return _camera;
         }

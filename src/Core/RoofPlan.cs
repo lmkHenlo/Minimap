@@ -1,0 +1,405 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Minimap
+{
+    /// <summary>
+    /// Where the overhead view is cut open so roofs, ceilings and overhangs don't hide the ground played on: for each
+    /// cell of a coarse grid, the height (one of a few) everything above which is left out, or none. Never changed once made.
+    /// </summary>
+    internal sealed class RoofMap
+    {
+        internal readonly Vector2 Origin;
+        internal readonly float Cell;
+        internal readonly int Columns, Rows;
+        /// <summary>Per cell: 0 for no cut, else 1 + an index into <see cref="Heights"/>.</summary>
+        internal readonly byte[] Cut;
+        /// <summary>The world heights the view is cut at.</summary>
+        internal readonly float[] Heights;
+
+        internal RoofMap(Vector2 origin, float cell, int columns, int rows, byte[] cut, float[] heights)
+        {
+            Origin = origin;
+            Cell = cell;
+            Columns = columns;
+            Rows = rows;
+            Cut = cut;
+            Heights = heights;
+        }
+
+        /// <summary>The cut (as in <see cref="Cut"/>) of the cell holding a world point; none outside the grid.</summary>
+        internal byte CutAt(float x, float z)
+        {
+            int cx = Mathf.FloorToInt((x - Origin.x) / Cell), cy = Mathf.FloorToInt((z - Origin.y) / Cell);
+            return cx < 0 || cy < 0 || cx >= Columns || cy >= Rows ? (byte)0 : Cut[cy * Columns + cx];
+        }
+
+        /// <summary>The cuts (indices into <see cref="Heights"/>) any cell touching the rect uses, in order.</summary>
+        internal List<int> UsedIn(Rect world)
+        {
+            var used = new List<int>();
+            int x0 = Mathf.Max(0, Mathf.FloorToInt((world.xMin - Origin.x) / Cell)), x1 = Mathf.Min(Columns - 1, Mathf.FloorToInt((world.xMax - Origin.x) / Cell));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt((world.yMin - Origin.y) / Cell)), y1 = Mathf.Min(Rows - 1, Mathf.FloorToInt((world.yMax - Origin.y) / Cell));
+            var seen = new bool[Heights.Length];
+            for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                byte c = Cut[y * Columns + x];
+                if (c != 0) seen[c - 1] = true;
+            }
+            for (int k = 0; k < seen.Length; k++)
+                if (seen[k]) used.Add(k);
+            return used;
+        }
+
+        /// <summary>
+        /// Puts the pixels cut at height <paramref name="index"/> from a render cut there into the picture. Both show
+        /// <paramref name="world"/> at w x h, bottom row first. A null layer is skipped.
+        /// </summary>
+        internal void Blend(int index, Rect world, int w, int h, Color32[] cut, Color32[] into)
+        {
+            if (cut.Length != w * h || into.Length != w * h)
+                throw new ArgumentException("The renders must be the same size.");
+            var column = new int[w];
+            for (int x = 0; x < w; x++)
+            {
+                int c = Mathf.FloorToInt((world.xMin + (x + 0.5f) * world.width / w - Origin.x) / Cell);
+                column[x] = c < 0 || c >= Columns ? -1 : c;
+            }
+            byte want = (byte)(index + 1);
+            for (int y = 0; y < h; y++)
+            {
+                int cy = Mathf.FloorToInt((world.yMin + (y + 0.5f) * world.height / h - Origin.y) / Cell);
+                if (cy < 0 || cy >= Rows) continue;
+                int row = y * w, crow = cy * Columns;
+                for (int x = 0; x < w; x++)
+                    if (column[x] >= 0 && Cut[crow + column[x]] == want)
+                        into[row + x] = cut[row + x];
+            }
+        }
+    }
+
+    /// <summary>
+    /// The upward-facing surfaces found at each cell of a grid, highest first (up to <see cref="Layers"/>), and how high
+    /// the open air over each goes.
+    /// </summary>
+    internal sealed class RoofColumns
+    {
+        internal const int Layers = 4;
+
+        internal readonly Vector2 Origin;
+        internal readonly float Cell;
+        internal readonly int Columns, Rows;
+        /// <summary>Surface heights, <see cref="Layers"/> per cell; not a number where there is none.</summary>
+        internal readonly float[] Surface;
+        /// <summary>The underside of whatever is over each surface; not a number for the highest one, or when it is inside something solid.</summary>
+        internal readonly float[] Under;
+        /// <summary>Whether the cell's highest surface is the terrain itself.</summary>
+        internal readonly bool[] OpenTerrain;
+
+        internal RoofColumns(Vector2 origin, float cell, int columns, int rows)
+        {
+            Origin = origin;
+            Cell = cell;
+            Columns = columns;
+            Rows = rows;
+            Surface = new float[columns * rows * Layers];
+            Under = new float[columns * rows * Layers];
+            OpenTerrain = new bool[columns * rows];
+            for (int i = 0; i < Surface.Length; i++)
+                Surface[i] = Under[i] = float.NaN;
+        }
+    }
+
+    /// <summary>
+    /// Decides which surface of each cell the map should show, and from that where to cut. What can be walked to from
+    /// the tee, the cup or open terrain is ground: the highest such surface shows, so bridges and platforms stay. Covered
+    /// cells nothing walks to take the surface level with the ground beside them.
+    /// </summary>
+    internal static class RoofPlan
+    {
+        /// <summary>Open air (metres) needed between ground and what is over it to count as covered, not touching.</summary>
+        internal const float MinClearance = 2.5f;
+        /// <summary>Steepest step between neighbouring cells that can be walked, in height per cell width.</summary>
+        internal const float MaxStep = 1.2f;
+        /// <summary>Smaller covered patches (square metres) are left as they are: awnings, signs, rock lips.</summary>
+        internal const float MinArea = 60f;
+        /// <summary>Most cut heights, each one more render.</summary>
+        internal const int MaxCuts = 6;
+        private const float UnderRoof = 0.3f, OverGround = 2f, SeedReach = 4f;
+        private const int L = RoofColumns.Layers;
+        private const byte None = 255;
+
+        /// <summary>The cuts for a hole, or null if nothing is covered. <paramref name="seeds"/>: known points on the ground (tee, cup).</summary>
+        internal static RoofMap Make(RoofColumns c, IReadOnlyList<Vector3> seeds, float waterLevel)
+        {
+            int n = c.Columns * c.Rows;
+            byte[] shown = Choose(c, seeds);
+
+            // How low and high each covered cell can be cut.
+            var lo = new float[n];
+            var hi = new float[n];
+            var covered = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                int k = shown[i];
+                if (k == None || k == 0)
+                    continue;
+                covered[i] = true;
+                float ground = c.Surface[i * L + k], under = c.Under[i * L + k];
+                hi[i] = under - UnderRoof;
+                lo[i] = Mathf.Min(hi[i], Mathf.Max(ground, Mathf.Min(waterLevel, under - MinClearance)) + OverGround);
+            }
+            DropSmall(covered, c.Columns, c.Rows, Mathf.CeilToInt(MinArea / (c.Cell * c.Cell)));
+            float[] heights = CutHeights(covered, lo, hi);
+            if (heights.Length == 0)
+                return null;
+
+            var cut = new byte[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (!covered[i])
+                    continue;
+                for (int k = 0; k < heights.Length; k++) // ascending: the highest that fits keeps the most of what stands below
+                    if (heights[k] >= lo[i] && heights[k] <= hi[i])
+                        cut[i] = (byte)(k + 1);
+            }
+            return new RoofMap(c.Origin, c.Cell, c.Columns, c.Rows, Widen(c, shown, cut, heights), heights);
+        }
+
+        /// <summary>The layer of each cell the map should show, or 255 where nothing was found.</summary>
+        internal static byte[] Choose(RoofColumns c, IReadOnlyList<Vector3> seeds)
+        {
+            int n = c.Columns * c.Rows;
+            var shown = new byte[n];
+            for (int i = 0; i < n; i++)
+                shown[i] = None;
+            var queue = new Queue<int>();
+            var reached = new bool[n * L];
+
+            // Walked to from the tee and the cup.
+            if (seeds != null)
+                foreach (Vector3 s in seeds)
+                {
+                    int x = Mathf.FloorToInt((s.x - c.Origin.x) / c.Cell), y = Mathf.FloorToInt((s.z - c.Origin.y) / c.Cell);
+                    if (x < 0 || y < 0 || x >= c.Columns || y >= c.Rows)
+                        continue;
+                    int node = Nearest(c, y * c.Columns + x, s.y);
+                    if (node >= 0 && Mathf.Abs(c.Surface[node] - s.y) <= SeedReach && !reached[node])
+                    {
+                        reached[node] = true;
+                        queue.Enqueue(node);
+                    }
+                }
+            Walk(c, queue, reached, shown);
+            TakeHighest(reached, shown);
+
+            // Then from open terrain, for what is left.
+            for (int i = 0; i < n; i++)
+                if (shown[i] == None && c.OpenTerrain[i] && Valid(c, i * L))
+                {
+                    reached[i * L] = true;
+                    queue.Enqueue(i * L);
+                }
+            Walk(c, queue, reached, shown);
+            TakeHighest(reached, shown);
+
+            // Covered cells beside known ground take the surface level with it.
+            var spread = new Queue<int>();
+            for (int i = 0; i < n; i++)
+                if (shown[i] != None)
+                    spread.Enqueue(i);
+            while (spread.Count > 0)
+            {
+                int i = spread.Dequeue(), x = i % c.Columns, y = i / c.Columns;
+                float height = c.Surface[i * L + shown[i]];
+                for (int d = 0; d < 4; d++)
+                {
+                    int j = Neighbour(c, x, y, d);
+                    if (j < 0 || shown[j] != None || !HasLower(c, j))
+                        continue;
+                    shown[j] = (byte)(Nearest(c, j, height, 3f) - j * L);
+                    spread.Enqueue(j);
+                }
+            }
+
+            // Closed off all round: the lowest open surface. Everything else shows its top.
+            for (int i = 0; i < n; i++)
+            {
+                if (shown[i] != None)
+                    continue;
+                for (int k = 0; k < L; k++)
+                    if (Valid(c, i * L + k))
+                        shown[i] = (byte)k;
+            }
+            return shown;
+        }
+
+        private static void TakeHighest(bool[] reached, byte[] shown)
+        {
+            for (int i = 0; i < shown.Length; i++)
+                for (int k = 0; k < L && shown[i] == None; k++)
+                    if (reached[i * L + k])
+                        shown[i] = (byte)k;
+        }
+
+        private static void Walk(RoofColumns c, Queue<int> queue, bool[] reached, byte[] shown)
+        {
+            float step = MaxStep * c.Cell;
+            while (queue.Count > 0)
+            {
+                int node = queue.Dequeue(), i = node / L, x = i % c.Columns, y = i / c.Columns;
+                float height = c.Surface[node];
+                for (int d = 0; d < 4; d++)
+                {
+                    int j = Neighbour(c, x, y, d);
+                    if (j < 0 || shown[j] != None)
+                        continue;
+                    for (int k = 0; k < L; k++)
+                    {
+                        int m = j * L + k;
+                        if (reached[m] || !Valid(c, m) || Mathf.Abs(c.Surface[m] - height) > step)
+                            continue;
+                        reached[m] = true;
+                        queue.Enqueue(m);
+                    }
+                }
+            }
+        }
+
+        private static int Neighbour(RoofColumns c, int x, int y, int d)
+        {
+            x += d == 0 ? 1 : d == 1 ? -1 : 0;
+            y += d == 2 ? 1 : d == 3 ? -1 : 0;
+            return x < 0 || y < 0 || x >= c.Columns || y >= c.Rows ? -1 : y * c.Columns + x;
+        }
+
+        /// <summary>A surface that could be stood on: the highest, or one with open air over it.</summary>
+        private static bool Valid(RoofColumns c, int node) =>
+            !float.IsNaN(c.Surface[node]) && (node % L == 0 || c.Under[node] - c.Surface[node] >= MinClearance);
+
+        private static bool HasLower(RoofColumns c, int cell)
+        {
+            for (int k = 1; k < L; k++)
+                if (Valid(c, cell * L + k))
+                    return true;
+            return false;
+        }
+
+        /// <summary>
+        /// The cell's surface nearest a height. A distance upward counts <paramref name="up"/> times: beside a deep pit
+        /// a bridge is a little higher than the bank at most, while a ceiling is far above it.
+        /// </summary>
+        private static int Nearest(RoofColumns c, int cell, float height, float up = 1f)
+        {
+            int best = -1;
+            float least = 0f;
+            for (int k = 0; k < L; k++)
+            {
+                int m = cell * L + k;
+                if (!Valid(c, m))
+                    continue;
+                float d = c.Surface[m] - height;
+                d = d > 0f ? d * up : -d;
+                if (best >= 0 && d >= least)
+                    continue;
+                best = m;
+                least = d;
+            }
+            return best;
+        }
+
+        /// <summary>Clears connected patches of fewer than <paramref name="min"/> cells.</summary>
+        internal static void DropSmall(bool[] cells, int columns, int rows, int min)
+        {
+            var seen = new bool[cells.Length];
+            var patch = new List<int>();
+            for (int start = 0; start < cells.Length; start++)
+            {
+                if (!cells[start] || seen[start])
+                    continue;
+                patch.Clear();
+                patch.Add(start);
+                seen[start] = true;
+                for (int p = 0; p < patch.Count; p++)
+                {
+                    int i = patch[p], x = i % columns;
+                    if (x + 1 < columns) Add(i + 1);
+                    if (x > 0) Add(i - 1);
+                    if (i + columns < cells.Length) Add(i + columns);
+                    if (i >= columns) Add(i - columns);
+                }
+                if (patch.Count < min)
+                    foreach (int i in patch)
+                        cells[i] = false;
+            }
+
+            void Add(int j)
+            {
+                if (!cells[j] || seen[j]) return;
+                seen[j] = true;
+                patch.Add(j);
+            }
+        }
+
+        /// <summary>
+        /// The fewest heights that lie in every covered cell's range, ascending; when that is more than
+        /// <see cref="MaxCuts"/>, those that serve the most cells.
+        /// </summary>
+        private static float[] CutHeights(bool[] covered, float[] lo, float[] hi)
+        {
+            var order = new List<int>();
+            for (int i = 0; i < covered.Length; i++)
+                if (covered[i])
+                    order.Add(i);
+            order.Sort((a, b) => hi[a].CompareTo(hi[b]));
+            var picked = new List<(float height, int cells)>();
+            foreach (int i in order)
+            {
+                if (picked.Count > 0 && picked[picked.Count - 1].height >= lo[i])
+                    picked[picked.Count - 1] = (picked[picked.Count - 1].height, picked[picked.Count - 1].cells + 1);
+                else
+                    picked.Add((hi[i], 1));
+            }
+            if (picked.Count > MaxCuts)
+            {
+                picked.Sort((a, b) => b.cells.CompareTo(a.cells));
+                picked.RemoveRange(MaxCuts, picked.Count - MaxCuts);
+            }
+            var heights = new float[picked.Count];
+            for (int k = 0; k < heights.Length; k++)
+                heights[k] = picked[k].height;
+            Array.Sort(heights);
+            return heights;
+        }
+
+        /// <summary>
+        /// The cuts one cell wider, so a roof's edge (known only to a cell) leaves no rim: only onto cells whose own
+        /// surface is below the cut, where the cut render shows the same thing.
+        /// </summary>
+        private static byte[] Widen(RoofColumns c, byte[] shown, byte[] cut, float[] heights)
+        {
+            var wide = (byte[])cut.Clone();
+            for (int y = 0; y < c.Rows; y++)
+            for (int x = 0; x < c.Columns; x++)
+            {
+                int i = y * c.Columns + x;
+                if (cut[i] != 0 || shown[i] == None)
+                    continue;
+                float own = c.Surface[i * L + shown[i]];
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int xx = x + dx, yy = y + dy;
+                    if (xx < 0 || yy < 0 || xx >= c.Columns || yy >= c.Rows)
+                        continue;
+                    byte near = cut[yy * c.Columns + xx];
+                    if (near > wide[i] && heights[near - 1] >= own + 0.5f)
+                        wide[i] = near;
+                }
+            }
+            return wide;
+        }
+    }
+}

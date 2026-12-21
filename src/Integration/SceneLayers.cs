@@ -44,6 +44,10 @@ namespace Minimap
         /// <summary>A layer's bit, or nothing for a layer outside 0..31.</summary>
         private static int Bit(int layer) => layer < 0 || layer > 31 ? 0 : 1 << layer;
 
+        /// <summary>The terrain's layers (nothing if the game isn't loaded).</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static int TerrainMask() => GameManager.LayerSettings != null ? GameManager.LayerSettings.TerrainMask.value : 0;
+
         /// <summary>The excluded layers from the game's layer settings, or null if the game isn't loaded yet.</summary>
         // Kept in its own method so a missing member fails here, inside the caller's try, not when the caller is compiled.
         [MethodImpl(MethodImplOptions.NoInlining)]

@@ -1,0 +1,219 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+using Unity.Collections;
+using Unity.Jobs;
+using UnityEngine;
+
+namespace Minimap
+{
+    /// <summary>
+    /// Finds the roofs, ceilings and overhangs of a hole, once, before its first overhead render: on a coarse grid it
+    /// looks straight down through everything solid, a surface at a time, and up from each lower one for what is over it
+    /// (batches of rays on the game's job threads, within the frame budget), then works out where the view is cut open on
+    /// a worker (<see cref="RoofPlan"/>). Only reads the scene. A failure just leaves the view uncut (<see cref="Error"/>).
+    /// </summary>
+    internal sealed class RoofScan
+    {
+        private const int BatchSize = 16384, MinCommandsPerJob = 256, CheckEvery = 256;
+        /// <summary>Most cells in the grid; bigger holes get bigger cells.</summary>
+        private const float MaxCells = 400000f;
+        /// <summary>Most surfaces looked through at one cell (touching ones are passed over, not kept).</summary>
+        private const int MaxDepth = 10;
+        private const float Reach = 1000f, Below = 0.05f, Above = 0.2f;
+
+        private readonly RoofColumns _columns;
+        private readonly QueryParameters _query;
+        private readonly float _top;
+        private readonly int _terrain;
+        private readonly List<Vector3> _seeds;
+        private readonly float _water;
+        private readonly IEnumerator<bool> _steps;
+        private readonly Stopwatch _budget = new Stopwatch();
+        private readonly Stopwatch _total = Stopwatch.StartNew();
+        private float _budgetMs;
+
+        private NativeArray<RaycastCommand> _rays;
+        private NativeArray<RaycastHit> _hits;
+        private JobHandle _job;
+        private bool _scheduled;
+        private volatile bool _planned;
+        private Exception _planError;
+
+        internal readonly int Generation;
+        internal bool Done { get; private set; }
+        internal Exception Error { get; private set; }
+        /// <summary>Where to cut the view; null when nothing is covered (or it failed).</summary>
+        internal RoofMap Roofs { get; private set; }
+        internal double Seconds => _total.Elapsed.TotalSeconds;
+
+        /// <param name="solid">The layers of everything solid but the terrain.</param>
+        /// <param name="terrain">The terrain's layers.</param>
+        /// <param name="top">The height to look down from (the overhead camera's).</param>
+        internal RoofScan(int generation, Rect world, int solid, int terrain, float top, List<Vector3> seeds, float water)
+        {
+            Generation = generation;
+            float cell = CellFor(world.width, world.height);
+            _columns = new RoofColumns(world.min, cell, Mathf.Max(1, Mathf.CeilToInt(world.width / cell)), Mathf.Max(1, Mathf.CeilToInt(world.height / cell)));
+            _query = new QueryParameters(solid | terrain, false, QueryTriggerInteraction.Ignore, false);
+            _top = top;
+            _terrain = terrain;
+            _seeds = seeds;
+            _water = water;
+            _steps = Steps().GetEnumerator();
+        }
+
+        /// <summary>1 m cells, larger on holes that would need too many.</summary>
+        internal static float CellFor(float width, float height) => Mathf.Max(1f, Mathf.Sqrt(width * height / MaxCells));
+
+        /// <summary>One frame's share of the work. Never throws.</summary>
+        internal void Step(float budgetMs)
+        {
+            if (Done)
+                return;
+            _budgetMs = budgetMs;
+            _budget.Restart();
+            try
+            {
+                if (_steps.MoveNext())
+                    return;
+            }
+            catch (Exception e)
+            {
+                Error = e;
+                Roofs = null;
+            }
+            Release();
+            Done = true;
+        }
+
+        /// <summary>Stops it and frees what it holds (hole change, shutdown).</summary>
+        internal void Cancel()
+        {
+            Release();
+            Done = true;
+        }
+
+        private bool OutOfTime => _budget.Elapsed.TotalMilliseconds >= _budgetMs;
+
+        private IEnumerable<bool> Steps()
+        {
+            int columns = _columns.Columns, n = columns * _columns.Rows;
+            _rays = new NativeArray<RaycastCommand>(BatchSize, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            _hits = new NativeArray<RaycastHit>(BatchSize, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            var active = new List<int>(n); // cells still being looked through
+            for (int i = 0; i < n; i++)
+                active.Add(i);
+            var from = new float[n];  // where the next look down starts
+            var kept = new byte[n];   // surfaces kept so far
+            var last = new bool[n];   // the surface just found is the terrain: nothing is under it
+            for (int i = 0; i < n; i++)
+                from[i] = _top;
+            var found = new List<int>();
+            var next = new List<int>();
+
+            for (int depth = 0; depth < MaxDepth && active.Count > 0; depth++)
+            {
+                found.Clear();
+                next.Clear();
+                foreach (bool _ in Cast(active, from, null, (cell, hit) =>
+                {
+                    if (!hit.colliderEntityId.IsValid())
+                        return;
+                    float y = hit.point.y;
+                    bool terrain = (_terrain & (1 << hit.collider.gameObject.layer)) != 0;
+                    if (depth == 0)
+                    {
+                        _columns.Surface[cell * RoofColumns.Layers] = y;
+                        kept[cell] = 1;
+                        _columns.OpenTerrain[cell] = terrain;
+                        from[cell] = y - Below;
+                        if (!terrain)
+                            next.Add(cell);
+                        return;
+                    }
+                    last[cell] = terrain;
+                    from[cell] = y;
+                    found.Add(cell);
+                }))
+                    yield return true;
+
+                if (depth > 0)
+                {
+                    foreach (bool _ in Cast(found, from, _top, (cell, hit) =>
+                    {
+                        float y = from[cell], under = hit.colliderEntityId.IsValid() ? hit.point.y : float.NaN;
+                        if (under - y >= RoofPlan.MinClearance)
+                        {
+                            int m = cell * RoofColumns.Layers + kept[cell]++;
+                            _columns.Surface[m] = y;
+                            _columns.Under[m] = under;
+                        }
+                        from[cell] = y - Below;
+                        if (!last[cell] && kept[cell] < RoofColumns.Layers)
+                            next.Add(cell);
+                    }))
+                        yield return true;
+                }
+                (active, next) = (next, active);
+            }
+
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try { Roofs = RoofPlan.Make(_columns, _seeds, _water); }
+                catch (Exception e) { _planError = e; }
+                finally { _planned = true; }
+            });
+            while (!_planned)
+                yield return true;
+            if (_planError != null)
+                throw _planError;
+        }
+
+        /// <summary>One ray per cell, down from its start height (or up from it, as far as <paramref name="upTo"/>), read back in order.</summary>
+        private IEnumerable<bool> Cast(List<int> cells, float[] from, float? upTo, Action<int, RaycastHit> read)
+        {
+            for (int start = 0; start < cells.Count; start += BatchSize)
+            {
+                int count = Math.Min(BatchSize, cells.Count - start);
+                for (int k = 0; k < count; k++)
+                {
+                    int cell = cells[start + k];
+                    float x = _columns.Origin.x + (cell % _columns.Columns + 0.5f) * _columns.Cell;
+                    float z = _columns.Origin.y + (cell / _columns.Columns + 0.5f) * _columns.Cell;
+                    _rays[k] = upTo.HasValue
+                        ? new RaycastCommand(new Vector3(x, from[cell] + Above, z), Vector3.up, _query, Mathf.Max(0.01f, upTo.Value - from[cell]))
+                        : new RaycastCommand(new Vector3(x, from[cell], z), Vector3.down, _query, Reach);
+                    if (k % CheckEvery == CheckEvery - 1 && OutOfTime)
+                        yield return true;
+                }
+                _job = RaycastCommand.ScheduleBatch(_rays.GetSubArray(0, count), _hits.GetSubArray(0, count), MinCommandsPerJob, 1, default);
+                _scheduled = true;
+                JobHandle.ScheduleBatchedJobs();
+                do
+                    yield return true;
+                while (!_job.IsCompleted);
+                _job.Complete();
+                _scheduled = false;
+                for (int k = 0; k < count; k++)
+                {
+                    read(cells[start + k], _hits[k]);
+                    if (k % CheckEvery == CheckEvery - 1 && OutOfTime)
+                        yield return true;
+                }
+            }
+        }
+
+        private void Release()
+        {
+            if (_scheduled)
+            {
+                _scheduled = false;
+                _job.Complete();
+            }
+            if (_rays.IsCreated) _rays.Dispose();
+            if (_hits.IsCreated) _hits.Dispose();
+        }
+    }
+}

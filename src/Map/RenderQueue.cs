@@ -14,13 +14,20 @@ namespace Minimap
         internal readonly int Width, Height, Generation;
         /// <summary>The water or lava level the render shows; a newer level replaces a queued render of the same rect.</summary>
         internal readonly int WaterKey;
-        internal bool Done, Failed;
+        internal volatile bool Done, Failed;
         internal Color32[] With, Without;
+        /// <summary>Asked for without the rising and falling lava (or water), which then comes alone in <see cref="Lava"/>.</summary>
+        internal readonly bool Dry;
+        /// <summary>For a <see cref="Dry"/> pair: the lava's surface alone, seen through everything; alpha 0 where there is none.</summary>
+        internal Color32[] Lava;
+        /// <summary>Parts of this pair still to land and be put together (see <see cref="SceneRender"/>).</summary>
+        internal int PartsLeft;
         /// <summary>Main-thread time spent copying the layers out of their readbacks (ms), for the render time log line.</summary>
         internal double ReadbackMs { get; private set; }
 
-        internal RenderPair(Rect world, int width, int height, int generation, int waterKey)
+        internal RenderPair(Rect world, int width, int height, int generation, int waterKey, bool dry = false)
         {
+            Dry = dry;
             World = world;
             Width = width;
             Height = height;
@@ -35,12 +42,13 @@ namespace Minimap
             Done = false;
             With = null;
             Without = null;
+            Lava = null;
         }
 
         internal void AddReadbackMs(double ms) => ReadbackMs += ms;
 
         internal bool SameView(RenderPair other) =>
-            World == other.World && Width == other.Width && Height == other.Height;
+            Dry == other.Dry && World == other.World && Width == other.Width && Height == other.Height;
     }
 
     /// <summary>

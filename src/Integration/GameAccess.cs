@@ -56,6 +56,7 @@ namespace Minimap
         internal const string CoverFeature = "trees and structures on the map";
         internal const string FullMapZoomFeature = "pausing swing pitch and gamepad look while the full map is up";
         internal const string SceneRenderFeature = "real trees and structures, and the satellite style";
+        internal const string MovingLavaFeature = "smooth rising and falling lava in the Drawn and Satellite styles";
 
         /// <summary>The game's pitch check, a compiler-named local function of PlayerInput.Update (its number changes between builds).</summary>
         internal const string CanChangePitchPrefix = "<Update>g__CanChangePitch|";
@@ -140,6 +141,8 @@ namespace Minimap
             new Need("LayerSettings", "ItemsLayer", Kind.Property, SceneRenderFeature),
             new Need("LayerSettings", "IceBlockLayer", Kind.Property, SceneRenderFeature),
             new Need("LayerSettings", "TrafficVehiclesMask", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "TerrainMask", Kind.Property, SceneRenderFeature),
+            new Need("LevelHazardHeightController", null, Kind.Type, MovingLavaFeature),
         };
 
         private static readonly List<string> _missing = new List<string>();

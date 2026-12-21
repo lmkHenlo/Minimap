@@ -11,7 +11,7 @@ namespace Minimap
     internal static class RenderCache
     {
         /// <summary>Raise when the look of a render changes (camera, light or cut-out), so old files are not reused.</summary>
-        internal const int RenderVersion = 1;
+        internal const int RenderVersion = 2;
 
         internal const string SatellitePart = "satellite";
         internal const string CutoutPart = "cutout";
