@@ -50,6 +50,15 @@ namespace Minimap
                         Found.Add(r);
         }
 
+        /// <summary>Whether the surfaces are on any of these layers.</summary>
+        internal static bool IsOn(int mask)
+        {
+            foreach (MeshRenderer r in Current)
+                if (r != null && (mask & (1 << r.gameObject.layer)) != 0)
+                    return true;
+            return false;
+        }
+
         /// <summary>A layer no name is given to, from the top down; -1 if every one is named.</summary>
         internal static int SpareLayer(Func<int, string> nameOf)
         {

@@ -44,23 +44,26 @@ namespace Minimap
             Same(drawn.Length, cutout.Length, output.Length);
             for (int i = 0; i < drawn.Length; i++)
             {
-                Color32 d = drawn[i];
-                Color32 c = cutout[i];
-                int a = c.a;
-                int cr = c.r, cg = c.g, cb = c.b;
-                if (night)
-                {
-                    cr = Shade(cr);
-                    cg = Shade(cg);
-                    cb = Shade(cb);
-                }
-                int ia = 255 - a;
-                output[i] = new Color32(
-                    (byte)((d.r * ia + cr * a + 127) / 255),
-                    (byte)((d.g * ia + cg * a + 127) / 255),
-                    (byte)((d.b * ia + cb * a + 127) / 255),
-                    255);
+                output[i] = Over(drawn[i], cutout[i], night);
             }
+        }
+
+        /// <summary>One pixel of <see cref="ComposeDrawn"/>: <paramref name="c"/> over <paramref name="d"/> by its alpha.</summary>
+        internal static Color32 Over(Color32 d, Color32 c, bool night)
+        {
+            int a = c.a, ia = 255 - a;
+            int cr = c.r, cg = c.g, cb = c.b;
+            if (night)
+            {
+                cr = Shade(cr);
+                cg = Shade(cg);
+                cb = Shade(cb);
+            }
+            return new Color32(
+                (byte)((d.r * ia + cr * a + 127) / 255),
+                (byte)((d.g * ia + cg * a + 127) / 255),
+                (byte)((d.b * ia + cb * a + 127) / 255),
+                255);
         }
 
         /// <summary>

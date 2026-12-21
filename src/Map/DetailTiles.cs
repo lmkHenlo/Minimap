@@ -172,12 +172,15 @@ namespace Minimap
                 Wanted.RemoveRange(WantedLimit, Wanted.Count - WantedLimit);
 
             // Draw what is ready (including tiles from an older water level, until their replacement is done).
+            // Where the whole-hole map follows moving lava by itself, a styled tile of another level would hide that.
             int frame = Time.frameCount;
+            bool follows = MapBuilder.FollowsLava && CurrentTileView() != MapView.Plain;
             foreach (TileKey key in Wanted)
                 if (Tiles.TryGet(key, out Tile tile))
                 {
                     tile.WantedFrame = frame;
-                    Shown.Add(tile);
+                    if (ShowTile(follows, tile.WaterKey == water))
+                        Shown.Add(tile);
                 }
             // Samples are only worth keeping for tiles in view.
             foreach (Tile t in Tiles.Values)
@@ -188,8 +191,8 @@ namespace Minimap
                     t.Cover = null;
                     t.CoverTop = null;
                 }
-            if (building || _failedGeneration == HoleContext.Generation)
-                return;
+            if (building || _failedGeneration == HoleContext.Generation || (follows && MapBuilder.WaterMoving))
+                return; // (moving lava: each tile would be out of date before it was done)
 
             Budget.Restart();
             float budgetMs = TileGrid.TileBudgetMs(Settings.MapBudgetMs.Value, _frameMs);
@@ -300,6 +303,9 @@ namespace Minimap
             }
             return false;
         }
+
+        /// <summary>Whether a finished tile is drawn: always at the current level, and at an older one unless the whole-hole map follows the lava.</summary>
+        internal static bool ShowTile(bool mapFollowsLava, bool currentLevel) => currentLevel || !mapFollowsLava;
 
         /// <summary>Whether a tile drawn with <paramref name="jobStyleKey"/> may be kept and saved under a grid keyed by <paramref name="gridStyleKey"/>.</summary>
         internal static bool MaySaveTile(int jobStyleKey, int gridStyleKey) => jobStyleKey == gridStyleKey;

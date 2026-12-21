@@ -213,6 +213,12 @@ namespace Minimap
         /// <summary>Whether the sample arrays exist yet (a new raster makes them on first use).</summary>
         internal bool SamplesReady => _sampled != null;
 
+        /// <summary>Whether <see cref="WetOrOffTerrain"/> matches the picture last coloured (not while one is being coloured).</summary>
+        internal bool ShoreReady => _composed && _class != null;
+
+        /// <summary>Whether the picture last coloured shows water or lava at pixel <paramref name="i"/>, or there is no terrain there.</summary>
+        internal bool WetOrOffTerrain(int i) => _class[i] >= WaterClass || _class[i] == NoTerrain;
+
         /// <summary>A worker is composing with this raster: don't start another job on it until it lets go.</summary>
         internal bool Busy => Volatile.Read(ref _busy) != 0;
 

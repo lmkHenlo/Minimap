@@ -247,6 +247,11 @@ namespace Minimap
             foreach (RenderPair pair in InFlight)
                 pair.Fail();
             InFlight.Clear();
+            if (_roofs != null && _roofs.Generation != HoleContext.Generation)
+            {
+                _roofs.Cancel();
+                _roofs = null;
+            }
         }
 
         /// <summary>Drops everything and destroys the camera (when the plugin is unloaded). Readbacks still landing release their own textures.</summary>

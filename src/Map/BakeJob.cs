@@ -297,6 +297,7 @@ namespace Minimap
     internal static class MipChain
     {
         private const int BlockShift = 5; // 32 px blocks
+        internal const int BlockSize = 1 << BlockShift;
 
         internal static int BlocksAcross(int size) => (size + (1 << BlockShift) - 1) >> BlockShift;
 

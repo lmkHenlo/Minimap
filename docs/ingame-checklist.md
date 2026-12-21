@@ -186,6 +186,10 @@ With `DebugDumpKey` set:
 - [ ] Plain looks the same as 0.1.0.
 - [ ] The look is the same at any time of day, in any weather, and on a night hole (Drawn objects darkened to match the map; Satellite stays daylit).
 - [ ] Zoomed in on Drawn and Satellite, the tiles are sharp and match the whole-hole map.
+- [ ] Roofs: on Arena and Pendulum, Satellite and Drawn show the ground below the ceiling, lava included; on Brimstone, the ground below the castle spans and rock arches. The log says `Looking under the roofs on ...` once a hole, with how much of the map is covered.
+- [ ] Bridges and raised platforms you play on still show, on every course, and buildings, trees and rocks in the open look as before. No visible rim where a roof was cut.
+- [ ] Moving lava (Pendulum): in Satellite and Drawn the shoreline moves smoothly up and down; towers and rocks that stand above it stay. About a second after it stops the view is rendered again without a visible jump.
+- [ ] Moving lava zoomed in close: no sharp tile with an old lava level is left over the moving lava; the tiles come back after it stops.
 - [ ] Satellite tile edges: no visible seams in shadows or detail at the closest zoom.
 - [ ] Zoomed in close on Drawn/Satellite: tiles fill in reasonably quickly; panning back over seen areas is quick.
 - [ ] The render comes out the right way up (north at the top, matches the drawn map).
