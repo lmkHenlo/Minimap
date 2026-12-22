@@ -29,6 +29,7 @@ namespace Minimap
         private readonly int _terrain;
         private readonly List<Vector3> _seeds;
         private readonly float _water;
+        private readonly Vector2[][] _boundary;
         private readonly IEnumerator<bool> _steps;
         private readonly Stopwatch _budget = new Stopwatch();
         private readonly Stopwatch _total = Stopwatch.StartNew();
@@ -52,7 +53,8 @@ namespace Minimap
         /// <param name="raised">The layers of the pieces of ground laid over the terrain (platforms, bridges, some rocks).</param>
         /// <param name="terrain">The terrain's layers.</param>
         /// <param name="top">The height to look down from (the overhead camera's).</param>
-        internal RoofScan(int generation, Rect world, int solid, int raised, int terrain, float top, List<Vector3> seeds, float water)
+        internal RoofScan(int generation, Rect world, int solid, int raised, int terrain, float top, List<Vector3> seeds, float water,
+                          IReadOnlyList<IReadOnlyList<Vector2>> boundary)
         {
             Generation = generation;
             float cell = CellFor(world.width, world.height);
@@ -64,6 +66,10 @@ namespace Minimap
             _terrain = terrain;
             _seeds = seeds;
             _water = water;
+            // Copied: the hole's own lists are refilled on the main thread.
+            _boundary = new Vector2[boundary?.Count ?? 0][];
+            for (int k = 0; k < _boundary.Length; k++)
+                _boundary[k] = new List<Vector2>(boundary[k]).ToArray();
             _steps = Steps().GetEnumerator();
         }
 
@@ -202,7 +208,7 @@ namespace Minimap
 
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                try { Roofs = RoofPlan.Make(_columns, _seeds, _water); }
+                try { Roofs = RoofPlan.Make(_columns, _seeds, _water, _boundary); }
                 catch (Exception e) { _planError = e; }
                 finally { _planned = true; }
             });

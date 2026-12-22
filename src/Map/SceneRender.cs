@@ -229,7 +229,7 @@ namespace Minimap
                 if (HoleContext.Tee.HasValue)
                     ground.Add(HoleContext.Tee.Value);
                 _roofs = new RoofScan(generation, HoleContext.BoundsWorld, cover.Solid, cover.Raised, SceneLayers.TerrainMask(),
-                                      HoleContext.Cup.y + CameraHeight - 1f, ground, HoleContext.WaterHeight);
+                                      HoleContext.Cup.y + CameraHeight - 1f, ground, HoleContext.WaterHeight, HoleContext.Polygons);
             }
             if (_roofs.Done)
                 return true;

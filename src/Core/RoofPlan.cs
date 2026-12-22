@@ -17,9 +17,12 @@ namespace Minimap
         internal readonly byte[] Cut;
         /// <summary>The world heights the view is cut at.</summary>
         internal readonly float[] Heights;
+        /// <summary>The play boundary: nothing outside it is cut open. Null when it isn't known.</summary>
+        private readonly Vector2[][] _boundary;
 
-        internal RoofMap(Vector2 origin, float cell, int columns, int rows, byte[] cut, float[] heights)
+        internal RoofMap(Vector2 origin, float cell, int columns, int rows, byte[] cut, float[] heights, Vector2[][] boundary = null)
         {
+            _boundary = boundary != null && boundary.Length > 0 ? boundary : null;
             Origin = origin;
             Cell = cell;
             Columns = columns;
@@ -97,14 +100,44 @@ namespace Minimap
                 column[x] = c < 0 || c >= Columns ? -1 : c;
             }
             byte want = (byte)(index + 1);
+            var inside = new bool[w];
+            var crossings = new List<float>();
             for (int y = area.yMin; y < area.yMax; y++)
             {
                 int cy = Mathf.FloorToInt((world.yMin + (y + 0.5f) * world.height / h - Origin.y) / Cell);
                 if (cy < 0 || cy >= Rows) continue;
                 int row = y * w, from = (y - area.yMin) * area.width - area.xMin, crow = cy * Columns;
+                if (_boundary != null)
+                    Inside(_boundary, world.yMin + (y + 0.5f) * world.height / h, world.xMin, world.width / w, inside, crossings);
                 for (int x = area.xMin; x < area.xMax; x++)
-                    if (column[x] >= 0 && Cut[crow + column[x]] == want)
+                    if ((_boundary == null || inside[x]) && column[x] >= 0 && Cut[crow + column[x]] == want)
                         into[row + x] = cut[from + x];
+            }
+        }
+
+        /// <summary>
+        /// Marks which points of a row at height <paramref name="z"/> are inside the outlines (even-odd, as the drawn map
+        /// has it): the middles of steps of <paramref name="step"/> from <paramref name="x0"/>.
+        /// </summary>
+        internal static void Inside(Vector2[][] outlines, float z, float x0, float step, bool[] inside, List<float> crossings)
+        {
+            crossings.Clear();
+            foreach (Vector2[] line in outlines)
+                for (int k = 0; k < line.Length; k++)
+                {
+                    Vector2 a = line[k], b = line[(k + 1) % line.Length];
+                    if ((a.y > z) != (b.y > z))
+                        crossings.Add(a.x + (z - a.y) / (b.y - a.y) * (b.x - a.x));
+                }
+            crossings.Sort();
+            int next = 0;
+            bool now = false;
+            for (int x = 0; x < inside.Length; x++)
+            {
+                float at = x0 + (x + 0.5f) * step;
+                for (; next < crossings.Count && crossings[next] <= at; next++)
+                    now = !now;
+                inside[x] = now;
             }
         }
     }
@@ -197,9 +230,10 @@ namespace Minimap
         private const byte None = 255;
 
         /// <summary>The cuts for a hole, or null if nothing is covered. <paramref name="seeds"/>: known points on the ground (tee, cup).</summary>
-        internal static RoofMap Make(RoofColumns c, IReadOnlyList<Vector3> seeds, float waterLevel)
+        internal static RoofMap Make(RoofColumns c, IReadOnlyList<Vector3> seeds, float waterLevel, Vector2[][] boundary = null)
         {
             int n = c.Columns * c.Rows;
+            bool[] play = InPlay(c, boundary);
             byte[] shown = Choose(c, seeds, out bool[] walked);
 
             // The ground of each cell: the surface shown, or under a solid thing nothing walks on, what it stands on.
@@ -214,7 +248,7 @@ namespace Minimap
             for (int i = 0; i < n; i++)
             {
                 int k = shown[i];
-                if (k == None || k == 0)
+                if (k == None || k == 0 || !play[i])
                     continue;
                 covered[i] = true;
                 float ground = c.Surface[i * L + k], under = c.Under[i * L + k];
@@ -241,7 +275,39 @@ namespace Minimap
             cut = Widen(c, shown, cut, heights);
             ReachOut(c, shown, cut, heights, waterLevel);
             KeepOffRims(c, floor, cut, heights);
-            return new RoofMap(c.Origin, c.Cell, c.Columns, c.Rows, cut, heights);
+            for (int i = 0; i < n; i++)
+                if (!play[i])
+                    cut[i] = 0;
+            return new RoofMap(c.Origin, c.Cell, c.Columns, c.Rows, cut, heights, boundary);
+        }
+
+        /// <summary>
+        /// The cells in play: inside the boundary or right beside it (the exact line is kept to when blending). Walls,
+        /// towers and cliffs past it are only scenery, and cut open they would show torn, hollow shells. All of them when
+        /// there is no boundary.
+        /// </summary>
+        private static bool[] InPlay(RoofColumns c, Vector2[][] boundary)
+        {
+            var play = new bool[c.Columns * c.Rows];
+            bool any = boundary != null && boundary.Length > 0;
+            if (!any)
+            {
+                for (int i = 0; i < play.Length; i++)
+                    play[i] = true;
+                return play;
+            }
+            var row = new bool[c.Columns];
+            var crossings = new List<float>();
+            for (int y = 0; y < c.Rows; y++)
+            {
+                RoofMap.Inside(boundary, c.Origin.y + (y + 0.5f) * c.Cell, c.Origin.x, c.Cell, row, crossings);
+                for (int x = 0; x < c.Columns; x++)
+                    if (row[x])
+                        for (int yy = Mathf.Max(0, y - 1); yy <= Mathf.Min(c.Rows - 1, y + 1); yy++)
+                        for (int xx = Mathf.Max(0, x - 1); xx <= Mathf.Min(c.Columns - 1, x + 1); xx++)
+                            play[yy * c.Columns + xx] = true;
+            }
+            return play;
         }
 
         /// <summary>The layer of each cell the map should show, or 255 where nothing was found.</summary>

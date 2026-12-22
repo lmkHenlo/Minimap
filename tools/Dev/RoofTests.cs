@@ -210,6 +210,18 @@ namespace Minimap.Dev
                 Check(c.Has(0, 70.1f) && !c.Has(0, 40f), "roofs: and is known from then on");
             }
 
+            // Only inside the play boundary: a tower's roof past it stays whole, and the cut ends exactly at the line.
+            {
+                Vector2[][] line = { new[] { new Vector2(2f, 2f), new Vector2(20.5f, 2f), new Vector2(20.5f, 38f), new Vector2(2f, 38f) } };
+                RoofMap fenced = RoofPlan.Make(RoofGrid(40, (x, y, s) => { s.Add((30f, float.NaN)); s.Add((0f, 28f)); }), tee, -50f, line);
+                Check(fenced != null && fenced.CutAt(10.5f, 20.5f) != 0 && fenced.CutAt(25.5f, 20.5f) == 0, "roofs: nothing past the play boundary is opened");
+                var picture = new Color32[80 * 80];
+                var opened = new Color32[80 * 80];
+                for (int i = 0; i < opened.Length; i++) opened[i] = new Color32(200, 0, 0, 255);
+                fenced.Blend(0, new Rect(0f, 0f, 40f, 40f), 80, 80, new RectInt(0, 0, 80, 80), opened, picture);
+                Check(picture[40 * 80 + 40].r == 200 && picture[40 * 80 + 41].r == 0 && picture[40 * 80 + 4].r == 200 && picture[40 * 80 + 3].r == 0, "roofs: and the opening ends at the line, to the pixel");
+            }
+
             // A pair rendered in parts is done only when all of them are in, and never once dropped.
             var parts = new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0) { PartsLeft = 2 };
             SceneRender.PartDone(parts);
