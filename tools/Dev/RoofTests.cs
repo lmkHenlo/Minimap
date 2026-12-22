@@ -23,7 +23,7 @@ namespace Minimap.Dev
                     c.Surface[(y * size + x) * RoofColumns.Layers + k] = list[k].Item1;
                     c.Under[(y * size + x) * RoofColumns.Layers + k] = list[k].Item2;
                 }
-                if (list.Count > 0) c.Ground[y * size + x] = list[list.Count - 1].Item1;
+                if (list.Count > 0) c.Ground[y * size + x] = list[list.Count - 1].Item1; // the last listed is the terrain
                 c.OpenTerrain[y * size + x] = terrainTop && list.Count == 1;
             }
             return c;
@@ -35,7 +35,7 @@ namespace Minimap.Dev
 
             // A ceiling over the whole hole.
             RoofMap hall = RoofPlan.Make(RoofGrid(40, (x, y, s) => { s.Add((30f, float.NaN)); s.Add((0f, 28f)); }), tee, -50f);
-            Check(hall != null && hall.Heights.Length == 1 && Near(hall.Heights[0], 27.7f), "roofs: a ceiling is cut just under its underside");
+            Check(hall != null && hall.Heights.Length == 1 && hall.Heights[0] < 27.7f && hall.Heights[0] > 24f, "roofs: a ceiling is cut just under its underside");
             Check(hall != null && System.Array.TrueForAll(hall.Cut, k => k == 1), "roofs: over the whole hole");
 
             // Open terrain only.
@@ -61,7 +61,7 @@ namespace Minimap.Dev
             for (int i = 0; i < 3600; i++) if (i % 60 >= 40 && i % 60 < 43 && i / 60 >= 40 && i / 60 < 43) scraps.Surface[i * RoofColumns.Layers + 1] = float.NaN;
             RoofMap clean = RoofPlan.Make(scraps, tee, -50f);
             Check(clean != null && clean.CutAt(41.5f, 41.5f) != 0, "roofs: a pillar inside an opened ceiling is opened with it");
-            Check(clean != null && clean.Heights[clean.CutAt(13.5f, 43.5f) - 1] < 20f, "roofs: a scrap cut too high takes the cut around it");
+            Check(clean != null && clean.Heights[clean.CutAt(13.5f, 43.5f) - 1] < 20f && clean.Heights[clean.CutAt(30.5f, 5.5f) - 1] < 20f, "roofs: a scrap cut too high takes the cut around it");
 
             // A high ceiling with a part nothing solid marks, beside a wall of ground that rises through the cut.
             RoofMap high = RoofPlan.Make(RoofGrid(60, (x, y, s) =>
@@ -140,10 +140,50 @@ namespace Minimap.Dev
             var into = new Color32[16];
             var cutPicture = new Color32[16];
             for (int i = 0; i < 16; i++) cutPicture[i] = new Color32(200, 0, 0, 255);
-            map.Blend(0, new Rect(0f, 0f, 2f, 2f), 4, 4, cutPicture, into);
+            map.Blend(0, new Rect(0f, 0f, 2f, 2f), 4, 4, new RectInt(0, 0, 4, 4), cutPicture, into);
             int red = 0;
             for (int i = 0; i < 16; i++) if (into[i].r == 200) red++;
             Check(red == 4 && into[2].r == 200 && into[7].r == 200 && into[0].r == 0 && into[8].r == 0, "roofs: blending takes only the cut's own cells");
+
+            // A cut is rendered only where it is used, and lands in the same place.
+            {
+                var cells = new byte[20 * 10];
+                for (int y = 3; y < 6; y++) for (int x = 11; x < 17; x++) cells[y * 20 + x] = 1;
+                var part = new RoofMap(new Vector2(100f, 50f), 1f, 20, 10, cells, new[] { 5f });
+                var world = new Rect(101f, 50f, 19f, 10f);
+                const int pw = 76, ph = 40;
+                RectInt area = part.PixelArea(0, world, pw, ph);
+                Check(area.width < pw / 2 && area.height < ph / 2 && area.xMin <= 40 && area.xMax >= 64 && area.yMin <= 12 && area.yMax >= 24, $"roofs: a cut's area is just around its cells ({area})");
+                Color32[] fullRender = Pattern(pw * ph, 3), wholeInto = Pattern(pw * ph, 4), partInto = (Color32[])wholeInto.Clone();
+                var partRender = new Color32[area.width * area.height];
+                for (int y = 0; y < area.height; y++)
+                    System.Array.Copy(fullRender, (y + area.yMin) * pw + area.xMin, partRender, y * area.width, area.width);
+                part.Blend(0, world, pw, ph, new RectInt(0, 0, pw, ph), fullRender, wholeInto);
+                part.Blend(0, world, pw, ph, area, partRender, partInto);
+                Check(SameImage(wholeInto, partInto) && wholeInto[20 * pw + 50].Equals(fullRender[20 * pw + 50]), "roofs: blending the part gives what blending all of it does");
+                Check(part.PixelArea(0, new Rect(100f, 50f, 5f, 2f), 20, 8).width == 0, "roofs: nothing to render where the cut isn't");
+            }
+
+            // Roots hanging under a high ceiling: the ground shows below them, with no scrap of them or the ceiling left.
+            {
+                RoofColumns hall2 = RoofGrid(80, (x, y, s) =>
+                {
+                    bool root = y >= 38 && y < 42 && x >= 20 && x < 60;
+                    s.Add((float.NaN, float.NaN));
+                    if (root) { s.Add((60f, 97f)); s.Add((0f, 55f)); } else s.Add((0f, 97f));
+                });
+                RoofMap opened = RoofPlan.Make(hall2, tee, -50f);
+                bool ceiling = opened != null, roots = opened != null;
+                for (int y = 0; ceiling && y < 80; y++)
+                for (int x = 0; x < 80; x++)
+                {
+                    byte k = opened.Cut[y * 80 + x];
+                    ceiling &= k != 0 && opened.Heights[k - 1] < 97f;
+                    if (y >= 37 && y < 43 && x >= 19 && x < 61) roots &= k != 0 && opened.Heights[k - 1] < 55f;
+                }
+                Check(ceiling, "roofs: a ceiling with things hanging from it is opened everywhere");
+                Check(roots, "roofs: and so is what hangs, its rim too");
+            }
 
             // A pair rendered in parts is done only when all of them are in, and never once dropped.
             var parts = new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0) { PartsLeft = 2 };

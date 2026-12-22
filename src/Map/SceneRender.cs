@@ -175,10 +175,23 @@ namespace Minimap
             internal readonly int Cut;
             internal readonly RoofMap Roofs;
             internal readonly bool LavaOnly;
+            /// <summary>The part of the pair's picture it covers.</summary>
+            internal readonly RectInt Area;
             internal Color32[] With, Without;
+
+            /// <summary>That part's place in the world.</summary>
+            internal Rect World
+            {
+                get
+                {
+                    float x = Pair.World.width / Pair.Width, y = Pair.World.height / Pair.Height;
+                    return new Rect(Pair.World.xMin + Area.x * x, Pair.World.yMin + Area.y * y, Area.width * x, Area.height * y);
+                }
+            }
 
             internal Part(RenderPair pair, int cut = -1, RoofMap roofs = null, bool lavaOnly = false)
             {
+                Area = cut < 0 ? new RectInt(0, 0, pair.Width, pair.Height) : roofs.PixelArea(cut, pair.World, pair.Width, pair.Height);
                 Pair = pair;
                 Cut = cut;
                 Roofs = roofs;
@@ -193,7 +206,11 @@ namespace Minimap
             RoofMap roofs = _roofs?.Roofs;
             if (roofs != null)
                 foreach (int k in roofs.UsedIn(pair.World))
-                    Parts.Enqueue(new Part(pair, k, roofs));
+                {
+                    var part = new Part(pair, k, roofs);
+                    if (part.Area.width > 0 && part.Area.height > 0)
+                        Parts.Enqueue(part);
+                }
             if (pair.Dry)
                 Parts.Enqueue(new Part(pair, lavaOnly: true));
             pair.PartsLeft = Parts.Count;
@@ -307,18 +324,18 @@ namespace Minimap
                 without = part.LavaOnly ? 0 : without & ~(1 << lavaLayer);
             }
 
-            Camera cam = CameraFor(pair.World, part.Cut < 0 ? float.NaN : part.Roofs.Heights[part.Cut]);
+            Camera cam = CameraFor(part.World, part.Cut < 0 ? float.NaN : part.Roofs.Heights[part.Cut]);
             RenderTexture withRt = null, withoutRt = null;
             try
             {
-                withRt = NewTarget(pair.Width, pair.Height);
+                withRt = NewTarget(part.Area.width, part.Area.height);
                 if (!RenderPipeline.SupportsRenderRequest(cam, new RenderPipeline.StandardRequest { destination = withRt }))
                 {
                     StopCurrent();
                     Disable("Overhead renders aren't supported here, so the map shows the plain drawn style.");
                     return;
                 }
-                withoutRt = NewTarget(pair.Width, pair.Height);
+                withoutRt = NewTarget(part.Area.width, part.Area.height);
                 // Both in the same frame under the same light, so animated shaders can't show up as a difference.
                 using (new FixedLight())
                 using (lavaLayer < 0 ? null : new LavaSurface.OnLayer(lavaLayer))
@@ -391,7 +408,8 @@ namespace Minimap
                     data = request.GetData<Color32>();
                     length = data.Length;
                 }
-                switch (OnLanded(failed, stale, error, length, pair.Width * pair.Height))
+                int expected = part.Area.width * part.Area.height;
+                switch (OnLanded(failed, stale, error, length, expected))
                 {
                     case Readback.Ignore:
                         InFlight.Remove(pair); // cleared, replaced or abandoned while in flight: never copied or shown
@@ -409,10 +427,10 @@ namespace Minimap
                         return;
                     case Readback.WrongSize:
                         Drop(pair);
-                        Disable($"An overhead render came back the wrong size ({length} pixels for {pair.Width} x {pair.Height}), so the map shows the plain drawn style.");
+                        Disable($"An overhead render came back the wrong size ({length} pixels for {part.Area.width} x {part.Area.height}), so the map shows the plain drawn style.");
                         return;
                 }
-                var px = new Color32[pair.Width * pair.Height];
+                var px = new Color32[expected];
                 data.CopyTo(px);
                 if (with)
                     part.With = px;
@@ -459,8 +477,8 @@ namespace Minimap
                     }
                     else
                     {
-                        part.Roofs.Blend(part.Cut, pair.World, pair.Width, pair.Height, part.With, with);
-                        part.Roofs.Blend(part.Cut, pair.World, pair.Width, pair.Height, part.Without, without);
+                        part.Roofs.Blend(part.Cut, pair.World, pair.Width, pair.Height, part.Area, part.With, with);
+                        part.Roofs.Blend(part.Cut, pair.World, pair.Width, pair.Height, part.Area, part.Without, without);
                     }
                     PartDone(pair);
                 }

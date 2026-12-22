@@ -20,11 +20,11 @@ namespace Minimap
         /// <summary>Most cells in the grid; bigger holes get bigger cells.</summary>
         private const float MaxCells = 400000f;
         /// <summary>Most surfaces looked through at one cell (touching ones are passed over, not kept).</summary>
-        private const int MaxDepth = 10;
+        private const int MaxDepth = 12;
         private const float Reach = 1000f, Below = 0.05f, Above = 0.2f;
 
         private readonly RoofColumns _columns;
-        private readonly QueryParameters _query;
+        private readonly QueryParameters _query, _terrainOnly;
         private readonly float _top;
         private readonly int _terrain;
         private readonly List<Vector3> _seeds;
@@ -57,6 +57,7 @@ namespace Minimap
             float cell = CellFor(world.width, world.height);
             _columns = new RoofColumns(world.min, cell, Mathf.Max(1, Mathf.CeilToInt(world.width / cell)), Mathf.Max(1, Mathf.CeilToInt(world.height / cell)));
             _query = new QueryParameters(solid | terrain, false, QueryTriggerInteraction.Ignore, false);
+            _terrainOnly = new QueryParameters(terrain, false, QueryTriggerInteraction.Ignore, false);
             _top = top;
             _terrain = terrain;
             _seeds = seeds;
@@ -113,6 +114,14 @@ namespace Minimap
             var found = new List<int>();
             var next = new List<int>();
 
+            // The terrain first, on its own: whatever is tangled above it (roots, rubble), the ground is known.
+            foreach (bool _ in Cast(active, from, null, (cell, hit) =>
+            {
+                if (hit.colliderEntityId.IsValid())
+                    _columns.Ground[cell] = hit.point.y;
+            }, terrainOnly: true))
+                yield return true;
+
             for (int depth = 0; depth < MaxDepth && active.Count > 0; depth++)
             {
                 found.Clear();
@@ -123,7 +132,6 @@ namespace Minimap
                         return;
                     float y = hit.point.y;
                     bool terrain = (_terrain & (1 << hit.collider.gameObject.layer)) != 0;
-                    _columns.Ground[cell] = y; // the lowest so far
                     last[cell] = terrain;
                     from[cell] = y;
                     found.Add(cell);
@@ -153,13 +161,32 @@ namespace Minimap
                             _columns.Under[m] = under;
                         }
                         from[cell] = y - Below;
-                        if (!last[cell] && kept[cell] < RoofColumns.Layers)
+                        if (!last[cell] && kept[cell] < RoofColumns.Layers - 1)
                             next.Add(cell);
                     }))
                         yield return true;
                 }
                 (active, next) = (next, active);
             }
+
+            // Where the look down ended before the terrain, the terrain takes the last place, kept free for it.
+            found.Clear();
+            for (int i = 0; i < n; i++)
+                if (kept[i] > 0 && !last[i] && !float.IsNegativeInfinity(_columns.Ground[i]))
+                {
+                    from[i] = _columns.Ground[i];
+                    found.Add(i);
+                }
+            foreach (bool _ in Cast(found, from, _top, (cell, hit) =>
+            {
+                float under = hit.colliderEntityId.IsValid() ? hit.point.y : float.NaN;
+                if (!(under - from[cell] >= RoofPlan.MinClearance))
+                    return;
+                int m = cell * RoofColumns.Layers + kept[cell];
+                _columns.Surface[m] = from[cell];
+                _columns.Under[m] = under;
+            }))
+                yield return true;
 
             ThreadPool.QueueUserWorkItem(_ =>
             {
@@ -174,8 +201,9 @@ namespace Minimap
         }
 
         /// <summary>One ray per cell, down from its start height (or up from it, as far as <paramref name="upTo"/>), read back in order.</summary>
-        private IEnumerable<bool> Cast(List<int> cells, float[] from, float? upTo, Action<int, RaycastHit> read)
+        private IEnumerable<bool> Cast(List<int> cells, float[] from, float? upTo, Action<int, RaycastHit> read, bool terrainOnly = false)
         {
+            QueryParameters query = terrainOnly ? _terrainOnly : _query;
             for (int start = 0; start < cells.Count; start += BatchSize)
             {
                 int count = Math.Min(BatchSize, cells.Count - start);
@@ -185,8 +213,8 @@ namespace Minimap
                     float x = _columns.Origin.x + (cell % _columns.Columns + 0.5f) * _columns.Cell;
                     float z = _columns.Origin.y + (cell / _columns.Columns + 0.5f) * _columns.Cell;
                     _rays[k] = upTo.HasValue
-                        ? new RaycastCommand(new Vector3(x, from[cell] + Above, z), Vector3.up, _query, Mathf.Max(0.01f, upTo.Value - from[cell]))
-                        : new RaycastCommand(new Vector3(x, from[cell], z), Vector3.down, _query, Reach);
+                        ? new RaycastCommand(new Vector3(x, from[cell] + Above, z), Vector3.up, query, Mathf.Max(0.01f, upTo.Value - from[cell]))
+                        : new RaycastCommand(new Vector3(x, from[cell], z), Vector3.down, query, Reach);
                     if (k % CheckEvery == CheckEvery - 1 && OutOfTime)
                         yield return true;
                 }

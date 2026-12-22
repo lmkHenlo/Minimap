@@ -54,13 +54,42 @@ namespace Minimap
         }
 
         /// <summary>
-        /// Puts the pixels cut at height <paramref name="index"/> from a render cut there into the picture. Both show
-        /// <paramref name="world"/> at w x h, bottom row first. A null layer is skipped.
+        /// The part of a w x h picture of <paramref name="world"/> that the cells cut at height <paramref name="index"/>
+        /// lie in; empty when there are none. Only this much needs rendering for that cut.
         /// </summary>
-        internal void Blend(int index, Rect world, int w, int h, Color32[] cut, Color32[] into)
+        internal RectInt PixelArea(int index, Rect world, int w, int h)
         {
-            if (cut.Length != w * h || into.Length != w * h)
-                throw new ArgumentException("The renders must be the same size.");
+            int x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1;
+            byte want = (byte)(index + 1);
+            // Only the picture's own cells: a detail tile covers a few hundred of a hole's many thousands.
+            int fromX = Mathf.Max(0, Mathf.FloorToInt((world.xMin - Origin.x) / Cell)), toX = Mathf.Min(Columns - 1, Mathf.FloorToInt((world.xMax - Origin.x) / Cell));
+            int fromY = Mathf.Max(0, Mathf.FloorToInt((world.yMin - Origin.y) / Cell)), toY = Mathf.Min(Rows - 1, Mathf.FloorToInt((world.yMax - Origin.y) / Cell));
+            for (int y = fromY; y <= toY; y++)
+            for (int x = fromX; x <= toX; x++)
+                if (Cut[y * Columns + x] == want)
+                {
+                    x0 = Math.Min(x0, x);
+                    x1 = Math.Max(x1, x);
+                    y0 = Math.Min(y0, y);
+                    y1 = Math.Max(y1, y);
+                }
+            if (x1 < 0)
+                return default;
+            int left = Mathf.Clamp(Mathf.FloorToInt((Origin.x + x0 * Cell - world.xMin) / world.width * w) - 1, 0, w);
+            int right = Mathf.Clamp(Mathf.CeilToInt((Origin.x + (x1 + 1) * Cell - world.xMin) / world.width * w) + 1, 0, w);
+            int bottom = Mathf.Clamp(Mathf.FloorToInt((Origin.y + y0 * Cell - world.yMin) / world.height * h) - 1, 0, h);
+            int top = Mathf.Clamp(Mathf.CeilToInt((Origin.y + (y1 + 1) * Cell - world.yMin) / world.height * h) + 1, 0, h);
+            return right <= left || top <= bottom ? default : new RectInt(left, bottom, right - left, top - bottom);
+        }
+
+        /// <summary>
+        /// Puts the pixels cut at height <paramref name="index"/> from a render cut there into the w x h picture of
+        /// <paramref name="world"/>, bottom row first. The render shows just the picture's <paramref name="area"/>.
+        /// </summary>
+        internal void Blend(int index, Rect world, int w, int h, RectInt area, Color32[] cut, Color32[] into)
+        {
+            if (cut.Length != area.width * area.height || into.Length != w * h || area.xMin < 0 || area.yMin < 0 || area.xMax > w || area.yMax > h)
+                throw new ArgumentException("The renders must fit together.");
             var column = new int[w];
             for (int x = 0; x < w; x++)
             {
@@ -68,14 +97,14 @@ namespace Minimap
                 column[x] = c < 0 || c >= Columns ? -1 : c;
             }
             byte want = (byte)(index + 1);
-            for (int y = 0; y < h; y++)
+            for (int y = area.yMin; y < area.yMax; y++)
             {
                 int cy = Mathf.FloorToInt((world.yMin + (y + 0.5f) * world.height / h - Origin.y) / Cell);
                 if (cy < 0 || cy >= Rows) continue;
-                int row = y * w, crow = cy * Columns;
-                for (int x = 0; x < w; x++)
+                int row = y * w, from = (y - area.yMin) * area.width - area.xMin, crow = cy * Columns;
+                for (int x = area.xMin; x < area.xMax; x++)
                     if (column[x] >= 0 && Cut[crow + column[x]] == want)
-                        into[row + x] = cut[row + x];
+                        into[row + x] = cut[from + x];
             }
         }
     }
@@ -95,7 +124,7 @@ namespace Minimap
         internal readonly float[] Surface;
         /// <summary>The underside of whatever is over each surface; not a number for the highest one, or when it is inside something solid.</summary>
         internal readonly float[] Under;
-        /// <summary>The lowest surface found at all, even inside something solid; not a number where there is none.</summary>
+        /// <summary>The terrain's height; negative infinity where there is none.</summary>
         internal readonly float[] Ground;
         /// <summary>Whether the cell's highest surface is the terrain itself.</summary>
         internal readonly bool[] OpenTerrain;
@@ -111,7 +140,7 @@ namespace Minimap
             OpenTerrain = new bool[columns * rows];
             Ground = new float[columns * rows];
             for (int i = 0; i < Ground.Length; i++)
-                Ground[i] = float.NaN;
+                Ground[i] = float.NegativeInfinity;
             for (int i = 0; i < Surface.Length; i++)
                 Surface[i] = Under[i] = float.NaN;
         }
@@ -134,7 +163,9 @@ namespace Minimap
         internal const int MaxCuts = 5;
         /// <summary>How far (metres) above open ground a cut must be to be used there without a roof found.</summary>
         internal const float TallestOutdoors = 45f;
-        private const float UnderRoof = 0.3f, OverGround = 2f, SeedReach = 4f;
+        /// <summary>How far below a roof's underside to cut: more under a high one, which is seldom level across a cell.</summary>
+        private const float UnderRoof = 0.3f, MostUnderRoof = 4f;
+        private const float OverGround = 2f, SeedReach = 4f;
         private const int L = RoofColumns.Layers;
         private const byte None = 255;
 
@@ -155,7 +186,7 @@ namespace Minimap
                     continue;
                 covered[i] = true;
                 float ground = c.Surface[i * L + k], under = c.Under[i * L + k];
-                hi[i] = under - UnderRoof;
+                hi[i] = under - Mathf.Clamp((under - ground) * 0.05f, UnderRoof, MostUnderRoof);
                 lo[i] = Mathf.Min(hi[i], Mathf.Max(ground, Mathf.Min(waterLevel, under - MinClearance)) + OverGround);
             }
             int least = Mathf.CeilToInt(MinArea / (c.Cell * c.Cell));
@@ -359,7 +390,7 @@ namespace Minimap
         /// <summary>
         /// The heights, ascending, that open up the most covered cells: each time the one inside the most ranges still
         /// left (the highest of equals), until <see cref="MaxCuts"/> or until one more would add too little to be worth
-        /// its renders (<paramref name="least"/> cells, or a fiftieth of what is covered).
+        /// its renders (<paramref name="least"/> cells, or half a percent of what is covered).
         /// </summary>
         private static float[] CutHeights(bool[] covered, float[] lo, float[] hi, int least)
         {
@@ -374,7 +405,7 @@ namespace Minimap
                     max = Mathf.Max(max, hi[i]);
                 }
             var heights = new List<float>();
-            least = Mathf.Max(least, left.Count / 50);
+            least = Mathf.Max(least, left.Count / 200);
             if (left.Count == 0)
                 return new float[0];
             // Heights are tried in steps counted down from the highest roof.
@@ -507,15 +538,19 @@ namespace Minimap
         }
 
         /// <summary>
-        /// Where the ground is far below the highest cut, that cut is used although no roof was found: only another part
+        /// Where the ground is far below one of the cuts, the lowest such cut is used although no roof was found: only another part
         /// of the same high ceiling, one with nothing solid to find, could be up there. Trees and towers are not as tall.
         /// </summary>
         private static void ReachOut(RoofColumns c, byte[] shown, byte[] cut, float[] heights, float waterLevel)
         {
-            int top = heights.Length;
             for (int i = 0; i < cut.Length; i++)
-                if (cut[i] == 0 && shown[i] != None && Mathf.Max(c.Surface[i * L + shown[i]], waterLevel) + TallestOutdoors <= heights[top - 1])
-                    cut[i] = (byte)top;
+            {
+                if (cut[i] != 0 || shown[i] == None)
+                    continue;
+                float clear = Mathf.Max(c.Surface[i * L + shown[i]], waterLevel) + TallestOutdoors;
+                for (int k = heights.Length - 1; k >= 0 && heights[k] >= clear; k--) // the lowest: the highest may be level with it
+                    cut[i] = (byte)(k + 1);
+            }
         }
 
         /// <summary>
@@ -539,8 +574,9 @@ namespace Minimap
         }
 
         /// <summary>
-        /// The cuts one cell wider, so a roof's edge (known only to a cell) leaves no rim: only onto cells whose own
-        /// surface is below the cut, where the cut render shows the same thing.
+        /// The cuts a little wider, since an edge is known only to a cell: a roof's one cell, onto cells whose own surface
+        /// is below the cut, where the cut render shows the same thing; and what hangs under a cut ceiling two cells, so
+        /// none of its rim is left.
         /// </summary>
         private static byte[] Widen(RoofColumns c, byte[] shown, byte[] cut, float[] heights)
         {
@@ -549,17 +585,18 @@ namespace Minimap
             for (int x = 0; x < c.Columns; x++)
             {
                 int i = y * c.Columns + x;
-                if (cut[i] != 0 || shown[i] == None)
+                if (shown[i] == None)
                     continue;
                 float own = c.Surface[i * L + shown[i]];
-                for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++)
+                int reach = cut[i] == 0 ? 1 : 2;
+                for (int yy = Mathf.Max(0, y - reach); yy <= Mathf.Min(c.Rows - 1, y + reach); yy++)
+                for (int xx = Mathf.Max(0, x - reach); xx <= Mathf.Min(c.Columns - 1, x + reach); xx++)
                 {
-                    int xx = x + dx, yy = y + dy;
-                    if (xx < 0 || yy < 0 || xx >= c.Columns || yy >= c.Rows)
-                        continue;
                     byte near = cut[yy * c.Columns + xx];
-                    if (near > wide[i] && heights[near - 1] >= own + 0.5f)
+                    if (near == 0)
+                        continue;
+                    if (cut[i] == 0 ? near > wide[i] && heights[near - 1] >= own + 0.5f
+                                    : near < wide[i] && heights[near - 1] >= own + OverGround)
                         wide[i] = near;
                 }
             }
