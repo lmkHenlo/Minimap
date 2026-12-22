@@ -140,7 +140,7 @@ namespace Minimap.Dev
         /// <summary>Which picture each map style shows, and when a finished render is still the one wanted.</summary>
         private static void MapStyleStepTests()
         {
-            // ComposeActionTable: Plain or no renders -> the drawn map; renders not ready -> drawn meanwhile; ready -> compose.
+            // ComposeActionTable: Plain or no renders -> the drawn map; renders not ready -> what is on screen stays; ready -> compose.
             foreach (MapView view in new[] { MapView.Drawn, MapView.Satellite, MapView.Plain })
             foreach (bool ready in new[] { false, true })
             foreach (bool works in new[] { false, true })
@@ -149,6 +149,8 @@ namespace Minimap.Dev
                     : !ready ? ComposeAction.WaitThenCompose : ComposeAction.Compose;
                 Check(MapBuilder.ComposeAction(view, ready, works) == expected,
                       $"style {view}, renders ready {ready}, renders work {works}: {expected}");
+                ComposeAction late = expected == ComposeAction.WaitThenCompose ? ComposeAction.ShowDrawn : expected;
+                Check(MapBuilder.ComposeAction(view, ready, works, gaveUp: true) == late, $"style {view}, renders ready {ready}, work {works}, waited too long: {late}");
             }
 
             // RenderIsCurrent: only a finished pair for this hole and this water level is used.
@@ -172,11 +174,11 @@ namespace Minimap.Dev
             shortLayer.Without = new Color32[7];
             Check(!MapBuilder.RenderIsCurrent(shortLayer, 3, 7), "a render whose layer is the wrong size is not used");
 
-            // DrawnShownDirectly: a new drawn picture goes straight to the screen unless a composed one will replace it.
-            Check(MapBuilder.ShowDrawnNow(ComposeAction.ShowDrawn, true), "Plain or no renders: the drawn picture is shown");
-            Check(MapBuilder.ShowDrawnNow(ComposeAction.WaitThenCompose, true), "renders still coming: the drawn picture is shown meanwhile");
-            Check(!MapBuilder.ShowDrawnNow(ComposeAction.Compose, true), "renders at hand: the shown map stays until the composed one replaces it");
-            Check(MapBuilder.ShowDrawnNow(ComposeAction.Compose, false), "renders at hand but nothing on screen yet: the drawn picture is shown first");
+            // DrawnNeverPeeksThrough: a new drawn picture goes to the screen only when it is what the style shows.
+            Check(MapBuilder.ShowDrawnNow(ComposeAction.ShowDrawn, false), "Plain or no renders: the drawn picture is shown");
+            Check(!MapBuilder.ShowDrawnNow(ComposeAction.WaitThenCompose, false), "renders still coming: the drawn picture is never seen on the way");
+            Check(!MapBuilder.ShowDrawnNow(ComposeAction.Compose, false), "renders at hand: nor before the style is composed");
+            Check(!MapBuilder.ShowDrawnNow(ComposeAction.ShowDrawn, true), "lava drawn live: the drawn picture has its own and stays off");
 
             // ChangedBlocksOnlyOverDrawn: copying only changed blocks is right only over the drawn picture they patch.
             var blocks = new bool[4];

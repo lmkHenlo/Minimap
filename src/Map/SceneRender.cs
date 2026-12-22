@@ -107,6 +107,10 @@ namespace Minimap
         internal static RenderPair RequestDry(Rect world, int w, int h, int generation) =>
             Request(new RenderPair(world, w, h, generation, 0, dry: true));
 
+        /// <summary>Like <see cref="Request(Rect, int, int, int, int)"/>, without the lava (or water) that rises and falls here.</summary>
+        internal static RenderPair RequestWithoutLava(Rect world, int w, int h, int generation, int waterKey) =>
+            Request(new RenderPair(world, w, h, generation, waterKey, dry: true, skipLava: true));
+
         private static RenderPair Request(RenderPair pair)
         {
             int w = pair.Width, h = pair.Height;
@@ -211,7 +215,7 @@ namespace Minimap
                     if (part.Area.width > 0 && part.Area.height > 0)
                         Parts.Enqueue(part);
                 }
-            if (pair.Dry)
+            if (pair.Dry && !pair.SkipLava)
                 Parts.Enqueue(new Part(pair, lavaOnly: true));
             pair.PartsLeft = Parts.Count;
         }
@@ -242,6 +246,9 @@ namespace Minimap
                 Plugin.Log?.LogInfo(RoofLine(HoleContext.SceneName, _roofs.Roofs, _roofs.Seconds));
             return true;
         }
+
+        /// <summary>The ground of this hole as the roofs' grid has it, or null when that isn't known (yet).</summary>
+        internal static GroundGrid Ground(int generation) => _roofs != null && _roofs.Generation == generation ? _roofs.Ground : null;
 
         /// <summary>The once-per-hole log line about roofs.</summary>
         internal static string RoofLine(string scene, RoofMap roofs, double seconds)
@@ -431,8 +438,10 @@ namespace Minimap
                         Disable($"An overhead render came back the wrong size ({length} pixels for {part.Area.width} x {part.Area.height}), so the map shows the plain drawn style.");
                         return;
                 }
-                var px = new Color32[expected];
-                data.CopyTo(px);
+                // Parts of a whole-hole picture use arrays of its full size, so that they can be used again.
+                int whole = pair.Width * pair.Height;
+                Color32[] px = PictureArrays.Rent(whole >= PictureArrays.Smallest ? whole : expected);
+                NativeArray<Color32>.Copy(data, px, expected);
                 if (with)
                     part.With = px;
                 else
@@ -475,11 +484,14 @@ namespace Minimap
                     {
                         SceneImage.Cutout(part.With, part.Without, part.Without);
                         pair.Lava = part.Without;
+                        PictureArrays.Return(part.With);
                     }
                     else
                     {
                         part.Roofs.Blend(part.Cut, pair.World, pair.Width, pair.Height, part.Area, part.With, with);
                         part.Roofs.Blend(part.Cut, pair.World, pair.Width, pair.Height, part.Area, part.Without, without);
+                        PictureArrays.Return(part.With);
+                        PictureArrays.Return(part.Without);
                     }
                     PartDone(pair);
                 }

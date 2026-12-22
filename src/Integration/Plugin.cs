@@ -475,6 +475,7 @@ namespace Minimap
             DetailTiles.Shutdown();
             MapBuilder.Shutdown();
             SceneRender.Shutdown();
+            LavaPainter.Shutdown();
             Settings.ClearListeners();
             _view?.Destroy();
             Harmony?.UnpatchSelf();

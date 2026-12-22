@@ -91,7 +91,7 @@ namespace Minimap
         /// </summary>
         internal void Blend(int index, Rect world, int w, int h, RectInt area, Color32[] cut, Color32[] into)
         {
-            if (cut.Length != area.width * area.height || into.Length != w * h || area.xMin < 0 || area.yMin < 0 || area.xMax > w || area.yMax > h)
+            if (cut.Length < area.width * area.height || into.Length != w * h || area.xMin < 0 || area.yMin < 0 || area.xMax > w || area.yMax > h)
                 throw new ArgumentException("The renders must fit together.");
             var column = new int[w];
             for (int x = 0; x < w; x++)
@@ -159,6 +159,8 @@ namespace Minimap
         internal readonly float[] Under;
         /// <summary>The height of the terrain, or of the highest piece of ground laid over it; negative infinity where there is none.</summary>
         internal readonly float[] Ground;
+        /// <summary>The ground each cell shows, once <see cref="RoofPlan.Make"/> has chosen it; negative infinity where there is none.</summary>
+        internal float[] Floor;
         /// <summary>Whether the cell's highest surface is the terrain itself.</summary>
         internal readonly bool[] OpenTerrain;
 
@@ -240,6 +242,7 @@ namespace Minimap
             var floor = new float[n];
             for (int i = 0; i < n; i++)
                 floor[i] = shown[i] != None && (shown[i] > 0 || walked[i]) ? c.Surface[i * L + shown[i]] : c.Ground[i];
+            c.Floor = floor;
 
             // How low and high each covered cell can be cut.
             var lo = new float[n];

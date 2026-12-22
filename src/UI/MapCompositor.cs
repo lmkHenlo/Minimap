@@ -12,6 +12,8 @@ namespace Minimap
     internal sealed class MapCompositor
     {
         private const float TileFadeSeconds = 0.25f;
+        /// <summary>The largest picture (pixels) that is drawn at twice its size for smooth lava edges.</summary>
+        private const long MostSmoothed = 1600000;
 
         private RenderTexture _target;
         private readonly Material _material;
@@ -45,16 +47,22 @@ namespace Minimap
         }
 
         /// <summary>
-        /// Redraws the picture: out of bounds everywhere, then the whole-hole map, then the tiles (each fading in once).
+        /// Redraws the picture: out of bounds everywhere, then the whole-hole map, then the tiles (each
+        /// fading in once), then the moving lava if it is drawn live (at <paramref name="lavaLevel"/>).
         /// <paramref name="sizeCanvas"/> is the minimap's content size in canvas units; <paramref name="scale"/> converts
         /// those to screen pixels.
         /// </summary>
-        internal void Render(MapFrame frame, Vector2 sizeCanvas, float scale, Texture map, Rect mapWorld,
+        internal void Render(MapFrame frame, Vector2 sizeCanvas, float scale, Texture map, Rect mapWorld, LavaOverlay lava, float lavaLevel,
                              List<DetailTiles.Tile> tiles, float now)
         {
             int w = Mathf.Max(2, Mathf.RoundToInt(sizeCanvas.x * scale));
             int h = Mathf.Max(2, Mathf.RoundToInt(sizeCanvas.y * scale));
-            EnsureTarget(w, h);
+            // The lava's edge is cut to whole pixels, so with it the picture is drawn at twice the size and shown at half.
+            int times = lava != null && (long)w * h <= MostSmoothed ? 2 : 1;
+            w *= times;
+            h *= times;
+            scale *= times;
+            EnsureTarget(w, h, lava != null);
 
             RenderTexture previous = RenderTexture.active;
             bool previousSrgb = GL.sRGBWrite;
@@ -62,7 +70,7 @@ namespace Minimap
             GL.sRGBWrite = _target.sRGB;
             GL.PushMatrix();
             GL.LoadPixelMatrix(0f, w, 0f, h);
-            GL.Clear(false, true, Color.clear);
+            GL.Clear(lava != null, true, Color.clear); // with the stencil the lava is marked in
 
             var half = new Vector2(w * 0.5f, h * 0.5f);
             DrawQuad(_outOfBounds, new Vector2(0f, 0f), new Vector2(w, 0f), new Vector2(w, h), new Vector2(0f, h), 1f);
@@ -71,6 +79,11 @@ namespace Minimap
                 foreach (DetailTiles.Tile tile in tiles)
                     if (tile.Texture != null)
                         DrawWorldRect(tile.Texture, tile.World, frame, scale, half, Mathf.Clamp01((now - tile.Since) / TileFadeSeconds));
+            if (lava != null)
+            {
+                Corners(mapWorld, frame, scale, half, out Vector2 p00, out Vector2 p10, out Vector2 p11, out Vector2 p01);
+                LavaPainter.Draw(lava.Over, lava.Depth, Within(mapWorld, lava.DepthWorld), lavaLevel - lava.Reference, p00, p10, p11, p01);
+            }
 
             GL.PopMatrix();
             GL.sRGBWrite = previousSrgb;
@@ -79,36 +92,38 @@ namespace Minimap
 
         private void DrawWorldRect(Texture tex, Rect world, MapFrame frame, float scale, Vector2 half, float alpha)
         {
-            Vector2 p00 = frame.WorldToMap(new Vector2(world.xMin, world.yMin)) * scale + half;
-            Vector2 p10 = frame.WorldToMap(new Vector2(world.xMax, world.yMin)) * scale + half;
-            Vector2 p11 = frame.WorldToMap(new Vector2(world.xMax, world.yMax)) * scale + half;
-            Vector2 p01 = frame.WorldToMap(new Vector2(world.xMin, world.yMax)) * scale + half;
+            Corners(world, frame, scale, half, out Vector2 p00, out Vector2 p10, out Vector2 p11, out Vector2 p01);
             DrawQuad(tex, p00, p10, p11, p01, alpha);
         }
 
-        private void DrawQuad(Texture tex, Vector2 p00, Vector2 p10, Vector2 p11, Vector2 p01, float alpha)
+        /// <summary>Where a world rect's corners are in the picture.</summary>
+        private static void Corners(Rect world, MapFrame frame, float scale, Vector2 half, out Vector2 p00, out Vector2 p10, out Vector2 p11, out Vector2 p01)
         {
-            _material.mainTexture = tex;
-            _material.SetPass(0);
-            GL.Begin(GL.QUADS);
-            GL.Color(new Color(1f, 1f, 1f, alpha));
-            GL.TexCoord2(0f, 0f); GL.Vertex3(p00.x, p00.y, 0f);
-            GL.TexCoord2(1f, 0f); GL.Vertex3(p10.x, p10.y, 0f);
-            GL.TexCoord2(1f, 1f); GL.Vertex3(p11.x, p11.y, 0f);
-            GL.TexCoord2(0f, 1f); GL.Vertex3(p01.x, p01.y, 0f);
-            GL.End();
+            p00 = frame.WorldToMap(new Vector2(world.xMin, world.yMin)) * scale + half;
+            p10 = frame.WorldToMap(new Vector2(world.xMax, world.yMin)) * scale + half;
+            p11 = frame.WorldToMap(new Vector2(world.xMax, world.yMax)) * scale + half;
+            p01 = frame.WorldToMap(new Vector2(world.xMin, world.yMax)) * scale + half;
         }
 
-        private void EnsureTarget(int w, int h)
+        /// <summary>The part of a picture of <paramref name="outer"/> that shows <paramref name="inner"/>, as texture coordinates.</summary>
+        internal static Rect Within(Rect inner, Rect outer) =>
+            new Rect((inner.xMin - outer.xMin) / outer.width, (inner.yMin - outer.yMin) / outer.height, inner.width / outer.width, inner.height / outer.height);
+
+        private void DrawQuad(Texture tex, Vector2 p00, Vector2 p10, Vector2 p11, Vector2 p01, float alpha)
         {
-            if (_target != null && _target.width == w && _target.height == h)
+            LavaPainter.Quad(_material, tex, new Rect(0f, 0f, 1f, 1f), p00, p10, p11, p01, alpha);
+        }
+
+        private void EnsureTarget(int w, int h, bool stencil)
+        {
+            if (_target != null && _target.width == w && _target.height == h && _target.depth > 0 == stencil)
                 return;
             if (_target != null)
             {
                 _target.Release();
                 Object.Destroy(_target);
             }
-            _target = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default)
+            _target = new RenderTexture(w, h, stencil ? 24 : 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default)
             {
                 hideFlags = HideFlags.HideAndDontSave,
                 filterMode = FilterMode.Bilinear,

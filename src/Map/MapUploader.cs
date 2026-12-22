@@ -57,7 +57,7 @@ namespace Minimap
         /// Starts uploading a map. With <paramref name="into"/> (the shown texture, same size) and changed blocks,
         /// only those bands are copied into it; otherwise a new texture is filled with everything.
         /// </summary>
-        internal void Begin(Color32[] pixels, Color32[][] mips, int width, int height, RenderTexture into, bool[] dirty)
+        internal void Begin(Color32[] pixels, Color32[][] mips, int width, int height, RenderTexture into, bool[] dirty, bool quiet = false)
         {
             Cancel();
             _pixels = pixels;
@@ -71,7 +71,7 @@ namespace Minimap
                 _queue.Enqueue(b);
             _frames = 0;
             _worstMs = 0;
-            _report = !reuse || dirty == null; // whole maps only, not each lava step
+            _report = !quiet && (!reuse || dirty == null); // whole maps only, not each lava step
         }
 
         /// <summary>

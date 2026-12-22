@@ -47,6 +47,17 @@ namespace Minimap
         internal Exception Error { get; private set; }
         /// <summary>Where to cut the view; null when nothing is covered (or it failed).</summary>
         internal RoofMap Roofs { get; private set; }
+        /// <summary>The hole's ground on the scan's grid, once done; null if it failed.</summary>
+        internal GroundGrid Ground
+        {
+            get
+            {
+                if (_ground == null && Done && Error == null && _columns.Floor != null)
+                    _ground = new GroundGrid(_columns.Origin, _columns.Cell, _columns.Columns, _columns.Rows, _columns.Floor);
+                return _ground;
+            }
+        }
+        private GroundGrid _ground;
         internal double Seconds => _total.Elapsed.TotalSeconds;
 
         /// <param name="solid">The layers of solid scenery.</param>

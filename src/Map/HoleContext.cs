@@ -140,6 +140,9 @@ namespace Minimap
             return false;
         }
 
+        /// <summary>The main level right now.</summary>
+        internal static float LiveWaterHeight => MainOutOfBoundsHazard.Height;
+
         /// <summary>The levels right now, not as last checked (cheap enough for every frame).</summary>
         internal static void ReadLevels(LavaLevels into)
         {

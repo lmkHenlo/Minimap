@@ -206,7 +206,7 @@ namespace Minimap
                 "Milliseconds per frame spent building a new hole's map. Higher builds it sooner but can cause stutter.",
                 new AcceptableValueRange<float>(0.5f, 8f));
             WaterStepMetres = BindOne(SectionMapBuilding, "WaterStepMetres", 0.05f,
-                "How far rising or falling water and lava move, in metres, before the map is recoloured. " +
+                "How far rising or falling water and lava move, in metres, before the map is recoloured, on holes where they can't be drawn live. " +
                 "Smaller follows the shoreline more closely but recolours more often.",
                 new AcceptableValueRange<float>(0.01f, 1f));
 

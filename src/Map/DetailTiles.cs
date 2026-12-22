@@ -21,6 +21,9 @@ namespace Minimap
         /// <summary>Tiles redraw only every 25 cm of water (each is costly); the whole-hole map follows finer steps.</summary>
         internal const float WaterStep = 0.25f;
 
+        /// <summary>The water key of tiles made without the lava, which is then drawn over them live (no real level comes near it).</summary>
+        internal const int NoLavaKey = int.MinValue;
+
         internal sealed class Tile
         {
             internal Texture2D Texture;
@@ -151,7 +154,9 @@ namespace Minimap
             if (Grid == null)
                 return;
 
-            int water = WaterKey();
+            // Where the lava is drawn live it goes over the tiles too: they are made once without it, for every level.
+            bool follows = MapBuilder.FollowsLava;
+            int water = follows ? NoLavaKey : WaterKey();
             if (water != _memoWater || !ReferenceEquals(_memoLevel, _active))
             {
                 Drops.Clear();
@@ -172,14 +177,12 @@ namespace Minimap
                 Wanted.RemoveRange(WantedLimit, Wanted.Count - WantedLimit);
 
             // Draw what is ready (including tiles from an older water level, until their replacement is done).
-            // Where the whole-hole map follows moving lava by itself, a styled tile of another level would hide that.
             int frame = Time.frameCount;
-            bool follows = MapBuilder.FollowsLava && CurrentTileView() != MapView.Plain;
             foreach (TileKey key in Wanted)
                 if (Tiles.TryGet(key, out Tile tile))
                 {
                     tile.WantedFrame = frame;
-                    if (ShowTile(follows, tile.WaterKey == water))
+                    if (ShowTile(follows, tile.WaterKey))
                         Shown.Add(tile);
                 }
             // Samples are only worth keeping for tiles in view.
@@ -191,8 +194,10 @@ namespace Minimap
                     t.Cover = null;
                     t.CoverTop = null;
                 }
-            if (building || _failedGeneration == HoleContext.Generation || (follows && MapBuilder.WaterMoving))
-                return; // (moving lava: each tile would be out of date before it was done)
+            if (building || _failedGeneration == HoleContext.Generation || MapBuilder.AboutToFollowLava)
+                return;
+            if (!follows && MapBuilder.WaterMoving && TileStyleJob.Wanted(CurrentTileView()))
+                return; // each tile would have to be rendered again before it was done
 
             Budget.Restart();
             float budgetMs = TileGrid.TileBudgetMs(Settings.MapBudgetMs.Value, _frameMs);
@@ -264,6 +269,8 @@ namespace Minimap
                 }
                 int generation = HoleContext.Generation;
                 MapStyle style = MapBuilder.CurrentStyle();
+                if (water == NoLavaKey)
+                    style = LavaPicture.AtLevel(style, LavaPicture.Below);
                 // The tile's own style and map style, checked against the grid's key before it is kept.
                 MapView view = CurrentTileView();
                 _jobStyle = GridKey(MapBuilder.StyleKey(style), view);
@@ -277,7 +284,8 @@ namespace Minimap
                         ? new BoundaryShape(Grid.TilePx, Grid.TilePx, Grid.MetresPerPixel, world.min, HoleContext.Polygons)
                         : null;
                     _style = new TileStyleJob(view, generation, water, world, Grid.TilePx, style.Night, boundary,
-                                              RenderCache.TilePath(_active.RenderKey, key, water));
+                                              RenderCache.TilePath(_active.RenderKey, key, water),
+                                              water == NoLavaKey ? SceneRender.RequestWithoutLava : (System.Func<Rect, int, int, int, int, RenderPair>)null);
                     _styleReplaces = have;
                     _styleSamples = null;
                     if (!_style.NeedsDrawn)
@@ -304,8 +312,8 @@ namespace Minimap
             return false;
         }
 
-        /// <summary>Whether a finished tile is drawn: always at the current level, and at an older one unless the whole-hole map follows the lava.</summary>
-        internal static bool ShowTile(bool mapFollowsLava, bool currentLevel) => currentLevel || !mapFollowsLava;
+        /// <summary>Whether a finished tile is drawn: one without lava only where the lava is drawn live, and there no other.</summary>
+        internal static bool ShowTile(bool lavaDrawnLive, int waterKey) => lavaDrawnLive == (waterKey == NoLavaKey);
 
         /// <summary>Whether a tile drawn with <paramref name="jobStyleKey"/> may be kept and saved under a grid keyed by <paramref name="gridStyleKey"/>.</summary>
         internal static bool MaySaveTile(int jobStyleKey, int gridStyleKey) => jobStyleKey == gridStyleKey;

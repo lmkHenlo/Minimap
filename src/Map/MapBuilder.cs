@@ -83,8 +83,8 @@ namespace Minimap
         private static float _drawnMpp;
         private static bool _drawnNight, _drawnBoundary;
 
-        /// <summary>What the shown map is: the drawn picture, or a style composed from it and the renders.</summary>
-        private enum ShownPicture { Nothing, Drawn, Composed }
+        /// <summary>What the shown map is: the drawn picture, a style composed from it and the renders, or a picture without lava whose lava is drawn live (<see cref="LavaFollow"/>).</summary>
+        private enum ShownPicture { Nothing, Drawn, Composed, Following }
         private static ShownPicture _shownKind;
         private static MapView _shownView;
         private static int _shownDrawnVersion, _shownRenderVersion;
@@ -122,26 +122,17 @@ namespace Minimap
         private static int _edgeShadeGeneration = -1;
         private static bool _composeBroken, _fallbackLogged, _styleChanged;
 
-        // ---- Rising and falling lava in the styles (see MovingScene) ----
+        // ---- Rising and falling lava (see LavaFollow) ----
 
         /// <summary>The level counts as at rest once it has kept still this long.</summary>
         internal const float RestSeconds = 1f;
-        /// <summary>The least the level moves (metres) before a followed picture takes a step.</summary>
-        internal const float FollowStep = 0.005f;
-        /// <summary>The least time between two steps: about 80 a second at most.</summary>
-        private const float StepSeconds = 0.012f;
-        private static float _nextStep;
-        /// <summary>The levels as last read, reused so following allocates nothing while the lava is still.</summary>
-        private static LavaLevels _live;
+        /// <summary>How long a style may take to get ready before the drawn map shows in its place.</summary>
+        internal const float StyleWaitSeconds = 15f;
+        /// <summary>How long after a hole's start detail tiles wait for its lava to be drawn live.</summary>
+        private const float FollowWaitSeconds = 60f;
         private static float _waterMovedAt = float.NegativeInfinity;
-        private static MovingScene _moving;
-        private static RenderPair _dryPair;
-        private static MovingSceneJob _movingJob;
-        private static int _movingGeneration = -1, _movingFailedGeneration = -1, _dryDrops;
-        /// <summary>The levels the shown followed picture has; null when the composed arrays hold no such picture.</summary>
-        private static LavaLevels _shownLevels;
-        /// <summary>The hole's lava is being followed: the view is not rendered again at new levels.</summary>
-        private static bool _following;
+        /// <summary>When the hole's map was first asked for: styles still not ready long after are given up waiting for.</summary>
+        private static float _frameSince;
 
         /// <summary>The level has moved within the last <see cref="RestSeconds"/>.</summary>
         internal static bool WaterMoving => AtRestIn(Time.unscaledTime, _waterMovedAt) > 0f;
@@ -149,8 +140,21 @@ namespace Minimap
         /// <summary>Seconds until a level that last moved at <paramref name="movedAt"/> counts as at rest (0 or less: it does).</summary>
         internal static float AtRestIn(float now, float movedAt) => movedAt + RestSeconds - now;
 
-        /// <summary>This hole's lava is followed without rendering: styled tiles of another level then stay hidden.</summary>
-        internal static bool FollowsLava => _moving != null && _movingGeneration == HoleContext.Generation;
+        /// <summary>The lava to draw over the shown map, or null when that has its own.</summary>
+        internal static LavaOverlay Lava => LavaFollow.Shown;
+
+        /// <summary>The shown map's lava is drawn live, over the detail tiles too (which are then made without it).</summary>
+        internal static bool FollowsLava => Lava != null;
+
+        /// <summary>Its lava will be drawn live in a moment: detail tiles made before that would have to be made again.</summary>
+        internal static bool AboutToFollowLava
+        {
+            get
+            {
+                MapView view = MadeView;
+                return !FollowsLava && Time.unscaledTime - _frameSince < FollowWaitSeconds && LavaFollow.Expected(view) && (view == MapView.Satellite || GroundReady(HoleContext.Generation));
+            }
+        }
 
         internal static void Init()
         {
@@ -215,6 +219,13 @@ namespace Minimap
         }
 
         /// <summary>
+        /// Whether a change of level is acted on now. Lava drawn live needs nothing but the hole's samples (so a saved map
+        /// without them is still rebuilt); the overhead styles wait until the level is at rest.
+        /// </summary>
+        internal static bool RecolourNow(bool wanted, bool haveRaster, bool followed, bool overheadStyle, bool moving) =>
+            wanted && (!haveRaster || (!followed && !(overheadStyle && moving)));
+
+        /// <summary>
         /// Recolours the samples we already have; no resampling, and no caching (the key has no water level). Like a
         /// rebuild, it keeps the shown map's style, so a settings change made mid-hole applies from the next hole.
         /// </summary>
@@ -261,7 +272,7 @@ namespace Minimap
             if (Current is RenderTexture lost && !lost.IsCreated() && _shownPixels != null)
             {
                 Plugin.Log.LogInfo("The map's GPU copy was lost (graphics reset?); uploading it again.");
-                Show(_shownPixels, _shownMips, _shownWidth, _shownHeight, CurrentWorldRect, null);
+                Show(_shownPixels, _shownMips, _shownWidth, _shownHeight, CurrentWorldRect, null, _shownKind, _shownView);
                 return;
             }
 
@@ -281,8 +292,10 @@ namespace Minimap
                 bool haveRaster = _lastRaster != null && _lastRasterGeneration == HoleContext.Generation;
                 bool haveMap = Current != null && _pending.Generation == HoleContext.Generation && _pending.Key != null;
                 // A composition reads the drawn picture a recolour would write into: the change waits for it.
-                // Nor is it recoloured while a style follows the moving lava without it.
-                bool recolour = _recolourWanted && !(_following && WaterMoving && Settings.MapStyleChoice.Value != MapView.Plain && RenderWorks);
+                // Where the lava is drawn live nothing is recoloured, and a style's drawn picture only once it is at rest.
+                bool recolour = RecolourNow(_recolourWanted, haveRaster, LavaFollow.Expected(MadeView), MadeView != MapView.Plain, WaterMoving);
+                if (haveRaster && !_lastRaster.Busy)
+                    SaveSamplesIfWanted(_lastRaster); // a followed hole is never recoloured, which is when they are saved otherwise
                 switch (WaterAction(recolour, _compose != null, haveRaster && _lastRaster.Busy, haveRaster, haveMap))
                 {
                     case WaterResponse.Recolour:
@@ -395,6 +408,14 @@ namespace Minimap
                 Key = MapCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, mpp, StyleKey(style)),
                 Generation = HoleContext.Generation,
             };
+            // The map's place and size are known from here on, so the overhead styles don't wait for the drawn picture.
+            _drawnWidth = w;
+            _drawnHeight = h;
+            _drawnRect = _pending.Rect;
+            _drawnMpp = mpp;
+            _drawnNight = style.Night;
+            _drawnBoundary = style.Boundary;
+            _frameSince = Time.unscaledTime;
             string path = MapCache.MapPath(_pending.Key);
             if (!File.Exists(path))
             {
@@ -460,9 +481,9 @@ namespace Minimap
             if (MapCache.TryLoad(_pending.Key, out Texture2D cached) && cached.width == w && cached.height == h)
             {
                 _shownPixels = null; // read straight into a texture: no CPU copy to refill from (nor to compose styles from)
+                _shownKind = ShownPicture.Drawn;
                 ReplaceCurrent(cached, _pending.Rect);
                 _drawnPixels = null;
-                _shownKind = ShownPicture.Drawn;
                 Plugin.Log.LogInfo($"map from cache ({HoleContext.SceneName}, {w}x{h}, read on the main thread)");
                 return;
             }
@@ -669,17 +690,21 @@ namespace Minimap
 
         /// <summary>
         /// Shows a finished picture: sent to the GPU a few MB per frame where possible (a new map replaces the shown one
-        /// once it is all there; a recolour copies only its changed blocks into the shown one), else all at once.
+        /// once it is all there; a recolour copies only its changed blocks into the shown one), else all at once. Another
+        /// kind of picture or style never goes into the shown one, where both would be seen mixed on the way.
         /// </summary>
-        private static void Show(Color32[] pixels, Color32[][] mips, int width, int height, Rect rect, bool[] changedBlocks)
+        private static void Show(Color32[] pixels, Color32[][] mips, int width, int height, Rect rect, bool[] changedBlocks, ShownPicture kind, MapView view)
         {
+            bool same = _shownKind == kind && _shownView == view;
+            _shownKind = kind;
+            _shownView = view;
             _shownPixels = pixels;
             _shownMips = mips;
             _shownWidth = width;
             _shownHeight = height;
             if (MapUploader.Usable && mips != null && mips.Length + 1 == UploadPlan.Levels(width, height))
             {
-                Uploader.Begin(pixels, mips, width, height, Current as RenderTexture, changedBlocks);
+                Uploader.Begin(pixels, mips, width, height, same ? Current as RenderTexture : null, changedBlocks);
                 _uploadRect = rect;
                 StepUpload();
                 return;
@@ -746,17 +771,19 @@ namespace Minimap
             if (tex == null)
                 _shownPixels = null;
             CurrentWorldRect = rect;
+            LavaFollow.Landed(tex != null && _shownKind == ShownPicture.Following);
         }
 
         /// <summary>
         /// What the map shows for a style: the drawn picture for Plain or when renders can't be made; the drawn picture
-        /// while the renders are still coming; the composed style once they are at hand.
+        /// too once they have failed or taken too long (<paramref name="gaveUp"/>); nothing new while they are still coming;
+        /// the composed style once they are at hand.
         /// </summary>
-        internal static ComposeAction ComposeAction(MapView view, bool rendersReady, bool renderWorks)
+        internal static ComposeAction ComposeAction(MapView view, bool rendersReady, bool renderWorks, bool gaveUp = false)
         {
             if (view == MapView.Plain || !renderWorks)
                 return StyleStep.ShowDrawn;
-            return rendersReady ? StyleStep.Compose : StyleStep.WaitThenCompose;
+            return rendersReady ? StyleStep.Compose : gaveUp ? StyleStep.ShowDrawn : StyleStep.WaitThenCompose;
         }
 
         /// <summary>
@@ -778,10 +805,10 @@ namespace Minimap
             pair.With.Length == pair.Width * pair.Height && pair.Without.Length == pair.Width * pair.Height;
 
         /// <summary>
-        /// Whether a new drawn picture goes straight to the screen: yes unless renders are at hand and a map is already
-        /// shown, which then stays until the composed style replaces it (so the trees never blink off and on).
+        /// Whether a new drawn picture goes straight to the screen: only when it is what the style shows. While another
+        /// style is on its way it is kept as that style's base and never seen by itself, and live lava has its own picture.
         /// </summary>
-        internal static bool ShowDrawnNow(ComposeAction action, bool mapShown) => action != StyleStep.Compose || !mapShown;
+        internal static bool ShowDrawnNow(ComposeAction action, bool following) => action == StyleStep.ShowDrawn && !following;
 
         /// <summary>The blocks of a recoloured drawn picture to copy: only over the drawn picture they patch, else all of it.</summary>
         internal static bool[] DrawnBlocks(bool shownIsDrawn, bool[] changedBlocks) => shownIsDrawn ? changedBlocks : null;
@@ -805,16 +832,23 @@ namespace Minimap
             _drawnBoundary = style.Boundary;
             _drawnGeneration = generation;
             _drawnVersion++;
-            if (!ShowDrawnNow(StyleActionNow(), Current != null && _shownKind != ShownPicture.Nothing))
-                return; // StepStyles composes it with the renders
-            Show(pixels, mips, width, height, rect, DrawnBlocks(_shownKind == ShownPicture.Drawn, changedBlocks));
-            _shownKind = ShownPicture.Drawn;
+            if (!ShowDrawnNow(StyleActionNow(), _shownKind == ShownPicture.Following))
+                return; // StepStyles shows what is made with it
+            Show(pixels, mips, width, height, rect, DrawnBlocks(_shownKind == ShownPicture.Drawn, changedBlocks), ShownPicture.Drawn, MapView.Plain);
             _shownDrawnVersion = _drawnVersion;
         }
 
+        /// <summary>The style that can be made: the chosen one, or Plain when renders can't be.</summary>
+        private static MapView MadeView => RenderWorks ? Settings.MapStyleChoice.Value : MapView.Plain;
+
         private static bool RenderWorks => SceneRender.Works && !_composeBroken;
 
-        private static StyleStep StyleActionNow() => ComposeAction(Settings.MapStyleChoice.Value, HaveRenders(HoleContext.Generation), RenderWorks);
+        private static StyleStep StyleActionNow()
+        {
+            int generation = HoleContext.Generation;
+            bool gaveUp = _failedGeneration == generation || Time.unscaledTime - _frameSince > StyleWaitSeconds;
+            return ComposeAction(Settings.MapStyleChoice.Value, HaveRenders(generation), RenderWorks, gaveUp);
+        }
 
         /// <summary>Renders for this hole, the size of its drawn picture, are at hand (at any water level).</summary>
         private static bool HaveRenders(int generation) =>
@@ -829,8 +863,8 @@ namespace Minimap
         private static void StepStyles()
         {
             int generation = HoleContext.Generation;
-            if (_drawnPixels == null || _drawnGeneration != generation)
-                return;
+            if (_pending.Generation != generation || HoleContext.Hole == null || _wanted)
+                return; // the map's place and size aren't known yet
             MapView view = Settings.MapStyleChoice.Value;
             if (_styleChanged)
             {
@@ -843,150 +877,90 @@ namespace Minimap
                 _fallbackLogged = true;
                 Plugin.Log.LogInfo("Overhead renders aren't available, so the map shows the plain drawn style.");
             }
-            bool lavaCanFollow = view != MapView.Plain && works && _movingFailedGeneration != generation && LavaSurface.Current.Count > 0;
-            FetchRenders(view != MapView.Plain && works, generation, lavaCanFollow && (WaterMoving || _following));
-            FetchMoving(lavaCanFollow, generation);
+            MapView made = MadeView;
+            bool follow = LavaFollow.Expected(made);
+            // Renders of a level the lava is passing through would be out of date at once.
+            FetchRenders(made != MapView.Plain, generation, follow || WaterMoving);
+            if (follow)
+                LavaFollow.Step(new LavaFollow.Inputs
+                {
+                    Generation = generation,
+                    Width = _drawnWidth,
+                    Height = _drawnHeight,
+                    View = made,
+                    World = _drawnRect,
+                    MetresPerPixel = _drawnMpp,
+                    Night = _drawnNight,
+                    Boundary = _drawnBoundary,
+                    AtRest = HaveRenders(generation) ? _satellite : null,
+                    Ground = GroundReady(generation) ? _lastRaster : null,
+                    Style = DrawnStyle(generation),
+                    EdgeShade = _edgeShadeGeneration == generation ? _edgeShade : null,
+                });
 
             // A picture on its way to the GPU comes first; a recolour is writing the drawn picture.
             bool drawnBusy = _job != null && _jobKind == JobKind.Recolour;
             if (_compose != null)
             {
-                if (!_compose.Done || Uploader.Busy)
-                    return;
-                FinishCompose(generation);
-                if (!_following)
-                    return; // following: the next step starts at once
+                if (_compose.Done && !Uploader.Busy)
+                    FinishCompose(generation);
+                return;
             }
             if (Uploader.Busy || drawnBusy || _load != null)
                 return;
-            StyleStep action = ComposeAction(view, HaveRenders(generation), works);
-            if (action != StyleStep.Compose)
+
+            if (follow && _shownKind == ShownPicture.Following && _shownView == made && LavaFollow.Covers(made))
+                return; // its lava is drawn live: nothing to do
+            if (follow && LavaFollow.Ready(made))
             {
-                if (_shownKind != ShownPicture.Drawn || _shownDrawnVersion != _drawnVersion)
+                Color32[] last = _shownKind == ShownPicture.Following ? _shownPixels : null;
+                LavaFollow.Pictures p = LavaFollow.Publish();
+                Show(p.Ground, p.GroundMips, p.Width, p.Height, _drawnRect, null, ShownPicture.Following, made);
+                PictureArrays.Return(last); // the other style's, made for this alone
+                if (p.EdgeShade != null)
                 {
-                    Show(_drawnPixels, _drawnMips, _drawnWidth, _drawnHeight, _drawnRect, null);
-                    _shownKind = ShownPicture.Drawn;
+                    _edgeShade = p.EdgeShade;
+                    _edgeShadeGeneration = generation;
+                }
+                PictureArrays.Return(_composedPixels);
+                _composedPixels = null; // no style is composed on this hole again
+                _composedMips = null;
+                return;
+            }
+            if (follow && _shownKind == ShownPicture.Following && LavaFollow.Shown != null)
+                return; // another style, which stays until this one is ready
+
+            StyleStep action = StyleActionNow();
+            if (action == StyleStep.WaitThenCompose)
+                return; // whatever is on screen stays; the drawn picture is never shown on the way
+            if (action == StyleStep.ShowDrawn)
+            {
+                if (_drawnPixels != null && _drawnGeneration == generation &&
+                    (_shownKind != ShownPicture.Drawn || _shownDrawnVersion != _drawnVersion))
+                {
+                    Show(_drawnPixels, _drawnMips, _drawnWidth, _drawnHeight, _drawnRect, null, ShownPicture.Drawn, MapView.Plain);
                     _shownDrawnVersion = _drawnVersion;
                 }
                 return;
             }
-            MovingAction moving = MoveAction(!WaterMoving && !_following && _rendersWater == DetailTiles.WaterKey(), lavaCanFollow,
-                                             MovingReady(generation), _shownKind == ShownPicture.Composed && _shownView == view);
-            if (moving == MovingAction.Hold)
+            if (view == MapView.Drawn && (_drawnPixels == null || _drawnGeneration != generation))
+                return; // its base is still being drawn
+            bool shown = _shownKind == ShownPicture.Composed && _shownView == view;
+            if (shown && _shownRenderVersion == _renderVersion && (view == MapView.Satellite || _shownDrawnVersion == _drawnVersion))
                 return;
-            if (moving == MovingAction.Follow)
-            {
-                Follow(view, generation);
-                return;
-            }
-            if (_shownKind == ShownPicture.Composed && _shownView == view && _shownLevels == null &&
-                _shownDrawnVersion == _drawnVersion && _shownRenderVersion == _renderVersion)
-                return;
-            StartCompose(view, generation, null, null);
-        }
-
-        /// <summary>
-        /// How a style is put together: from the <see cref="MovingScene"/> on holes that have one (from before the lava
-        /// first moves, so the first step is as quick as the rest); from the renders until it is made, or where the lava
-        /// can't be followed; and if the lava moves before then, the shown style stays a moment longer.
-        /// </summary>
-        internal static MovingAction MoveAction(bool rendersAtRest, bool lavaCanFollow, bool movingReady, bool styleShown)
-        {
-            if (lavaCanFollow && movingReady)
-                return MovingAction.Follow;
-            if (rendersAtRest || !lavaCanFollow)
-                return MovingAction.Rest;
-            return styleShown ? MovingAction.Hold : MovingAction.Rest;
-        }
-
-        private static bool MovingReady(int generation) => FollowsLava && _moving.Fits(_drawnWidth, _drawnHeight);
-
-        /// <summary>Takes the followed picture to where the lava is now, from the level it shows if it shows one.</summary>
-        private static void Follow(MapView view, int generation)
-        {
-            if (HoleContext.Pools.Count != _moving.PoolCount)
-            {
-                _moving = null; // pools came or went: made again
-                return;
-            }
-            _following = true;
-            if (Time.unscaledTime < _nextStep)
-                return;
-            if (_live == null || _live.Pools.Length != _moving.PoolCount)
-                _live = new LavaLevels(0f, new float[_moving.PoolCount]);
-            HoleContext.ReadLevels(_live);
-            LavaLevels from = _shownLevels != null && _shownKind == ShownPicture.Composed && _shownView == view &&
-                              _shownRenderVersion == _renderVersion && ReferenceEquals(_shownPixels, _composedPixels) ? _shownLevels : null;
-            if (from != null && from.Distance(_live) < FollowStep)
-                return;
-            _nextStep = Time.unscaledTime + StepSeconds;
-            StartCompose(view, generation, from, _live.Copy());
-        }
-
-        /// <summary>
-        /// On holes where lava (or water) rises and falls: once the first renders and the ground's heights are at hand, renders the hole without it
-        /// and it alone, one step a frame. If that can't be done, the view is rendered at every new level instead.
-        /// </summary>
-        private static void FetchMoving(bool wanted, int generation)
-        {
-            if (_dryPair != null)
-            {
-                RenderPair pair = _dryPair;
-                if (!pair.Failed && (!pair.Done || !GroundReady(generation) || !HaveRenders(generation)))
-                    return;
-                _dryPair = null;
-                if (pair.Done && !pair.Failed && pair.Generation == generation && pair.With != null && pair.Without != null && pair.Lava != null)
-                {
-                    CoverMasks cover = CoverLayers.Current;
-                    _movingJob = MovingSceneJob.Start(pair.With, pair.Without, _satellite, pair.Lava, LavaSurface.IsOn(cover.Foliage | cover.Solid | cover.Raised),
-                                                       _lastRaster, DrawnStyle(generation), HoleContext.Polygons);
-                    return;
-                }
-                if (++_dryDrops >= RenderTries)
-                    MovingFailed(generation, "it could not be rendered on its own");
-                return;
-            }
-            if (_movingJob != null)
-            {
-                if (!_movingJob.Done)
-                    return;
-                MovingSceneJob job = _movingJob;
-                _movingJob = null;
-                if (job.Scene == null)
-                {
-                    MovingFailed(generation, job.Error != null ? job.Error.Message : "its surface did not show in the render");
-                    return;
-                }
-                _moving = job.Scene;
-                _movingGeneration = generation;
-                _shownLevels = null;
-                return;
-            }
-            if (!wanted || !HaveRenders(generation) || !GroundReady(generation) || MovingReady(generation))
-                return;
-            _dryPair = SceneRender.RequestDry(_drawnRect, _drawnWidth, _drawnHeight, generation);
+            StartCompose(view, generation);
         }
 
         /// <summary>The hole's ground is sampled at the drawn map's size (a map saved without its samples has none until it is rebuilt).</summary>
         private static bool GroundReady(int generation) =>
-            (_job == null || _jobKind == JobKind.Recolour) && _lastRaster != null && _lastRasterGeneration == generation && _lastRaster.SamplesReady &&
+            (_job == null || _jobKind == JobKind.Recolour) && _lastRaster != null && _lastRasterGeneration == generation && _lastRaster.HasSamples &&
             _lastRaster.Width == _drawnWidth && _lastRaster.Rows == _drawnHeight;
 
         /// <summary>The look of the hole's drawn map, with the water as it is now.</summary>
         private static MapStyle DrawnStyle(int generation) =>
             _pending.Generation == generation ? WithWater(_pending.Style, CurrentStyle()) : CurrentStyle();
 
-        private static void MovingFailed(int generation, string why)
-        {
-            _moving = null;
-            _following = false;
-            _movingFailedGeneration = generation;
-            if (SceneRender.Works)
-                Plugin.Log.LogInfo($"The lava or water on {HoleContext.SceneName} can't be followed smoothly ({why}); the overhead view is rendered at each new level instead.");
-        }
-
-        /// <summary>Starts a composition; with <paramref name="to"/>, from the <see cref="MovingScene"/> at those levels (a step on from <paramref name="from"/> if given).</summary>
-        private static void StartCompose(MapView view, int generation, LavaLevels from, LavaLevels to)
+        private static void StartCompose(MapView view, int generation)
         {
             int n = _drawnWidth * _drawnHeight;
             byte[] edge = null;
@@ -1001,14 +975,6 @@ namespace Minimap
             }
             _composeDrawnVersion = _drawnVersion;
             _composeRenderVersion = _renderVersion;
-            _shownLevels = null; // until it is shown
-            if (to != null)
-            {
-                if (from == null)
-                    ReleaseComposed();
-                _compose = ComposeJob.StartMoving(view, _moving, from, to, _drawnNight, edge, shape, _composedPixels, _composedMips);
-                return;
-            }
             ReleaseComposed();
             _compose = ComposeJob.Start(view, _drawnWidth, _drawnHeight, _drawnPixels, _cutout, _drawnNight, _satellite, edge, shape,
                                         _composedPixels, _composedMips);
@@ -1019,7 +985,7 @@ namespace Minimap
         {
             if (_shownPixels == null || !ReferenceEquals(_shownPixels, _composedPixels))
                 return;
-            _shownPixels = _drawnPixels;
+            _shownPixels = _drawnPixels; // (null before the drawn picture is made: then it is simply composed again)
             _shownMips = _drawnMips;
         }
 
@@ -1044,14 +1010,11 @@ namespace Minimap
                 _edgeShadeGeneration = generation;
             }
             MapView view = Settings.MapStyleChoice.Value;
-            bool current = job.View == view && (job.Moving || _composeDrawnVersion == _drawnVersion) && _composeRenderVersion == _renderVersion &&
+            bool current = job.View == view && (view == MapView.Satellite || _composeDrawnVersion == _drawnVersion) && _composeRenderVersion == _renderVersion &&
                            job.Width == _drawnWidth && job.Height == _drawnHeight;
-            if (!current || ComposeAction(view, HaveRenders(generation), RenderWorks) != StyleStep.Compose)
+            if (!current || StyleActionNow() != StyleStep.Compose)
                 return;
-            Show(job.Output, job.Mips, job.Width, job.Height, _drawnRect, job.Blocks);
-            _shownLevels = job.Levels;
-            _shownKind = ShownPicture.Composed;
-            _shownView = job.View;
+            Show(job.Output, job.Mips, job.Width, job.Height, _drawnRect, null, ShownPicture.Composed, job.View);
             _shownDrawnVersion = _composeDrawnVersion;
             _shownRenderVersion = _composeRenderVersion;
         }
@@ -1060,7 +1023,7 @@ namespace Minimap
         /// Gets this hole's renders for the current water or lava level, one step a frame: the saved pair if there is
         /// one, else a render (then the cut-out on a worker, then saved). A level that moves on drops the getting of the
         /// old one, so only the newest level is rendered and kept; the renders at hand stay meanwhile. With
-        /// <paramref name="hold"/> (the lava is moving and can be followed without) none are started until it is at rest, except the hole's first, which
+        /// <paramref name="hold"/> (the lava is moving, or drawn live) none are started, except the hole's first, which
         /// is then kept whatever level it shows.
         /// </summary>
         private static void FetchRenders(bool wanted, int generation, bool hold)
@@ -1216,15 +1179,7 @@ namespace Minimap
             _edgeShade = null;
             _edgeShadeGeneration = -1;
             _renderTimeLogged = false;
-            _dryPair?.Fail();
-            _dryPair = null;
-            _movingJob = null;
-            _moving = null;
-            _movingGeneration = -1;
-            _movingFailedGeneration = -1;
-            _dryDrops = 0;
-            _shownLevels = null;
-            _following = false;
+            LavaFollow.Reset();
             _waterMovedAt = float.NegativeInfinity;
             _shownKind = ShownPicture.Nothing;
         }
@@ -1247,18 +1202,15 @@ namespace Minimap
                 return;
             }
             File.WriteAllBytes(path, png);
-            Plugin.Log.LogInfo($"Map saved to {path}");
+            Plugin.Log.LogInfo($"Map saved to {path}{(FollowsLava ? " (without its lava, which is drawn live)" : "")}");
         }
     }
 
     /// <summary>
     /// What the map shows for the chosen style (see <see cref="MapBuilder.ComposeAction(MapView, bool, bool)"/>): the drawn
-    /// picture; the drawn picture until the renders are at hand; or the style composed from them.
+    /// picture; whatever is on screen until the renders are at hand; or the style composed from them.
     /// </summary>
     internal enum ComposeAction { ShowDrawn, WaitThenCompose, Compose }
-
-    /// <summary>How a style is put together while the lava can move (see <see cref="MapBuilder.MoveAction"/>).</summary>
-    internal enum MovingAction { Rest, Follow, Hold }
 
     /// <summary>What a change of water or lava level leads to (see <see cref="MapBuilder.WaterAction"/>).</summary>
     internal enum WaterResponse { None, Wait, Recolour, Rebuild }

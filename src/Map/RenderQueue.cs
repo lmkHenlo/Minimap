@@ -18,6 +18,8 @@ namespace Minimap
         internal Color32[] With, Without;
         /// <summary>Asked for without the rising and falling lava (or water), which then comes alone in <see cref="Lava"/>.</summary>
         internal readonly bool Dry;
+        /// <summary>A <see cref="Dry"/> pair that doesn't need the lava itself (detail tiles).</summary>
+        internal readonly bool SkipLava;
         /// <summary>For a <see cref="Dry"/> pair: the lava's surface alone, seen through everything; alpha 0 where there is none.</summary>
         internal Color32[] Lava;
         /// <summary>Parts of this pair still to land and be put together (see <see cref="SceneRender"/>).</summary>
@@ -25,9 +27,10 @@ namespace Minimap
         /// <summary>Main-thread time spent copying the layers out of their readbacks (ms), for the render time log line.</summary>
         internal double ReadbackMs { get; private set; }
 
-        internal RenderPair(Rect world, int width, int height, int generation, int waterKey, bool dry = false)
+        internal RenderPair(Rect world, int width, int height, int generation, int waterKey, bool dry = false, bool skipLava = false)
         {
             Dry = dry;
+            SkipLava = skipLava;
             World = world;
             Width = width;
             Height = height;

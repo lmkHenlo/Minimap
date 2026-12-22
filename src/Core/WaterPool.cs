@@ -23,6 +23,9 @@ namespace Minimap
             Type = type;
         }
 
+        /// <summary>The same pool with its surface at another height.</summary>
+        internal WaterPool At(float height) => new WaterPool(WorldToLocal, Min, Max, height, Type);
+
         /// <summary>Whether a world point is inside the pool's area (the game's IsInSecondaryHazardBounds: x and z, edges included).</summary>
         internal bool Contains(Vector3 world)
         {

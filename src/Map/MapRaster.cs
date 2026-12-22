@@ -213,6 +213,9 @@ namespace Minimap
         /// <summary>Whether the sample arrays exist yet (a new raster makes them on first use).</summary>
         internal bool SamplesReady => _sampled != null;
 
+        /// <summary>Whether it has samples at all: its own, or ones taken earlier (see <see cref="SamplesReady"/>, which those only have once used).</summary>
+        internal bool HasSamples => _layer != null && _height != null;
+
         /// <summary>A worker is composing with this raster: don't start another job on it until it lets go.</summary>
         internal bool Busy => Volatile.Read(ref _busy) != 0;
 

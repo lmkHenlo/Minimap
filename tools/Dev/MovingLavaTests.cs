@@ -18,27 +18,25 @@ namespace Minimap.Dev
             return raster;
         }
 
-        private static MovingScene Scene(Color32[] dry, Color32[] bare, Color32[] lava, bool lavaIsObject, MapRaster ground, Color32[] atRest, params WaterPool[] pools)
+        /// <summary>
+        /// What the graphics card draws at a pixel (see LavaPainter): the lava's picture where the depth there, mixed from
+        /// the four cells round it, plus how far the level is over the reference is above zero.
+        /// </summary>
+        private static Color32 Seen(Color32[] ground, Color32[] over, LavaDepth depth, float level, int i, int w)
         {
-            var style = new MapStyle { WaterHeight = 5f, WaterType = OutOfBoundsHazard.Lava, Hillshade = true, Pools = pools };
-            MovingSceneJob job = MovingSceneJob.Start((Color32[])dry.Clone(), (Color32[])bare.Clone(), atRest, lava, lavaIsObject, ground, style, null);
-            Check(Wait(() => job.Done) && job.Error == null, $"lava: the scene is made ({job.Error?.Message})");
-            return job.Scene;
-        }
-
-        private static ComposeJob Step(MapView view, MovingScene scene, LavaLevels from, LavaLevels to, ComposeJob on = null)
-        {
-            ComposeJob job = ComposeJob.StartMoving(view, scene, from, to, false, null, null, on?.Output, on?.Mips);
-            Wait(() => job.Done);
-            return job;
+            float u = (i % w + 0.5f - depth.World.xMin) / depth.World.width * depth.Width - 0.5f;
+            float v = (i / w + 0.5f - depth.World.yMin) / depth.World.height * depth.Height - 0.5f;
+            int x = Mathf.FloorToInt(u), y = Mathf.FloorToInt(v);
+            float At(int cx, int cy) => LavaDepth.FromHalf(depth.Levels[0][(Mathf.Clamp(cy, 0, depth.Height - 1) * depth.Width + Mathf.Clamp(cx, 0, depth.Width - 1)) * 4 + 3]);
+            float d = Mathf.Lerp(Mathf.Lerp(At(x, y), At(x + 1, y), u - x), Mathf.Lerp(At(x, y + 1), At(x + 1, y + 1), u - x), v - y);
+            return over[i].a > 127 && d + level - depth.Reference > 0.001f ? over[i] : ground[i];
         }
 
         private static void MovingLavaTests()
         {
-            const int w = 200, h = 70, n = w * h;
+            const int w = 200, h = 70, n = w * h, row = 35 * w;
             Color32 rock = new Color32(90, 80, 70, 255), hot = new Color32(255, 150, 20, 255), tower = new Color32(40, 40, 160, 255);
             var dry = new Color32[n];
-            var bare = new Color32[n];
             var lava = new Color32[n];
             var atRest = new Color32[n];
             // Ground rising 10 cm a pixel. A tower that stands out of the lava at x 60..69; a boulder on the bed at x 20..29, under it at rest.
@@ -47,88 +45,121 @@ namespace Minimap.Dev
                 int x = i % w;
                 bool stands = x >= 60 && x < 70, bed = x >= 20 && x < 30;
                 dry[i] = stands || bed ? tower : rock;
-                bare[i] = rock;
+                dry[i].a = (byte)(stands || bed ? 255 : 0); // how a render without lava comes: alpha for what is an object
                 lava[i] = hot;
-                atRest[i] = stands ? tower : x < 50 ? hot : rock;
+                atRest[i] = stands ? new Color32(40, 40, 160, 255) : x < 50 ? hot : rock;
             }
+            Color32 Solid(Color32 c) => new Color32(c.r, c.g, c.b, 255);
             MapRaster ground = Slope(w, h);
-            MovingScene scene = Scene(dry, bare, lava, true, ground, atRest);
-            Check(scene != null && scene.Fits(w, h) && !scene.Fits(h, w), "lava: and fits its map only");
+            bool[] standing = LavaPicture.Standing(dry, atRest, w, 10);
+            Check(standing[row + 65] && !standing[row + 25] && !standing[row + 100], "lava: the tower stands out of it, a boulder under it doesn't");
 
-            ComposeJob first = Step(MapView.Satellite, scene, null, new LavaLevels(5.05f));
-            Check(first.Error == null && first.Blocks == null && first.Moving && first.Levels.Main == 5.05f, "lava: the first picture is made whole");
-            Color32[] o = first.Output;
-            Check(o[40].Equals(hot) && o[100].Equals(rock), "lava: over the ground below the level only");
-            Check(o[25].Equals(hot), "lava: a boulder under it at rest stays under it");
-            Check(o[2].Equals(hot), "lava: also where there is no terrain");
-
-            // Up and down in steps: each patches the shown picture, touches few blocks, and matches a picture made whole.
-            ComposeJob shown = first;
-            bool same = true, few = true, patched = true;
-            float at = 5.05f;
-            foreach (float next in new[] { 5.4f, 5.41f, 9.25f, 12.05f, 11.3f, 3.15f })
-            {
-                ComposeJob step = Step(MapView.Satellite, scene, new LavaLevels(at), new LavaLevels(next), shown);
-                ComposeJob whole = Step(MapView.Satellite, scene, null, new LavaLevels(next));
-                same &= step.Error == null && SameImage(step.Output, whole.Output) && SameMips(step.Mips, whole.Mips);
-                patched &= ReferenceEquals(step.Output, shown.Output) && step.Blocks != null;
-                int marked = 0;
-                foreach (bool b in step.Blocks ?? new bool[0]) if (b) marked++;
-                if (Mathf.Abs(next - at) < 1f) few &= marked <= step.Blocks.Length / 3;
-                shown = step;
-                at = next;
-            }
-            Check(patched, "lava: every step patches the shown picture");
-            Check(same, "lava: patched and whole pictures are the same, smaller sizes too");
-            Check(few, "lava: a small step touches few blocks");
-            ComposeJob none = Step(MapView.Satellite, scene, new LavaLevels(at), new LavaLevels(at), shown);
-            Check(none.Blocks != null && !Array.Exists(none.Blocks, b => b), "lava: no move, nothing written");
-            ComposeJob high = Step(MapView.Satellite, scene, null, new LavaLevels(12f));
-            Check(high.Output[65].Equals(tower) && high.Output[110].Equals(hot) && high.Output[125].Equals(rock), "lava: a tower stands in it, and the shore has moved");
+            var a = new Color32[n];
+            var b = new Color32[n];
+            LavaPicture.Satellite(dry, standing, lava, null, a, b);
+            LavaDepth depth = LavaDepth.Make(GroundGrid.From(ground), 5f, null);
+            Color32 At(float level, int x) => Seen(a, b, depth, level, row + x, w);
+            Check(At(5.05f, 40).Equals(hot) && At(5.05f, 100).Equals(rock), "lava: over the ground below the level only");
+            Check(At(5.05f, 25).Equals(hot) && At(1f, 25).Equals(Solid(tower)), "lava: a boulder under it at rest comes out when it falls");
+            Check(At(5.05f, 2).Equals(hot), "lava: also where there is no terrain");
+            Check(At(12f, 65).Equals(Solid(tower)) && At(12f, 110).Equals(hot) && At(12f, 125).Equals(rock), "lava: a tower stands in it, and the shore has moved");
+            bool exact = true;
+            foreach (float level in new[] { 3.15f, 5.4f, 9.25f, 11.3f, 12.05f, 15.55f })
+                for (int x = 10; x < w; x++)
+                    if (!standing[row + x] && Mathf.Abs(x * 0.1f - level) > 0.11f)
+                        exact &= At(level, x).Equals(hot) == x * 0.1f < level;
+            Check(exact, "lava: at any level its edge is within a pixel of where the ground crosses it");
+            var shade = new byte[n];
+            for (int i = 0; i < n; i++) shade[i] = 128;
+            var c = new Color32[n];
+            LavaPicture.Satellite(dry, standing, lava, shade, a, c);
+            Check(a[row + 100].r < 50 && c[row + 40].r < 135 && c[row + 40].a == 255 && c[row + 65].a == 0, "lava: the edge of the playable area is shaded on both pictures");
 
             // Drawn: the lava as the renders show it when it is one of the objects, else the drawn map's own, over drawn ground.
-            Color32[] rendered = Step(MapView.Drawn, scene, null, new LavaLevels(12f)).Output;
-            Color32[] drawn = Step(MapView.Drawn, Scene(dry, bare, lava, false, ground, atRest), null, new LavaLevels(12f)).Output;
-            Color32[] low = Step(MapView.Drawn, scene, null, new LavaLevels(1f)).Output;
-            Check(rendered[110].Equals(hot) && rendered[65].Equals(tower), "lava: Drawn shows rendered lava and towers");
-            Check(!drawn[110].Equals(hot) && !drawn[110].Equals(low[110]) && drawn[150].Equals(low[150]), "lava: or the drawn map's lava, over its dry ground");
-            Check(low[65].Equals(tower) && !low[110].Equals(rock), "lava: and the drawn ground where it has gone");
+            var style = new MapStyle { WaterHeight = 5f, WaterType = OutOfBoundsHazard.Lava, Hillshade = true };
+            LavaFollow.DrawnEnds ends = LavaFollow.MakeEnds(ground, style, new Vector2[0][]);
+            Check(!ends.Dry[row + 40].Equals(ends.Wet[row + 40]) && !ends.Dry[row + 190].Equals(ends.Wet[row + 190]), "lava: the drawn map is made without any and with it everywhere");
+            bool matches = true;
+            foreach (float level in new[] { 5f, 12f })
+            {
+                style.WaterHeight = level;
+                var o = new Color32[n];
+                var plain = new MapRaster(w, h, 1f, Vector2.zero, ground.Layer, ground.Height);
+                foreach (bool _ in plain.ComposeSteps(style, o, 64)) { }
+                for (int x = 12; x < w - 4; x++)
+                    if (Mathf.Abs(x * 0.1f - level) > 0.5f)
+                        matches &= Seen(ends.Dry, ends.Wet, depth, level, row + x, w).Equals(o[row + x]);
+            }
+            Check(matches, "lava: Plain looks as if coloured for the level, away from the shore");
+            LavaPicture.Drawn(ends.Dry, ends.Wet, dry, standing, lava, true, false, a, b);
+            Check(At(12f, 110).Equals(hot) && At(12f, 65).Equals(Solid(tower)) && At(1f, 110).Equals(ends.Dry[row + 110]) && At(1f, 25).Equals(Solid(tower)), "lava: Drawn shows rendered lava and towers, and drawn ground where it has gone");
+            LavaPicture.Drawn(ends.Dry, ends.Wet, dry, standing, lava, false, false, a, b);
+            Check(At(12f, 110).Equals(ends.Wet[row + 110]) && At(12f, 65).Equals(Solid(tower)), "lava: or the drawn map's own lava");
 
             // A pool of its own: only its level counts inside it.
-            var pool = new WaterPool(Matrix4x4.identity, new Vector2(100f, 0f), new Vector2(150f, 70f), 0f, OutOfBoundsHazard.Lava);
-            MovingScene pooled = Scene(dry, bare, lava, true, ground, atRest, pool);
-            Color32[] p = Step(MapView.Satellite, pooled, null, new LavaLevels(18f, 12.05f)).Output;
-            Check(p[99].Equals(hot) && p[118].Equals(hot) && p[130].Equals(rock) && p[160].Equals(hot), "lava: a separate pool keeps its own level");
-            ComposeJob rise = Step(MapView.Satellite, pooled, null, new LavaLevels(18f, 12.05f));
-            rise = Step(MapView.Satellite, pooled, new LavaLevels(18f, 12.05f), new LavaLevels(18f, 13.55f), rise);
-            Check(SameImage(rise.Output, Step(MapView.Satellite, pooled, null, new LavaLevels(18f, 13.55f)).Output) && rise.Blocks != null, "lava: and rises on its own");
+            var pool = new WaterPool(Matrix4x4.identity, new Vector2(100f, 0f), new Vector2(150f, 70f), 12.05f, OutOfBoundsHazard.Water);
+            LavaPicture.Satellite(dry, standing, lava, null, a, b);
+            depth = LavaDepth.Make(GroundGrid.From(ground), 5f, new[] { pool });
+            Check(At(18f, 98).Equals(hot) && At(18f, 118).Equals(hot) && At(18f, 130).Equals(rock) && At(18f, 160).Equals(hot) && At(1f, 110).Equals(hot), "lava: a separate pool keeps its own level");
+            MapStyle pooled = LavaPicture.AtLevel(new MapStyle { Pools = new[] { pool } }, LavaPicture.Below);
+            Check(pooled.WaterHeight < -1e5f && pooled.Pools[0].Height < -1e5f && pooled.Pools[0].Type == OutOfBoundsHazard.Water && pool.Height == 12.05f, "lava: a map without it has none in its pools either");
 
-            MovingSceneJob wrong = MovingSceneJob.Start((Color32[])dry.Clone(), (Color32[])bare.Clone(), new Color32[3], lava, true, ground, new MapStyle(), null);
-            Check(Wait(() => wrong.Done) && wrong.Error != null && wrong.Scene == null, "lava: pictures of another size are an error, not a crash");
+            // The depth as the graphics card gets it.
+            Check(depth.Levels.Length == UploadPlan.Levels(depth.Width, depth.Height) && depth.Levels[depth.Levels.Length - 1].Length == 4, "lava: its depth comes in every size");
+            bool halves = true;
+            foreach (float f in new[] { 0f, 1f, -1f, 0.05f, -7.3f, 63.999f, 1000f, -1000f })
+                halves &= Mathf.Abs(LavaDepth.FromHalf(LavaDepth.ToHalf(f)) - f) <= Mathf.Abs(f) / 1000f;
+            Check(halves, "lava: depths survive as half floats");
+            var odd = LavaDepth.Make(new GroundGrid(Vector2.zero, 1f, 3, 1, new[] { float.NaN, float.NegativeInfinity, 2f }), 5f, new[] { pool });
+            Check(LavaDepth.FromHalf(odd.Levels[0][3]) == LavaDepth.Always && LavaDepth.FromHalf(odd.Levels[0][7]) == LavaDepth.Always && Near(LavaDepth.FromHalf(odd.Levels[0][11]), 3f), "lava: ground of no known height is under it");
+            GroundGrid fine = GroundGrid.From(new MapRaster(100, 50, 0.1f, Vector2.zero, new byte[5000], new float[5000]));
+            Check(Near(fine.Cell, 0.8f) && fine.Columns == 13 && fine.Rows == 7, "lava: its depth is kept small");
+
             var specks = new Color32[400];
             for (int i = 0; i < 400; i++) specks[i] = new Color32(9, 9, 9, (byte)(i % 7 == 0 || (i % 20 > 12 && i / 20 > 12) ? 255 : 0));
-            bool[] left = MovingScene.Standing(specks, specks, 20, 10);
+            bool[] left = LavaPicture.Standing(specks, specks, 20, 10);
             Check(left[15 * 20 + 15] && !left[7] && !left[5 * 20 + 5], "lava: specks don't stand out of it, things do");
-            Check(Scene(dry, bare, new Color32[n], false, ground, atRest) == null, "lava: followed only when its surface rendered");
-            Check(Near(new LavaLevels(1f, 2f).Distance(new LavaLevels(1.5f, 4f)), 2f) && float.IsPositiveInfinity(new LavaLevels(1f).Distance(new LavaLevels(1f, 2f))), "lava: the distance between levels is the furthest one's");
+            bool refused = false;
+            try { LavaPicture.Satellite(dry, standing, new Color32[3], null, a, b); }
+            catch (ArgumentException) { refused = true; }
+            Check(refused, "lava: pictures of another size are refused");
+            Check(Near(new LavaLevels(1f, 2f, 3f).PoolDistance(new LavaLevels(9f, 2.5f, 1f)), 2f) && float.IsPositiveInfinity(new LavaLevels(1f).PoolDistance(new LavaLevels(1f, 2f))), "lava: how far pools moved is the furthest one's");
+            Rect part = MapCompositor.Within(new Rect(10f, 20f, 30f, 40f), new Rect(0f, 0f, 100f, 80f));
+            Check(Near(part.xMin, 0.1f) && Near(part.xMax, 0.4f) && Near(part.yMin, 0.25f) && Near(part.yMax, 0.75f), "lava: the depth is laid over the part of it the map covers");
 
-            // What is shown when.
-            Check(MapBuilder.MoveAction(true, true, true, true) == MovingAction.Follow && MapBuilder.MoveAction(false, true, true, true) == MovingAction.Follow, "lava: followed as soon as it can be, still or moving");
-            Check(MapBuilder.MoveAction(true, true, false, true) == MovingAction.Rest, "lava: the render shows until then");
-            Check(MapBuilder.MoveAction(false, true, false, true) == MovingAction.Hold, "lava: if it moves first, the shown style waits");
-            Check(MapBuilder.MoveAction(false, true, false, false) == MovingAction.Rest, "lava: but a map with no style yet doesn't");
-            Check(MapBuilder.MoveAction(false, false, true, true) == MovingAction.Rest, "lava: where it can't be followed, renders as before");
+            // What is made when.
+            Check(!MapBuilder.RecolourNow(true, true, true, false, true) && !MapBuilder.RecolourNow(true, true, true, true, false), "lava: nothing is coloured again where it is drawn live");
+            Check(MapBuilder.RecolourNow(true, false, true, true, true), "lava: but a saved map without its samples is still built");
+            Check(!MapBuilder.RecolourNow(true, true, false, true, true) && MapBuilder.RecolourNow(true, true, false, true, false) && MapBuilder.RecolourNow(true, true, false, false, true), "lava: else Plain follows it in steps, and the overhead styles once it rests");
             Check(MapBuilder.AtRestIn(10f, 9.5f) > 0f && MapBuilder.AtRestIn(10.6f, 9.5f) <= 0f && MapBuilder.AtRestIn(0f, float.NegativeInfinity) <= 0f, "lava: at rest a second after its last step");
-            Check(DetailTiles.ShowTile(true, true) && !DetailTiles.ShowTile(true, false) && DetailTiles.ShowTile(false, false), "lava: a sharp tile of another level never covers moving lava");
+            Check(DetailTiles.ShowTile(true, DetailTiles.NoLavaKey) && !DetailTiles.ShowTile(true, 5000) && DetailTiles.ShowTile(false, 5000) && !DetailTiles.ShowTile(false, DetailTiles.NoLavaKey), "lava: sharp tiles without it show only under live lava");
 
-            // Uploads: blocks far apart are separate pieces, not everything between them.
+            // Arrays used again.
+            PictureArrays.Clear();
+            Color32[] big = PictureArrays.Rent(PictureArrays.Smallest);
+            PictureArrays.Return(big);
+            PictureArrays.Return(big);
+            Check(ReferenceEquals(PictureArrays.Rent(PictureArrays.Smallest), big) && !ReferenceEquals(PictureArrays.Rent(PictureArrays.Smallest), big), "arrays: one given back is handed out again, once");
+            PictureArrays.Return(big);
+            Check(PictureArrays.Rent(PictureArrays.Smallest + 1).Length == PictureArrays.Smallest + 1, "arrays: only ever of the length asked for");
+            PictureArrays.Clear();
+            Check(!ReferenceEquals(PictureArrays.Rent(PictureArrays.Smallest), big), "arrays: forgotten with the hole");
+            PictureArrays.Clear();
+
+            // Uploads: blocks far apart are separate pieces, near ones are one.
             var dirty = new bool[MipChain.BlocksAcross(3200) * MipChain.BlocksAcross(320)];
             for (int by = 0; by < 10; by++) dirty[by * 100 + 3] = dirty[by * 100 + 96] = true;
             long bytes = UploadPlan.Bytes(UploadPlan.Bands(3200, 320, dirty));
             Check(bytes < 200000, $"upload: two edges of a wide map cost {bytes} bytes, not the {3200 * 320 * 4} between them");
+            var one = new bool[dirty.Length];
+            one[3] = one[4] = true;
+            int single = UploadPlan.Bands(3200, 320, one).Count;
+            one[4] = false;
+            one[9] = true;
+            Check(UploadPlan.Bands(3200, 320, one).Count == single, "upload: near pieces go as one");
         }
 
-        /// <summary>A step on a map the size of Arena's, timed by hand: dotnet run -- lava.</summary>
+        /// <summary>Getting the lava ready on a map the size of Arena's (once a hole, on workers), timed by hand: dotnet run -- lava.</summary>
         internal static void LavaTiming()
         {
             const int w = 3415, h = 2847, n = w * h;
@@ -140,16 +171,17 @@ namespace Minimap.Dev
                 raster.Height[i] = Mathf.Sqrt(x * x + y * y) * 0.05f;
                 lava[i] = new Color32(255, 150, 20, 255);
             }
-            var scene = new MovingScene(w, h, new Color32[n], new bool[n], lava, true, raster.Layer, raster.Height, null, 0, new Color32[n], new Color32[n]);
-            ComposeJob on = Step(MapView.Satellite, scene, null, new LavaLevels(40f));
-            for (int k = 0; k < 6; k++)
+            void Time(string what, Action make)
             {
-                float a = 40f + k * 0.05f;
                 var t = Stopwatch.StartNew();
-                on = Step(MapView.Satellite, scene, new LavaLevels(a), new LavaLevels(a + 0.05f), on);
-                double ms = t.Elapsed.TotalMilliseconds;
-                Console.WriteLine($"step {ms:0.0} ms, upload {UploadPlan.Bytes(UploadPlan.Bands(w, h, on.Blocks)) / 1e6:0.0} MB");
+                make();
+                Console.WriteLine($"{what}: {t.Elapsed.TotalMilliseconds:0} ms");
             }
+            LavaDepth depth = null;
+            Time("depth", () => depth = LavaDepth.Make(GroundGrid.From(raster), 40f, null));
+            Console.WriteLine($"  {depth.Width} x {depth.Height}, {8.0 * depth.Width * depth.Height * 4 / 3 / 1e6:0.0} MB to the GPU");
+            Time("drawn maps", () => LavaFollow.MakeEnds(raster, new MapStyle { Hillshade = true, WaterType = OutOfBoundsHazard.Lava }, new Vector2[0][]));
+            Time("satellite pictures", () => LavaPicture.Satellite(lava, new bool[n], lava, null, new Color32[n], new Color32[n]));
         }
     }
 }

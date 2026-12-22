@@ -22,8 +22,6 @@ namespace Minimap
         private readonly Color32[] _reuseOutput;
         private readonly Color32[][] _reuseMips;
         private readonly bool _buildMips;
-        private MovingScene _moving;
-        private LavaLevels _from, _to;
         private volatile bool _done;
         private volatile bool _cancelled;
 
@@ -74,31 +72,6 @@ namespace Minimap
             return job;
         }
 
-        /// <summary>
-        /// Like <see cref="Start"/>, from a hole's <see cref="MovingScene"/> with the lava at <paramref name="to"/>. With
-        /// <paramref name="from"/>, <paramref name="output"/> and <paramref name="mips"/> hold this style's picture at that
-        /// level and only what turned since is written.
-        /// </summary>
-        internal static ComposeJob StartMoving(MapView view, MovingScene moving, LavaLevels from, LavaLevels to, bool night,
-                                               byte[] edgeShade, BoundaryShape shadeFrom, Color32[] output, Color32[][] mips)
-        {
-            var job = new ComposeJob(view, moving.Width, moving.Rows, null, null, night, null, edgeShade, shadeFrom, output, mips, true)
-            {
-                _moving = moving,
-                _from = from,
-                _to = to,
-            };
-            ThreadPool.QueueUserWorkItem(_ => job.Run());
-            return job;
-        }
-
-        /// <summary>The blocks that were written (null: all of them), for the upload.</summary>
-        internal bool[] Blocks { get; private set; }
-        /// <summary>The lava levels it shows, when composed from a <see cref="MovingScene"/>.</summary>
-        internal LavaLevels Levels => _to;
-        /// <summary>Whether it was composed from a <see cref="MovingScene"/>.</summary>
-        internal bool Moving => _moving != null;
-
         /// <summary>Asks the worker to stop early; its result is then never used.</summary>
         internal void Cancel() => _cancelled = true;
 
@@ -108,31 +81,19 @@ namespace Minimap
             {
                 int n = Width * Height;
                 bool reuse = _reuseOutput != null && _reuseOutput.Length == n;
-                Color32[] output = reuse ? _reuseOutput : new Color32[n];
-                if (!reuse || !MipChain.Fits(_reuseMips, Width, Height))
-                    _from = null; // nothing to patch: all of it
+                Color32[] output = reuse ? _reuseOutput : PictureArrays.Rent(n);
                 if (View == MapView.Satellite)
                 {
                     if (EdgeShade == null && _shadeFrom != null)
                         EdgeShade = _shadeFrom.Shade();
                     if (_cancelled)
                         return;
-                    if (_moving == null)
-                        SceneImage.ComposeSatellite(_satellite, EdgeShade, output);
+                    SceneImage.ComposeSatellite(_satellite, EdgeShade, output);
                 }
-                else if (_moving == null)
+                else
                     SceneImage.ComposeDrawn(_drawn, _cutout, _night, output);
-                if (_moving != null)
-                    Blocks = _moving.Compose(View, _from, _to, _night, EdgeShade, output, () => _cancelled);
                 if (_cancelled)
                     return;
-                if (Blocks != null)
-                {
-                    MipChain.Update(_reuseMips, output, Width, Height, Blocks);
-                    Mips = _reuseMips;
-                    Output = output;
-                    return;
-                }
                 Color32[][] mips = _buildMips ? MipChain.Build(output, Width, Height, _reuseMips) : null;
                 if (_cancelled)
                     return;
