@@ -509,7 +509,7 @@ namespace Minimap
                 _camera.farClipPlane = 1000f;
                 _camera.allowHDR = false;
                 _camera.allowMSAA = false;
-                // The game's baked occlusion counts a roof that is cut away as still hiding the ground below it.
+                // Baked occlusion is made for cameras inside the hole, not above it or just under a roof.
                 _camera.useOcclusionCulling = false;
                 _camera.clearFlags = CameraClearFlags.SolidColor;
                 UniversalAdditionalCameraData extra = _camera.GetUniversalAdditionalCameraData();
@@ -518,11 +518,15 @@ namespace Minimap
                 _cameraExtra = extra;
             }
             bool cut = !float.IsNaN(cutAt);
-            _camera.nearClipPlane = cut ? Mathf.Clamp(HoleContext.Cup.y + CameraHeight - cutAt, 1f, _camera.farClipPlane - 1f) : 1f;
+            // Lowered to the cut rather than clipped there: the game's shaders work out fog from the near plane, and a far
+            // one paints everything in the fog's colour.
+            float cameraY = HoleContext.Cup.y + CameraHeight;
+            if (cut)
+                cameraY = Mathf.Min(cameraY, cutAt + _camera.nearClipPlane);
             _cameraExtra.renderShadows = !cut;
             _camera.orthographicSize = b.height * 0.5f;
             _camera.aspect = b.width / b.height;
-            _cameraObject.transform.SetPositionAndRotation(new Vector3(b.center.x, HoleContext.Cup.y + CameraHeight, b.center.y),
+            _cameraObject.transform.SetPositionAndRotation(new Vector3(b.center.x, cameraY, b.center.y),
                 Quaternion.Euler(90f, 0f, 0f));
             return _camera;
         }
@@ -530,7 +534,11 @@ namespace Minimap
         /// <summary>A fixed afternoon light from the north-west, full detail models and no fog, put back on dispose.</summary>
         private sealed class FixedLight : IDisposable
         {
+            /// <summary>The game's tint on ground the rising lava can reach (1 = shown), a hint for players in the scene.</summary>
+            private static readonly int ShowLavaReach = Shader.PropertyToID("_showLavaMaxHeight");
+            private readonly float _lavaReach = Shader.GetGlobalFloat(ShowLavaReach);
             private readonly bool _fog = RenderSettings.fog;
+            private readonly float _fogStart = RenderSettings.fogStartDistance, _fogEnd = RenderSettings.fogEndDistance, _fogDensity = RenderSettings.fogDensity;
             private readonly AmbientMode _ambientMode = RenderSettings.ambientMode;
             private readonly Color _ambient = RenderSettings.ambientLight;
             private readonly float _lodBias = QualitySettings.lodBias;
@@ -555,7 +563,12 @@ namespace Minimap
                 }
                 try
                 {
+                    // Some of the game's shaders add fog whether it is on or not, so its distances go out of reach too.
                     RenderSettings.fog = false;
+                    RenderSettings.fogStartDistance = 1e6f;
+                    RenderSettings.fogEndDistance = 2e6f;
+                    RenderSettings.fogDensity = 0f;
+                    Shader.SetGlobalFloat(ShowLavaReach, 0f);
                     RenderSettings.ambientMode = AmbientMode.Flat;
                     RenderSettings.ambientLight = new Color(0.62f, 0.64f, 0.68f);
                     QualitySettings.lodBias = 1000f;
@@ -583,6 +596,10 @@ namespace Minimap
                 try
                 {
                     RenderSettings.fog = _fog;
+                    RenderSettings.fogStartDistance = _fogStart;
+                    RenderSettings.fogEndDistance = _fogEnd;
+                    RenderSettings.fogDensity = _fogDensity;
+                    Shader.SetGlobalFloat(ShowLavaReach, _lavaReach);
                     RenderSettings.ambientMode = _ambientMode;
                     RenderSettings.ambientLight = _ambient;
                     QualitySettings.lodBias = _lodBias;

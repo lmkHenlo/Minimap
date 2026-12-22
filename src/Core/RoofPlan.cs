@@ -95,6 +95,8 @@ namespace Minimap
         internal readonly float[] Surface;
         /// <summary>The underside of whatever is over each surface; not a number for the highest one, or when it is inside something solid.</summary>
         internal readonly float[] Under;
+        /// <summary>The lowest surface found at all, even inside something solid; not a number where there is none.</summary>
+        internal readonly float[] Ground;
         /// <summary>Whether the cell's highest surface is the terrain itself.</summary>
         internal readonly bool[] OpenTerrain;
 
@@ -107,6 +109,9 @@ namespace Minimap
             Surface = new float[columns * rows * Layers];
             Under = new float[columns * rows * Layers];
             OpenTerrain = new bool[columns * rows];
+            Ground = new float[columns * rows];
+            for (int i = 0; i < Ground.Length; i++)
+                Ground[i] = float.NaN;
             for (int i = 0; i < Surface.Length; i++)
                 Surface[i] = Under[i] = float.NaN;
         }
@@ -126,7 +131,9 @@ namespace Minimap
         /// <summary>Smaller covered patches (square metres) are left as they are: awnings, signs, rock lips.</summary>
         internal const float MinArea = 60f;
         /// <summary>Most cut heights, each one more render.</summary>
-        internal const int MaxCuts = 6;
+        internal const int MaxCuts = 5;
+        /// <summary>How far (metres) above open ground a cut must be to be used there without a roof found.</summary>
+        internal const float TallestOutdoors = 45f;
         private const float UnderRoof = 0.3f, OverGround = 2f, SeedReach = 4f;
         private const int L = RoofColumns.Layers;
         private const byte None = 255;
@@ -166,8 +173,12 @@ namespace Minimap
                     if (heights[k] >= lo[i] - 0.01f && heights[k] <= hi[i] + 0.01f)
                         cut[i] = (byte)(k + 1);
             }
-            FillEnclosed(c, shown, cut, heights);
-            return new RoofMap(c.Origin, c.Cell, c.Columns, c.Rows, Widen(c, shown, cut, heights), heights);
+            FillEnclosed(c, cut, heights);
+            TidyPatches(c, cut, heights);
+            cut = Widen(c, shown, cut, heights);
+            ReachOut(c, shown, cut, heights, waterLevel);
+            KeepOffRims(c, cut, heights);
+            return new RoofMap(c.Origin, c.Cell, c.Columns, c.Rows, cut, heights);
         }
 
         /// <summary>The layer of each cell the map should show, or 255 where nothing was found.</summary>
@@ -400,10 +411,10 @@ namespace Minimap
         }
 
         /// <summary>
-        /// Opens the cells wholly surrounded by cut ones too, where their ground is below the cut: a gap in what the rays
-        /// could find of a ceiling, or of the few heights to cut at.
+        /// Opens the cells wholly surrounded by cut ones too, where their ground is below the cut: gaps in what the rays
+        /// could find of a ceiling, pillars that hold it up, or roofs none of the few cut heights fit.
         /// </summary>
-        private static void FillEnclosed(RoofColumns c, byte[] shown, byte[] cut, float[] heights)
+        private static void FillEnclosed(RoofColumns c, byte[] cut, float[] heights)
         {
             var outside = new bool[cut.Length];
             var queue = new Queue<int>();
@@ -437,11 +448,93 @@ namespace Minimap
                 for (int d = 0; d < 4; d++)
                 {
                     int j = Neighbour(c, i % c.Columns, i / c.Columns, d);
-                    if (j < 0 || outside[j] || cut[j] != 0 || shown[j] == None || c.Surface[j * L + shown[j]] + 0.5f > heights[cut[i] - 1])
+                    if (j < 0 || outside[j] || cut[j] != 0 || !Clears(c, j, heights[cut[i] - 1]))
                         continue;
                     cut[j] = cut[i];
                     queue.Enqueue(j);
                 }
+            }
+        }
+
+        private static bool Clears(RoofColumns c, int cell, float height) => c.Ground[cell] + 0.5f <= height;
+
+        /// <summary>
+        /// Gives small patches the cut of what surrounds them: where a ray slipped past the ceiling to something above it,
+        /// the cell would be cut too high and show a scrap of ceiling.
+        /// </summary>
+        private static void TidyPatches(RoofColumns c, byte[] cut, float[] heights)
+        {
+            int total = 0;
+            foreach (byte k in cut)
+                if (k != 0) total++;
+            int most = total / 20;
+            var seen = new bool[cut.Length];
+            var patch = new List<int>();
+            var around = new int[heights.Length + 1];
+            for (int start = 0; start < cut.Length; start++)
+            {
+                if (cut[start] == 0 || seen[start])
+                    continue;
+                byte own = cut[start];
+                patch.Clear();
+                patch.Add(start);
+                seen[start] = true;
+                Array.Clear(around, 0, around.Length);
+                for (int p = 0; p < patch.Count; p++)
+                    for (int d = 0; d < 4; d++)
+                    {
+                        int j = Neighbour(c, patch[p] % c.Columns, patch[p] / c.Columns, d);
+                        if (j < 0)
+                            continue;
+                        if (cut[j] != own)
+                            around[cut[j]]++;
+                        else if (!seen[j])
+                        {
+                            seen[j] = true;
+                            patch.Add(j);
+                        }
+                    }
+                int best = 0;
+                for (int k = 1; k < around.Length; k++)
+                    if (around[k] > around[best])
+                        best = k;
+                if (patch.Count > most || best == 0 || heights[best - 1] > heights[own - 1])
+                    continue;
+                foreach (int i in patch)
+                    if (Clears(c, i, heights[best - 1]))
+                        cut[i] = (byte)best;
+            }
+        }
+
+        /// <summary>
+        /// Where the ground is far below the highest cut, that cut is used although no roof was found: only another part
+        /// of the same high ceiling, one with nothing solid to find, could be up there. Trees and towers are not as tall.
+        /// </summary>
+        private static void ReachOut(RoofColumns c, byte[] shown, byte[] cut, float[] heights, float waterLevel)
+        {
+            int top = heights.Length;
+            for (int i = 0; i < cut.Length; i++)
+                if (cut[i] == 0 && shown[i] != None && Mathf.Max(c.Surface[i * L + shown[i]], waterLevel) + TallestOutdoors <= heights[top - 1])
+                    cut[i] = (byte)top;
+        }
+
+        /// <summary>
+        /// Leaves out cells beside ground that rises through their cut: it would be sliced open there and show specks of
+        /// what is behind it along the rim.
+        /// </summary>
+        private static void KeepOffRims(RoofColumns c, byte[] cut, float[] heights)
+        {
+            var was = (byte[])cut.Clone();
+            for (int y = 0; y < c.Rows; y++)
+            for (int x = 0; x < c.Columns; x++)
+            {
+                int i = y * c.Columns + x;
+                if (was[i] == 0)
+                    continue;
+                for (int yy = Mathf.Max(0, y - 1); yy <= Mathf.Min(c.Rows - 1, y + 1); yy++)
+                for (int xx = Mathf.Max(0, x - 1); xx <= Mathf.Min(c.Columns - 1, x + 1); xx++)
+                    if (c.Ground[yy * c.Columns + xx] > heights[was[i] - 1])
+                        cut[i] = 0;
             }
         }
 

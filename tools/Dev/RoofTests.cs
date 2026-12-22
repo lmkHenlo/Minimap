@@ -23,6 +23,7 @@ namespace Minimap.Dev
                     c.Surface[(y * size + x) * RoofColumns.Layers + k] = list[k].Item1;
                     c.Under[(y * size + x) * RoofColumns.Layers + k] = list[k].Item2;
                 }
+                if (list.Count > 0) c.Ground[y * size + x] = list[list.Count - 1].Item1;
                 c.OpenTerrain[y * size + x] = terrainTop && list.Count == 1;
             }
             return c;
@@ -48,6 +49,29 @@ namespace Minimap.Dev
                 else { s.Add((float.NaN, float.NaN)); s.Add((0f, 20f + x % 7)); }
             }), tee, -50f);
             Check(cave != null && cave.Heights.Length == 1 && System.Array.TrueForAll(cave.Cut, k => k == 1), "roofs: a ceiling known only from below, and gaps in it, are opened with one cut");
+
+            // Scraps: pillars and a patch where the ray slipped past the ceiling to a higher one, inside a big ceiling.
+            RoofColumns scraps = RoofGrid(60, (x, y, s) =>
+            {
+                bool pillar = x >= 40 && x < 43 && y >= 40 && y < 43, slipped = x >= 10 && x < 18 && y >= 40 && y < 48;
+                if (pillar) { s.Add((25f, float.NaN)); s.Add((0f, float.NaN)); return; }
+                s.Add((60f, float.NaN));
+                s.Add((0f, slipped ? 58f : 20f));
+            });
+            for (int i = 0; i < 3600; i++) if (i % 60 >= 40 && i % 60 < 43 && i / 60 >= 40 && i / 60 < 43) scraps.Surface[i * RoofColumns.Layers + 1] = float.NaN;
+            RoofMap clean = RoofPlan.Make(scraps, tee, -50f);
+            Check(clean != null && clean.CutAt(41.5f, 41.5f) != 0, "roofs: a pillar inside an opened ceiling is opened with it");
+            Check(clean != null && clean.Heights[clean.CutAt(13.5f, 43.5f) - 1] < 20f, "roofs: a scrap cut too high takes the cut around it");
+
+            // A high ceiling with a part nothing solid marks, beside a wall of ground that rises through the cut.
+            RoofMap high = RoofPlan.Make(RoofGrid(60, (x, y, s) =>
+            {
+                if (x < 10) { s.Add((200f, float.NaN)); return; }
+                if (x < 45) { s.Add((float.NaN, float.NaN)); s.Add((0f, 100f)); return; }
+                s.Add((0f, float.NaN));
+            }), new List<Vector3> { new Vector3(20.5f, 0f, 20.5f) }, -50f);
+            Check(high != null && high.CutAt(55.5f, 30.5f) != 0, "roofs: a far higher cut also opens a part of the ceiling no ray can find");
+            Check(high != null && high.CutAt(9.5f, 30.5f) == 0 && high.CutAt(10.5f, 30.5f) == 0 && high.CutAt(11.5f, 30.5f) != 0, "roofs: no cut right beside ground that rises through it");
 
             // Solid buildings and rocks: no open air inside them.
             Check(RoofPlan.Make(RoofGrid(40, (x, y, s) =>

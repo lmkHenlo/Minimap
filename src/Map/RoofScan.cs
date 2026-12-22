@@ -123,6 +123,7 @@ namespace Minimap
                         return;
                     float y = hit.point.y;
                     bool terrain = (_terrain & (1 << hit.collider.gameObject.layer)) != 0;
+                    _columns.Ground[cell] = y; // the lowest so far
                     last[cell] = terrain;
                     from[cell] = y;
                     found.Add(cell);
