@@ -140,6 +140,26 @@ namespace Minimap
             return false;
         }
 
+        /// <summary>The levels right now, not as last checked (cheap enough for every frame).</summary>
+        internal static void ReadLevels(LavaLevels into)
+        {
+            into.Main = MainOutOfBoundsHazard.Height;
+            for (int i = 0; i < into.Pools.Length && i < _pools.Count; i++)
+                into.Pools[i] = _pools[i].Height;
+            if (into.Pools.Length > 0 && GameAccess.FeatureWorks(GameAccess.PoolsFeature))
+                ReadPoolHeights(into.Pools);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void ReadPoolHeights(float[] into)
+        {
+            NativeList<BoundsManager.SecondaryOutOfBoundsHazardInstance> list = BoundsManager.SecondaryOutOfBoundsHazardInstances;
+            if (!list.IsCreated || list.Length != into.Length)
+                return;
+            for (int i = 0; i < into.Length; i++)
+                into[i] = list[i].worldHeight;
+        }
+
         private static int PoolCount()
         {
             if (!GameAccess.FeatureWorks(GameAccess.PoolsFeature))

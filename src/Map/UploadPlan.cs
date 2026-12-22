@@ -63,7 +63,9 @@ namespace Minimap
                     }
                 if (first < 0)
                     continue;
-                for (int level = 0; level < levels; level++)
+                if (dirty != null)
+                    AddRuns(bands, width, height, dirty, across, by, first, last, Math.Min(levels, Shift + 1));
+                for (int level = dirty == null ? 0 : Math.Min(levels, Shift + 1); level < levels; level++)
                 {
                     int lw = LevelSize(width, level), lh = LevelSize(height, level);
                     int ys = (by << Shift) >> level, ye = Math.Min(lh - 1, ((by << Shift) + Block - 1) >> level);
@@ -92,6 +94,32 @@ namespace Minimap
                 }
             }
             return bands;
+        }
+
+        /// <summary>
+        /// One block row's changed blocks as separate runs (single unchanged blocks between are included), for the levels
+        /// where a block still has rows of its own: a shoreline touches a few blocks far apart, not all between them.
+        /// </summary>
+        private static void AddRuns(List<UploadBand> bands, int width, int height, bool[] dirty, int across, int by, int first, int last, int levels)
+        {
+            int start = first;
+            while (start <= last)
+            {
+                int end = start;
+                while (end < last && (dirty[by * across + end + 1] || (end + 2 <= last && dirty[by * across + end + 2])))
+                    end++;
+                for (int level = 0; level < levels; level++)
+                {
+                    int lw = LevelSize(width, level), lh = LevelSize(height, level);
+                    int ys = (by << Shift) >> level, ye = Math.Min(lh - 1, ((by << Shift) + Block - 1) >> level);
+                    int xs = (start << Shift) >> level, xe = Math.Min(lw - 1, ((end << Shift) + Block - 1) >> level);
+                    if (ys <= ye && xs <= xe)
+                        bands.Add(new UploadBand { Level = level, X = xs, Y = ys, Width = xe - xs + 1, Height = ye - ys + 1 });
+                }
+                start = end + 1;
+                while (start <= last && !dirty[by * across + start])
+                    start++;
+            }
         }
 
         internal static long Bytes(IEnumerable<UploadBand> bands)

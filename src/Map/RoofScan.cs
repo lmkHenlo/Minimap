@@ -10,7 +10,7 @@ namespace Minimap
 {
     /// <summary>
     /// Finds the roofs, ceilings and overhangs of a hole, once, before its first overhead render: on a coarse grid it
-    /// looks straight down through everything solid, a surface at a time, and up from each lower one for what is over it
+    /// looks straight down through everything solid, a surface at a time, and up from each one for what is over it
     /// (batches of rays on the game's job threads, within the frame budget), then works out where the view is cut open on
     /// a worker (<see cref="RoofPlan"/>). Only reads the scene. A failure just leaves the view uncut (<see cref="Error"/>).
     /// </summary>
@@ -123,28 +123,29 @@ namespace Minimap
                         return;
                     float y = hit.point.y;
                     bool terrain = (_terrain & (1 << hit.collider.gameObject.layer)) != 0;
-                    if (depth == 0)
-                    {
-                        _columns.Surface[cell * RoofColumns.Layers] = y;
-                        kept[cell] = 1;
-                        _columns.OpenTerrain[cell] = terrain;
-                        from[cell] = y - Below;
-                        if (!terrain)
-                            next.Add(cell);
-                        return;
-                    }
                     last[cell] = terrain;
                     from[cell] = y;
                     found.Add(cell);
                 }))
                     yield return true;
 
-                if (depth > 0)
                 {
                     foreach (bool _ in Cast(found, from, _top, (cell, hit) =>
                     {
                         float y = from[cell], under = hit.colliderEntityId.IsValid() ? hit.point.y : float.NaN;
-                        if (under - y >= RoofPlan.MinClearance)
+                        bool open = under - y >= RoofPlan.MinClearance;
+                        if (depth == 0)
+                        {
+                            // Something over the first surface seen from above: a ceiling that is solid only from below.
+                            // Its own top is unknown, so the highest place stays empty.
+                            if (!open)
+                            {
+                                _columns.Surface[cell * RoofColumns.Layers] = y;
+                                _columns.OpenTerrain[cell] = last[cell];
+                            }
+                            kept[cell] = 1;
+                        }
+                        if (open)
                         {
                             int m = cell * RoofColumns.Layers + kept[cell]++;
                             _columns.Surface[m] = y;

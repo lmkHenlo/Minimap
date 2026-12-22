@@ -91,7 +91,7 @@ namespace Minimap
         internal readonly Vector2 Origin;
         internal readonly float Cell;
         internal readonly int Columns, Rows;
-        /// <summary>Surface heights, <see cref="Layers"/> per cell; not a number where there is none.</summary>
+        /// <summary>Surface heights, <see cref="Layers"/> per cell; not a number where there is none (the first also for a ceiling that is solid only from below).</summary>
         internal readonly float[] Surface;
         /// <summary>The underside of whatever is over each surface; not a number for the highest one, or when it is inside something solid.</summary>
         internal readonly float[] Under;
@@ -151,8 +151,9 @@ namespace Minimap
                 hi[i] = under - UnderRoof;
                 lo[i] = Mathf.Min(hi[i], Mathf.Max(ground, Mathf.Min(waterLevel, under - MinClearance)) + OverGround);
             }
-            DropSmall(covered, c.Columns, c.Rows, Mathf.CeilToInt(MinArea / (c.Cell * c.Cell)));
-            float[] heights = CutHeights(covered, lo, hi);
+            int least = Mathf.CeilToInt(MinArea / (c.Cell * c.Cell));
+            DropSmall(covered, c.Columns, c.Rows, least);
+            float[] heights = CutHeights(covered, lo, hi, least);
             if (heights.Length == 0)
                 return null;
 
@@ -162,9 +163,10 @@ namespace Minimap
                 if (!covered[i])
                     continue;
                 for (int k = 0; k < heights.Length; k++) // ascending: the highest that fits keeps the most of what stands below
-                    if (heights[k] >= lo[i] && heights[k] <= hi[i])
+                    if (heights[k] >= lo[i] - 0.01f && heights[k] <= hi[i] + 0.01f)
                         cut[i] = (byte)(k + 1);
             }
+            FillEnclosed(c, shown, cut, heights);
             return new RoofMap(c.Origin, c.Cell, c.Columns, c.Rows, Widen(c, shown, cut, heights), heights);
         }
 
@@ -344,34 +346,103 @@ namespace Minimap
         }
 
         /// <summary>
-        /// The fewest heights that lie in every covered cell's range, ascending; when that is more than
-        /// <see cref="MaxCuts"/>, those that serve the most cells.
+        /// The heights, ascending, that open up the most covered cells: each time the one inside the most ranges still
+        /// left (the highest of equals), until <see cref="MaxCuts"/> or until one more would add too little to be worth
+        /// its renders (<paramref name="least"/> cells, or a fiftieth of what is covered).
         /// </summary>
-        private static float[] CutHeights(bool[] covered, float[] lo, float[] hi)
+        private static float[] CutHeights(bool[] covered, float[] lo, float[] hi, int least)
         {
-            var order = new List<int>();
+            const float step = 0.25f;
+            var left = new List<int>();
+            float min = float.MaxValue, max = float.MinValue;
             for (int i = 0; i < covered.Length; i++)
                 if (covered[i])
-                    order.Add(i);
-            order.Sort((a, b) => hi[a].CompareTo(hi[b]));
-            var picked = new List<(float height, int cells)>();
-            foreach (int i in order)
+                {
+                    left.Add(i);
+                    min = Mathf.Min(min, lo[i]);
+                    max = Mathf.Max(max, hi[i]);
+                }
+            var heights = new List<float>();
+            least = Mathf.Max(least, left.Count / 50);
+            if (left.Count == 0)
+                return new float[0];
+            // Heights are tried in steps counted down from the highest roof.
+            var change = new int[Mathf.CeilToInt((max - min) / step) + 2];
+            while (left.Count > 0 && heights.Count < MaxCuts)
             {
-                if (picked.Count > 0 && picked[picked.Count - 1].height >= lo[i])
-                    picked[picked.Count - 1] = (picked[picked.Count - 1].height, picked[picked.Count - 1].cells + 1);
-                else
-                    picked.Add((hi[i], 1));
+                Array.Clear(change, 0, change.Length);
+                foreach (int i in left)
+                {
+                    int from = Mathf.CeilToInt((max - hi[i]) / step - 0.001f), to = Mathf.FloorToInt((max - lo[i]) / step + 0.001f);
+                    if (from > to)
+                        continue;
+                    change[from]++;
+                    change[to + 1]--;
+                }
+                int best = 0, bestAt = 0;
+                for (int k = 0, inside = 0; k < change.Length; k++)
+                {
+                    inside += change[k];
+                    if (inside > best)
+                    {
+                        best = inside;
+                        bestAt = k;
+                    }
+                }
+                if (best < least)
+                    break;
+                float height = max - bestAt * step;
+                heights.Add(height);
+                left.RemoveAll(i => height >= lo[i] - 0.01f && height <= hi[i] + 0.01f);
             }
-            if (picked.Count > MaxCuts)
+            heights.Sort();
+            return heights.ToArray();
+        }
+
+        /// <summary>
+        /// Opens the cells wholly surrounded by cut ones too, where their ground is below the cut: a gap in what the rays
+        /// could find of a ceiling, or of the few heights to cut at.
+        /// </summary>
+        private static void FillEnclosed(RoofColumns c, byte[] shown, byte[] cut, float[] heights)
+        {
+            var outside = new bool[cut.Length];
+            var queue = new Queue<int>();
+            for (int i = 0; i < cut.Length; i++)
             {
-                picked.Sort((a, b) => b.cells.CompareTo(a.cells));
-                picked.RemoveRange(MaxCuts, picked.Count - MaxCuts);
+                int x = i % c.Columns, y = i / c.Columns;
+                if (cut[i] == 0 && (x == 0 || y == 0 || x == c.Columns - 1 || y == c.Rows - 1))
+                {
+                    outside[i] = true;
+                    queue.Enqueue(i);
+                }
             }
-            var heights = new float[picked.Count];
-            for (int k = 0; k < heights.Length; k++)
-                heights[k] = picked[k].height;
-            Array.Sort(heights);
-            return heights;
+            while (queue.Count > 0)
+            {
+                int i = queue.Dequeue();
+                for (int d = 0; d < 4; d++)
+                {
+                    int j = Neighbour(c, i % c.Columns, i / c.Columns, d);
+                    if (j < 0 || outside[j] || cut[j] != 0)
+                        continue;
+                    outside[j] = true;
+                    queue.Enqueue(j);
+                }
+            }
+            for (int i = 0; i < cut.Length; i++)
+                if (cut[i] != 0)
+                    queue.Enqueue(i);
+            while (queue.Count > 0)
+            {
+                int i = queue.Dequeue();
+                for (int d = 0; d < 4; d++)
+                {
+                    int j = Neighbour(c, i % c.Columns, i / c.Columns, d);
+                    if (j < 0 || outside[j] || cut[j] != 0 || shown[j] == None || c.Surface[j * L + shown[j]] + 0.5f > heights[cut[i] - 1])
+                        continue;
+                    cut[j] = cut[i];
+                    queue.Enqueue(j);
+                }
+            }
         }
 
         /// <summary>

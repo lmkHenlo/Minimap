@@ -509,6 +509,8 @@ namespace Minimap
                 _camera.farClipPlane = 1000f;
                 _camera.allowHDR = false;
                 _camera.allowMSAA = false;
+                // The game's baked occlusion counts a roof that is cut away as still hiding the ground below it.
+                _camera.useOcclusionCulling = false;
                 _camera.clearFlags = CameraClearFlags.SolidColor;
                 UniversalAdditionalCameraData extra = _camera.GetUniversalAdditionalCameraData();
                 extra.renderPostProcessing = false;

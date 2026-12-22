@@ -40,6 +40,15 @@ namespace Minimap.Dev
             // Open terrain only.
             Check(RoofPlan.Make(RoofGrid(40, (x, y, s) => s.Add((x * 0.5f, float.NaN)), true), tee, -50f) == null, "roofs: open ground has no cuts");
 
+            // A ceiling solid only from below, with a hole in what the rays found of it: all of it is opened.
+            RoofMap cave = RoofPlan.Make(RoofGrid(60, (x, y, s) =>
+            {
+                bool gap = x >= 25 && x < 35 && y >= 25 && y < 35, rim = x == 0 || y == 0 || x == 59 || y == 59;
+                if (gap || rim) s.Add((0f, float.NaN));
+                else { s.Add((float.NaN, float.NaN)); s.Add((0f, 20f + x % 7)); }
+            }), tee, -50f);
+            Check(cave != null && cave.Heights.Length == 1 && System.Array.TrueForAll(cave.Cut, k => k == 1), "roofs: a ceiling known only from below, and gaps in it, are opened with one cut");
+
             // Solid buildings and rocks: no open air inside them.
             Check(RoofPlan.Make(RoofGrid(40, (x, y, s) =>
             {
