@@ -932,13 +932,13 @@ namespace Minimap
             if (_dryPair != null)
             {
                 RenderPair pair = _dryPair;
-                if (!pair.Failed && (!pair.Done || !GroundReady(generation)))
+                if (!pair.Failed && (!pair.Done || !GroundReady(generation) || !HaveRenders(generation)))
                     return;
                 _dryPair = null;
                 if (pair.Done && !pair.Failed && pair.Generation == generation && pair.With != null && pair.Without != null && pair.Lava != null)
                 {
                     CoverMasks cover = CoverLayers.Current;
-                    _movingJob = MovingSceneJob.Start(pair.With, pair.Without, pair.Lava, LavaSurface.IsOn(cover.Foliage | cover.Solid | cover.Raised),
+                    _movingJob = MovingSceneJob.Start(pair.With, pair.Without, _satellite, pair.Lava, LavaSurface.IsOn(cover.Foliage | cover.Solid | cover.Raised),
                                                        _lastRaster, DrawnStyle(generation), HoleContext.Polygons);
                     return;
                 }
@@ -1006,7 +1006,7 @@ namespace Minimap
             {
                 if (from == null)
                     ReleaseComposed();
-                _compose = ComposeJob.StartMoving(view, _moving, from, to, _drawnNight, _satellite, edge, shape, _composedPixels, _composedMips);
+                _compose = ComposeJob.StartMoving(view, _moving, from, to, _drawnNight, edge, shape, _composedPixels, _composedMips);
                 return;
             }
             ReleaseComposed();

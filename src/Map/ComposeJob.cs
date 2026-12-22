@@ -79,10 +79,10 @@ namespace Minimap
         /// <paramref name="from"/>, <paramref name="output"/> and <paramref name="mips"/> hold this style's picture at that
         /// level and only what turned since is written.
         /// </summary>
-        internal static ComposeJob StartMoving(MapView view, MovingScene moving, LavaLevels from, LavaLevels to, bool night, Color32[] atRest,
+        internal static ComposeJob StartMoving(MapView view, MovingScene moving, LavaLevels from, LavaLevels to, bool night,
                                                byte[] edgeShade, BoundaryShape shadeFrom, Color32[] output, Color32[][] mips)
         {
-            var job = new ComposeJob(view, moving.Width, moving.Rows, null, null, night, atRest, edgeShade, shadeFrom, output, mips, true)
+            var job = new ComposeJob(view, moving.Width, moving.Rows, null, null, night, null, edgeShade, shadeFrom, output, mips, true)
             {
                 _moving = moving,
                 _from = from,
@@ -123,7 +123,7 @@ namespace Minimap
                 else if (_moving == null)
                     SceneImage.ComposeDrawn(_drawn, _cutout, _night, output);
                 if (_moving != null)
-                    Blocks = _moving.Compose(View, _from, _to, _night, _satellite, EdgeShade, output, () => _cancelled);
+                    Blocks = _moving.Compose(View, _from, _to, _night, EdgeShade, output, () => _cancelled);
                 if (_cancelled)
                     return;
                 if (Blocks != null)

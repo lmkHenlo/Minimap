@@ -20,11 +20,11 @@ namespace Minimap
         /// <summary>Most cells in the grid; bigger holes get bigger cells.</summary>
         private const float MaxCells = 400000f;
         /// <summary>Most surfaces looked through at one cell (touching ones are passed over, not kept).</summary>
-        private const int MaxDepth = 12;
+        private const int MaxDepth = 20;
         private const float Reach = 1000f, Below = 0.05f, Above = 0.2f;
 
         private readonly RoofColumns _columns;
-        private readonly QueryParameters _query, _terrainOnly;
+        private readonly QueryParameters _query, _floorOnly, _terrainOnly;
         private readonly float _top;
         private readonly int _terrain;
         private readonly List<Vector3> _seeds;
@@ -48,15 +48,17 @@ namespace Minimap
         internal RoofMap Roofs { get; private set; }
         internal double Seconds => _total.Elapsed.TotalSeconds;
 
-        /// <param name="solid">The layers of everything solid but the terrain.</param>
+        /// <param name="solid">The layers of solid scenery.</param>
+        /// <param name="raised">The layers of the pieces of ground laid over the terrain (platforms, bridges, some rocks).</param>
         /// <param name="terrain">The terrain's layers.</param>
         /// <param name="top">The height to look down from (the overhead camera's).</param>
-        internal RoofScan(int generation, Rect world, int solid, int terrain, float top, List<Vector3> seeds, float water)
+        internal RoofScan(int generation, Rect world, int solid, int raised, int terrain, float top, List<Vector3> seeds, float water)
         {
             Generation = generation;
             float cell = CellFor(world.width, world.height);
             _columns = new RoofColumns(world.min, cell, Mathf.Max(1, Mathf.CeilToInt(world.width / cell)), Mathf.Max(1, Mathf.CeilToInt(world.height / cell)));
-            _query = new QueryParameters(solid | terrain, false, QueryTriggerInteraction.Ignore, false);
+            _query = new QueryParameters(solid | raised | terrain, false, QueryTriggerInteraction.Ignore, false);
+            _floorOnly = new QueryParameters(terrain | raised, false, QueryTriggerInteraction.Ignore, false);
             _terrainOnly = new QueryParameters(terrain, false, QueryTriggerInteraction.Ignore, false);
             _top = top;
             _terrain = terrain;
@@ -114,12 +116,22 @@ namespace Minimap
             var found = new List<int>();
             var next = new List<int>();
 
-            // The terrain first, on its own: whatever is tangled above it (roots, rubble), the ground is known.
+            // The ground first, on its own: whatever is tangled above it (roots, rubble), it is known. The terrain, and the
+            // highest piece of ground laid over it.
+            var terrainAt = new float[n];
+            for (int i = 0; i < n; i++)
+                terrainAt[i] = float.NegativeInfinity;
+            foreach (bool _ in Cast(active, from, null, (cell, hit) =>
+            {
+                if (hit.colliderEntityId.IsValid())
+                    terrainAt[cell] = _columns.Ground[cell] = hit.point.y;
+            }, _terrainOnly))
+                yield return true;
             foreach (bool _ in Cast(active, from, null, (cell, hit) =>
             {
                 if (hit.colliderEntityId.IsValid())
                     _columns.Ground[cell] = hit.point.y;
-            }, terrainOnly: true))
+            }, _floorOnly))
                 yield return true;
 
             for (int depth = 0; depth < MaxDepth && active.Count > 0; depth++)
@@ -161,7 +173,7 @@ namespace Minimap
                             _columns.Under[m] = under;
                         }
                         from[cell] = y - Below;
-                        if (!last[cell] && kept[cell] < RoofColumns.Layers - 1)
+                        if (!last[cell] && kept[cell] < RoofColumns.Layers - 2)
                             next.Add(cell);
                     }))
                         yield return true;
@@ -169,24 +181,24 @@ namespace Minimap
                 (active, next) = (next, active);
             }
 
-            // Where the look down ended before the terrain, the terrain takes the last place, kept free for it.
-            found.Clear();
-            for (int i = 0; i < n; i++)
-                if (kept[i] > 0 && !last[i] && !float.IsNegativeInfinity(_columns.Ground[i]))
-                {
-                    from[i] = _columns.Ground[i];
-                    found.Add(i);
-                }
-            foreach (bool _ in Cast(found, from, _top, (cell, hit) =>
+            // Where the look down ended before them, the ground and the terrain take the last places, kept free for them.
+            foreach (float[] ground in new[] { _columns.Ground, terrainAt })
             {
-                float under = hit.colliderEntityId.IsValid() ? hit.point.y : float.NaN;
-                if (!(under - from[cell] >= RoofPlan.MinClearance))
-                    return;
-                int m = cell * RoofColumns.Layers + kept[cell];
-                _columns.Surface[m] = from[cell];
-                _columns.Under[m] = under;
-            }))
-                yield return true;
+                found.Clear();
+                for (int i = 0; i < n; i++)
+                    if (kept[i] > 0 && !last[i] && !float.IsNegativeInfinity(ground[i]) && !_columns.Has(i, ground[i]))
+                    {
+                        from[i] = ground[i];
+                        found.Add(i);
+                    }
+                foreach (bool _ in Cast(found, from, _top, (cell, hit) =>
+                {
+                    float under = hit.colliderEntityId.IsValid() ? hit.point.y : float.NaN;
+                    if (under - from[cell] >= RoofPlan.MinClearance)
+                        _columns.Insert(cell, from[cell], under);
+                }))
+                    yield return true;
+            }
 
             ThreadPool.QueueUserWorkItem(_ =>
             {
@@ -201,9 +213,9 @@ namespace Minimap
         }
 
         /// <summary>One ray per cell, down from its start height (or up from it, as far as <paramref name="upTo"/>), read back in order.</summary>
-        private IEnumerable<bool> Cast(List<int> cells, float[] from, float? upTo, Action<int, RaycastHit> read, bool terrainOnly = false)
+        private IEnumerable<bool> Cast(List<int> cells, float[] from, float? upTo, Action<int, RaycastHit> read, QueryParameters? only = null)
         {
-            QueryParameters query = terrainOnly ? _terrainOnly : _query;
+            QueryParameters query = only ?? _query;
             for (int start = 0; start < cells.Count; start += BatchSize)
             {
                 int count = Math.Min(BatchSize, cells.Count - start);

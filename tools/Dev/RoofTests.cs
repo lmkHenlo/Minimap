@@ -185,6 +185,31 @@ namespace Minimap.Dev
                 Check(roots, "roofs: and so is what hangs, its rim too");
             }
 
+            // A ring of ground laid high over the terrain, with roots hanging over it: never cut through.
+            {
+                RoofColumns ringed = RoofGrid(80, (x, y, s) =>
+                {
+                    bool ring = x >= 30 && x < 50, root = y >= 38 && y < 42;
+                    float ground = ring ? 70f : 60f;
+                    s.Add((float.NaN, float.NaN));
+                    if (root) { s.Add((120f, 190f)); s.Add((ground, 110f)); } else s.Add((ground, 190f));
+                    if (ring) s.Add((22f, 68f));
+                });
+                for (int i = 0; i < 6400; i++) ringed.Ground[i] = i % 80 >= 30 && i % 80 < 50 ? 70f : 60f;
+                RoofMap over = RoofPlan.Make(ringed, new List<Vector3> { new Vector3(5.5f, 60f, 5.5f) }, 53f);
+                bool clear = over != null;
+                for (int i = 0; clear && i < 6400; i++)
+                    clear = over.Cut[i] != 0 && over.Heights[over.Cut[i] - 1] > ringed.Ground[i];
+                Check(clear, "roofs: ground laid over the terrain is never cut through");
+            }
+            {
+                var c = new RoofColumns(Vector2.zero, 1f, 1, 1);
+                c.Surface[1] = 90f; c.Under[1] = 100f; c.Surface[2] = 20f; c.Under[2] = 60f;
+                c.Insert(0, 70f, 88f);
+                Check(c.Surface[1] == 90f && c.Surface[2] == 70f && c.Under[2] == 88f && c.Surface[3] == 20f && c.Under[3] == 60f && float.IsNaN(c.Surface[4]), "roofs: found ground takes its place in order");
+                Check(c.Has(0, 70.1f) && !c.Has(0, 40f), "roofs: and is known from then on");
+            }
+
             // A pair rendered in parts is done only when all of them are in, and never once dropped.
             var parts = new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0) { PartsLeft = 2 };
             SceneRender.PartDone(parts);
@@ -198,7 +223,7 @@ namespace Minimap.Dev
             var dry = new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0, dry: true);
             Check(!dry.SameView(parts), "parts: a render without the lava is not the same as one with it");
             Check(LavaSurface.SpareLayer(k => k == 31 || k == 30 ? "used" : "") == 29 && LavaSurface.SpareLayer(k => "used") == -1, "lava: borrows only a layer with no name");
-            Check(SceneRender.RoofLine("Arena", null, 0.25).StartsWith("No roofs") && SceneRender.RoofLine("Arena", map, 0.25).Contains("50% of the map, cut at 2"), "roofs: the log line says how much is covered");
+            Check(SceneRender.RoofLine("Arena", null, 0.25).StartsWith("No roofs") && SceneRender.RoofLine("Arena", map, 0.25).Contains("50% of the map, cut at 5, 9 m"), "roofs: the log line says how much is covered");
             Check(Near(RoofScan.CellFor(300f, 400f), 1f) && RoofScan.CellFor(2000f, 2000f) > 3f, "roofs: 1 m cells, bigger on huge holes");
         }
     }

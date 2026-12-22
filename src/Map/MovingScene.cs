@@ -39,14 +39,13 @@ namespace Minimap
     /// </summary>
     internal sealed class MovingScene
     {
-        /// <summary>How alike (sum of channel differences) an object must look in both renders to have been in sight at rest.</summary>
-        private const int SameLook = 48;
-
         internal readonly int Width, Rows;
         /// <summary>The render without the lava; its alpha is how much of each pixel is an object.</summary>
         private readonly Color32[] _dry;
         /// <summary>The lava's surface alone; alpha 0 where there is none.</summary>
         private readonly Color32[] _lava;
+        /// <summary>Objects that stay in sight when the lava is over their ground (see <see cref="Standing"/>).</summary>
+        private readonly bool[] _stands;
         /// <summary>The drawn map with no water and with water everywhere.</summary>
         private readonly Color32[] _drawnDry, _drawnWet;
         /// <summary>The lava is on one of the objects' layers, so the Drawn style shows it as rendered, too.</summary>
@@ -60,17 +59,18 @@ namespace Minimap
 
         internal int PoolCount { get; }
 
-        internal MovingScene(int width, int rows, Color32[] dry, Color32[] lava, bool lavaIsObject, byte[] layer, float[] height,
+        internal MovingScene(int width, int rows, Color32[] dry, bool[] stands, Color32[] lava, bool lavaIsObject, byte[] layer, float[] height,
                              byte[] pool, int poolCount, Color32[] drawnDry, Color32[] drawnWet)
         {
             int n = width * rows;
-            if (dry.Length != n || lava.Length != n || layer.Length != n || height.Length != n || drawnDry.Length != n || drawnWet.Length != n ||
+            if (dry.Length != n || stands.Length != n || lava.Length != n || layer.Length != n || height.Length != n || drawnDry.Length != n || drawnWet.Length != n ||
                 (pool != null && pool.Length != n))
                 throw new ArgumentException("The images must all be the same length.");
             Width = width;
             Rows = rows;
             PoolCount = poolCount;
             _dry = dry;
+            _stands = stands;
             _lava = lava;
             _lavaIsObject = lavaIsObject;
             _layer = layer;
@@ -112,14 +112,12 @@ namespace Minimap
         /// <summary>
         /// Writes one style's picture at <paramref name="to"/>. With <paramref name="from"/>, the output holds the picture at
         /// that level: only pixels that turned are written, and their blocks are returned (null: all was written).
-        /// <paramref name="atRest"/> is the last full render with the lava in place: an object out of sight in it stays
-        /// out of sight while the lava is over its ground (null: every object shows).
         /// </summary>
-        internal bool[] Compose(MapView view, LavaLevels from, LavaLevels to, bool night, Color32[] atRest, byte[] edgeShade,
+        internal bool[] Compose(MapView view, LavaLevels from, LavaLevels to, bool night, byte[] edgeShade,
                                 Color32[] output, Func<bool> cancelled)
         {
             int w = Width, h = Rows, n = w * h, across = MipChain.BlocksAcross(w);
-            if (output.Length != n || (atRest != null && atRest.Length != n) || (edgeShade != null && edgeShade.Length != n) ||
+            if (output.Length != n || (edgeShade != null && edgeShade.Length != n) ||
                 to.Pools.Length < PoolCount)
                 throw new ArgumentException("The images must all be the same length.");
             const int size = MipChain.BlockSize;
@@ -145,7 +143,7 @@ namespace Minimap
                                 continue;
                             turned = true;
                         }
-                        output[i] = Pixel(view, i, wet, night, atRest, edgeShade);
+                        output[i] = Pixel(view, i, wet, night, edgeShade);
                     }
                     if (turned)
                         blocks[b] = true;
@@ -166,10 +164,10 @@ namespace Minimap
 
         private bool Between(int b, float a, float c) => a != c && _low[b] <= Math.Max(a, c) && _high[b] >= Math.Min(a, c);
 
-        private Color32 Pixel(MapView view, int i, bool wet, bool night, Color32[] atRest, byte[] edgeShade)
+        private Color32 Pixel(MapView view, int i, bool wet, bool night, byte[] edgeShade)
         {
             Color32 dry = _dry[i];
-            bool lava = wet && _lava[i].a > 127 && !(dry.a > 127 && (atRest == null || Difference(dry, atRest[i]) < SameLook));
+            bool lava = wet && !_stands[i] && _lava[i].a > 127;
             if (view == MapView.Satellite)
             {
                 Color32 c = lava ? _lava[i] : dry;
@@ -182,12 +180,61 @@ namespace Minimap
             return SceneImage.Over(wet ? _drawnWet[i] : _drawnDry[i], over, night);
         }
 
+        /// <summary>How alike (sum of channel differences) an object must look in both renders to have been in sight at rest.</summary>
+        private const int SameLook = 48;
+
+        /// <summary>
+        /// Which pixels are objects standing out of the lava: opaque in the render without it (<paramref name="dry"/>'s
+        /// alpha) and looking the same in the last one with it (<paramref name="atRest"/>), so in sight there. Patches of
+        /// fewer than <paramref name="least"/> pixels are left out: specks where something dark hangs over dark ground.
+        /// </summary>
+        internal static bool[] Standing(Color32[] dry, Color32[] atRest, int width, int least)
+        {
+            if (dry.Length != atRest.Length)
+                throw new ArgumentException("The images must all be the same length.");
+            var stands = new bool[dry.Length];
+            for (int i = 0; i < stands.Length; i++)
+                stands[i] = dry[i].a > 127 && Difference(dry[i], atRest[i]) < SameLook;
+            var seen = new bool[stands.Length];
+            var patch = new List<int>();
+            for (int start = 0; start < stands.Length; start++)
+            {
+                if (!stands[start] || seen[start])
+                    continue;
+                patch.Clear();
+                patch.Add(start);
+                seen[start] = true;
+                for (int p = 0; p < patch.Count; p++)
+                {
+                    int i = patch[p], x = i % width;
+                    if (x > 0) Add(i - 1);
+                    if (x + 1 < width) Add(i + 1);
+                    if (i >= width) Add(i - width);
+                    if (i + width < stands.Length) Add(i + width);
+                }
+                if (patch.Count < least)
+                    foreach (int i in patch)
+                        stands[i] = false;
+            }
+            return stands;
+
+            void Add(int j)
+            {
+                if (seen[j] || !stands[j]) return;
+                seen[j] = true;
+                patch.Add(j);
+            }
+        }
+
         private static int Difference(Color32 a, Color32 b) => Math.Abs(a.r - b.r) + Math.Abs(a.g - b.g) + Math.Abs(a.b - b.b);
     }
 
     /// <summary>Makes a <see cref="MovingScene"/> on a worker, from its landed renders and the hole's samples. Never throws to the caller.</summary>
     internal sealed class MovingSceneJob
     {
+        /// <summary>The smallest thing (square metres) that stands out of the lava.</summary>
+        private const float LeastStanding = 10f;
+
         private volatile bool _done;
 
         internal bool Done => _done;
@@ -196,9 +243,10 @@ namespace Minimap
         internal MovingScene Scene { get; private set; }
 
         /// <param name="without">The render without lava or objects; overwritten.</param>
+        /// <param name="atRest">The hole's render with the lava in place (only read).</param>
         /// <param name="ground">The hole's raster: only its samples are read, which never change.</param>
         /// <param name="style">The drawn map's look; its water levels are not used.</param>
-        internal static MovingSceneJob Start(Color32[] dry, Color32[] without, Color32[] lava, bool lavaIsObject, MapRaster ground, MapStyle style,
+        internal static MovingSceneJob Start(Color32[] dry, Color32[] without, Color32[] atRest, Color32[] lava, bool lavaIsObject, MapRaster ground, MapStyle style,
                                              IReadOnlyList<IReadOnlyList<Vector2>> polygons)
         {
             var job = new MovingSceneJob();
@@ -222,7 +270,7 @@ namespace Minimap
             {
                 try
                 {
-                    job.Scene = Make(dry, without, lava, lavaIsObject, ground, style, pools, outline);
+                    job.Scene = Make(dry, without, atRest, lava, lavaIsObject, ground, style, pools, outline);
                 }
                 catch (Exception e)
                 {
@@ -236,7 +284,7 @@ namespace Minimap
             return job;
         }
 
-        private static MovingScene Make(Color32[] dry, Color32[] without, Color32[] lava, bool lavaIsObject, MapRaster ground, MapStyle style,
+        private static MovingScene Make(Color32[] dry, Color32[] without, Color32[] atRest, Color32[] lava, bool lavaIsObject, MapRaster ground, MapStyle style,
                                         WaterPool[] pools, Vector2[][] outline)
         {
             if (!Array.Exists(lava, c => c.a > 127))
@@ -244,6 +292,7 @@ namespace Minimap
             SceneImage.Cutout(dry, without, without); // the colours stay those of the render: only the alpha is new
 
             int w = ground.Width, h = ground.Rows;
+            bool[] stands = MovingScene.Standing(without, atRest, w, Mathf.CeilToInt(LeastStanding / (ground.MetresPerPixel * ground.MetresPerPixel)));
             byte[] pool = null;
             if (pools.Length > 0)
             {
@@ -270,7 +319,7 @@ namespace Minimap
             var own = new MapRaster(w, h, ground.MetresPerPixel, ground.OriginWorld, ground.Layer, ground.Height,
                                     cover ? (byte[])ground.Cover.Clone() : null, cover ? (byte[])ground.CoverTop.Clone() : null);
             style.Pools = null;
-            return new MovingScene(w, h, without, lava, lavaIsObject, ground.Layer, ground.Height, pool, pools.Length,
+            return new MovingScene(w, h, without, stands, lava, lavaIsObject, ground.Layer, ground.Height, pool, pools.Length,
                                    Drawn(own, style, outline, -1e6f), Drawn(own, style, outline, 1e6f));
         }
 

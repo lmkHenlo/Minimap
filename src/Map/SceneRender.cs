@@ -228,7 +228,7 @@ namespace Minimap
                 var ground = new List<Vector3> { HoleContext.Cup };
                 if (HoleContext.Tee.HasValue)
                     ground.Add(HoleContext.Tee.Value);
-                _roofs = new RoofScan(generation, HoleContext.BoundsWorld, cover.Solid | cover.Raised, SceneLayers.TerrainMask(),
+                _roofs = new RoofScan(generation, HoleContext.BoundsWorld, cover.Solid, cover.Raised, SceneLayers.TerrainMask(),
                                       HoleContext.Cup.y + CameraHeight - 1f, ground, HoleContext.WaterHeight);
             }
             if (_roofs.Done)
@@ -252,8 +252,9 @@ namespace Minimap
             int cells = 0;
             foreach (byte c in roofs.Cut)
                 if (c != 0) cells++;
-            return string.Format(culture, "Looking under the roofs on {0}: {1:0}% of the map, cut at {2} height(s) ({3:0.0} s).",
-                                 scene, 100.0 * cells / roofs.Cut.Length, roofs.Heights.Length, seconds);
+            return string.Format(culture, "Looking under the roofs on {0}: {1:0}% of the map, cut at {2} m ({3:0.0} s).",
+                                 scene, 100.0 * cells / roofs.Cut.Length,
+                                 string.Join(", ", Array.ConvertAll(roofs.Heights, m => m.ToString("0", culture))), seconds);
         }
 
         /// <summary>Drops waiting renders and any still being read back (on hole change or when the map is replaced).</summary>
