@@ -1075,7 +1075,7 @@ namespace Minimap
                     RenderTime.Restart();
                     return;
                 }
-                FetchFailed(generation, water, SceneRender.Works ? "it could not be rendered" : null);
+                FetchFailed(generation, water, SceneRender.Works ? pair.Why ?? "it could not be rendered" : null);
                 return;
             }
             if (_cutJob != null)

@@ -192,7 +192,7 @@ namespace Minimap
                 if (pair.Failed || pair.With == null || pair.Without == null || pair.Lava == null)
                 {
                     if (++_drops >= RenderTries)
-                        RendersFailed("it could not be rendered on its own");
+                        RendersFailed(pair.Why ?? "it could not be rendered on its own");
                     return;
                 }
                 CoverMasks cover = CoverLayers.Current;

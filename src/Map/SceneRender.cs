@@ -164,9 +164,9 @@ namespace Minimap
             }
         }
 
-        private static void StopCurrent()
+        private static void StopCurrent(string why = null)
         {
-            _current?.Fail();
+            _current?.Fail(why);
             _current = null;
             Parts.Clear();
         }
@@ -313,7 +313,7 @@ namespace Minimap
             SceneExclusions? ex = SceneLayers.ReadGame();
             if (ex == null)
             {
-                StopCurrent(); // the game isn't loaded: not a failure of the renders
+                StopCurrent("the game's layers aren't known yet"); // not a failure of the renders
                 return;
             }
             Camera main = Camera.main;
@@ -325,7 +325,7 @@ namespace Minimap
                 lavaLayer = LavaSurface.SpareLayer(LayerMask.LayerToName);
                 if (lavaLayer < 0)
                 {
-                    StopCurrent();
+                    StopCurrent("the game leaves no layer free");
                     return;
                 }
                 with = part.LavaOnly ? 1 << lavaLayer : with & ~(1 << lavaLayer);
@@ -426,7 +426,7 @@ namespace Minimap
                         Drop(pair);
                         return;
                     case Readback.Error:
-                        Drop(pair);
+                        Drop(pair, "it could not be read back");
                         _readbackErrors++;
                         if (ReadbackErrorDisables(_readbackErrors))
                             Disable($"Overhead renders couldn't be read back ({_readbackErrors} times), so the map shows the plain drawn style.");
@@ -451,14 +451,11 @@ namespace Minimap
                 if (part.Cut < 0 && !part.LavaOnly)
                 {
                     // The first part to land: the others are put into its pictures.
-                    pair.With = part.With;
-                    pair.Without = part.Without;
+                    pair.SetFirst(part.With, part.Without);
                     PartDone(pair);
                 }
-                else if (pair.With == null || pair.Without == null)
-                    Drop(pair); // its first part never came
                 else
-                    PutTogether(part, pair.With, pair.Without);
+                    pair.OnceFirstLanded(() => PutTogether(part, pair.With, pair.Without));
             }
             catch (Exception e)
             {
@@ -497,7 +494,7 @@ namespace Minimap
                 }
                 catch (Exception e)
                 {
-                    pair.Fail();
+                    pair.Fail("it could not be put together");
                     Plugin.Log?.LogWarning($"An overhead render could not be put together ({e.GetType().Name}: {e.Message}).");
                 }
             });
@@ -510,9 +507,9 @@ namespace Minimap
                 pair.Done = true;
         }
 
-        private static void Drop(RenderPair pair)
+        private static void Drop(RenderPair pair, string why = null)
         {
-            pair.Fail();
+            pair.Fail(why);
             InFlight.Remove(pair);
         }
 

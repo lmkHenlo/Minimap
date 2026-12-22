@@ -232,6 +232,24 @@ namespace Minimap.Dev
             dropped.Fail();
             SceneRender.PartDone(dropped);
             Check(!dropped.Done, "parts: a dropped pair is never done");
+            // No Man's Land (Dec 21): its render was dropped twice without a word; by elimination, its small cuts were read back before the big first part.
+            var early = new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0, dry: true) { PartsLeft = 3 };
+            var put = new List<Color32[]>();
+            Color32[] firstWith = new Color32[16], firstWithout = new Color32[16];
+            early.OnceFirstLanded(() => { put.Add(early.With); SceneRender.PartDone(early); });
+            Check(put.Count == 0 && !early.Failed && !early.Done, "parts: one that lands before the first waits for it");
+            early.SetFirst(firstWith, firstWithout);
+            SceneRender.PartDone(early);
+            Check(put.Count == 1 && ReferenceEquals(put[0], firstWith) && ReferenceEquals(early.Without, firstWithout) && !early.Done, "parts: and goes into its pictures as soon as it is there");
+            early.OnceFirstLanded(() => { put.Add(early.With); SceneRender.PartDone(early); });
+            Check(put.Count == 2 && early.Done, "parts: later ones go in at once, and then all of it is done");
+            var gone = new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0) { PartsLeft = 2 };
+            gone.OnceFirstLanded(() => put.Add(null));
+            gone.Fail("a reason");
+            gone.Fail();
+            gone.SetFirst(firstWith, firstWithout);
+            gone.OnceFirstLanded(() => put.Add(null));
+            Check(put.Count == 2 && gone.Why == "a reason", "parts: nothing waits for a dropped pair, which says why it was dropped");
             var dry = new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0, dry: true);
             Check(!dry.SameView(parts), "parts: a render without the lava is not the same as one with it");
             Check(LavaSurface.SpareLayer(k => k == 31 || k == 30 ? "used" : "") == 29 && LavaSurface.SpareLayer(k => "used") == -1, "lava: borrows only a layer with no name");

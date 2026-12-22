@@ -38,9 +38,44 @@ namespace Minimap
             WaterKey = waterKey;
         }
 
-        /// <summary>Gives up on the render: it will never be done, and any layer already read is dropped.</summary>
-        internal void Fail()
+        /// <summary>Why it failed, where that is worth telling; null otherwise.</summary>
+        internal string Why { get; private set; }
+        /// <summary>What to do with the parts that landed before the first one.</summary>
+        private List<System.Action> _early;
+
+        /// <summary>The first part has landed: its pictures are the pair's, and the parts that came before it can go into them. Main thread.</summary>
+        internal void SetFirst(Color32[] with, Color32[] without)
         {
+            if (Failed)
+                return;
+            With = with;
+            Without = without;
+            List<System.Action> early = _early;
+            _early = null;
+            if (early != null)
+                foreach (System.Action put in early)
+                    put();
+        }
+
+        /// <summary>
+        /// Does this with the pair's pictures now, or as soon as the first part has landed. Parts are asked for in order but
+        /// can land in any: a small one is read back before a big one asked for a frame earlier. Main thread.
+        /// </summary>
+        internal void OnceFirstLanded(System.Action put)
+        {
+            if (Failed)
+                return;
+            if (With != null && Without != null)
+                put();
+            else
+                (_early ??= new List<System.Action>()).Add(put);
+        }
+
+        /// <summary>Gives up on the render: it will never be done, and any layer already read is dropped.</summary>
+        internal void Fail(string why = null)
+        {
+            Why ??= why;
+            _early = null;
             Failed = true;
             Done = false;
             With = null;

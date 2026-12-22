@@ -191,6 +191,7 @@ With `DebugDumpKey` set:
 - [ ] The log says `Rising and falling lava is drawn on the graphics card.` once a session. (If it says it can't be, the overhead styles wait until the lava rests, and Plain follows it in steps.)
 - [ ] Moving lava (Pendulum, the lava islands): in all three styles the shoreline moves smoothly up and down and matches the game; towers and rocks that stand above it stay. With `LogTimings`, no long frames when it starts, moves or stops, and no `Map uploaded` lines while it moves.
 - [ ] Moving lava zoomed in close: the sharp tiles stay while the lava moves over them, with no tile showing an old level, and none are made again when it stops.
+- [ ] No Man's Land: the lava moves live in Satellite and Drawn, and the log has no `can't be followed` line (before Dec 21's fix its lava could not be rendered on its own).
 - [ ] F6 on a lava hole: each style replaces the last one whole (no strips of both), with its lava in place from its first frame.
 - [ ] First visit in Satellite: the overhead view shows a second or two after the hole loads, before `Map built in ...`, and the plain map is never seen on the way. First visit in Drawn: the first map seen already has its trees and structures.
 - [ ] Alt-tab out and back on a lava hole (or change the resolution): the map and its lava come back.
