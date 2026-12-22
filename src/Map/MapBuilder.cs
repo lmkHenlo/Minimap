@@ -893,6 +893,7 @@ namespace Minimap
                     Night = _drawnNight,
                     Boundary = _drawnBoundary,
                     AtRest = HaveRenders(generation) ? _satellite : null,
+                    AtRestLevel = DetailTiles.LevelOf(_fetchWater),
                     Ground = GroundReady(generation) ? _lastRaster : null,
                     Style = DrawnStyle(generation),
                     EdgeShade = _edgeShadeGeneration == generation ? _edgeShade : null,

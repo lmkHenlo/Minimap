@@ -522,6 +522,9 @@ namespace Minimap
         /// <summary>The water state a tile was drawn for: the main level (in steps) and which reading of the pools.</summary>
         internal static int WaterKey() => Mathf.RoundToInt(HoleContext.WaterHeight / WaterStep) * 1000 + (HoleContext.PoolsKey & 0x7fffffff) % 1000;
 
+        /// <summary>The main level in a <see cref="WaterKey"/>, to the step.</summary>
+        internal static float LevelOf(int waterKey) => Mathf.Floor(waterKey / 1000f) * WaterStep;
+
         private static void CancelJob()
         {
             _job?.Cancel();

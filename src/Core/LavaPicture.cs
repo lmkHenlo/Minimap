@@ -96,16 +96,19 @@ namespace Minimap
         private const int SameLook = 48;
 
         /// <summary>
-        /// Which pixels are objects standing out of the lava: opaque in the render without it (<paramref name="dry"/>'s
-        /// alpha) and looking the same in the last one with it (<paramref name="atRest"/>), so in sight there. Patches of
-        /// fewer than <paramref name="least"/> pixels are left out: specks where something dark hangs over dark ground.
+        /// Which pixels stand out of the lava, from the render without it (<paramref name="dry"/>, whose alpha says how much
+        /// of a pixel is an object) and the last one with it (<paramref name="atRest"/>). Where the ground is well under
+        /// that one's level (<paramref name="under"/>), lava should have been seen: a pixel that looks the same in both has
+        /// something over it. Elsewhere it takes an object that looks the same in both. Patches of fewer than
+        /// <paramref name="least"/> pixels are left out (specks where something dark hangs over dark ground), unless
+        /// <paramref name="leastSure"/> of them are of the first kind.
         /// </summary>
-        internal static bool[] Standing(Color32[] dry, Color32[] atRest, int width, int least)
+        internal static bool[] Standing(Color32[] dry, Color32[] atRest, bool[] under, int width, int least, int leastSure)
         {
-            Check(dry.Length, atRest.Length);
+            Check(dry.Length, atRest.Length, under?.Length ?? dry.Length);
             var stands = new bool[dry.Length];
             for (int i = 0; i < stands.Length; i++)
-                stands[i] = dry[i].a > 127 && Difference(dry[i], atRest[i]) < SameLook;
+                stands[i] = ((under != null && under[i]) || dry[i].a > 127) && Difference(dry[i], atRest[i]) < SameLook;
             var seen = new bool[stands.Length];
             var open = new Stack<int>();
             var small = new List<int>(); // the patch so far, while it may still prove too small
@@ -113,12 +116,14 @@ namespace Minimap
             {
                 if (!stands[start] || seen[start])
                     continue;
-                int count = 0;
+                int count = 0, sure = 0;
                 small.Clear();
                 Add(start);
                 while (open.Count > 0)
                 {
                     int i = open.Pop(), x = i % width;
+                    if (under != null && under[i])
+                        sure++;
                     if (++count < least)
                         small.Add(i);
                     if (x > 0) Add(i - 1);
@@ -126,7 +131,7 @@ namespace Minimap
                     if (i >= width) Add(i - width);
                     if (i + width < stands.Length) Add(i + width);
                 }
-                if (count < least)
+                if (count < least && sure < leastSure)
                     foreach (int i in small)
                         stands[i] = false;
             }
@@ -160,6 +165,19 @@ namespace Minimap
             Columns = columns;
             Rows = rows;
             Height = height;
+        }
+
+        /// <summary>Which pixels of a picture of <paramref name="world"/> have their ground below a level (none known counts as below).</summary>
+        internal bool[] Under(float level, Rect world, int width, int height)
+        {
+            var under = new bool[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                int row = Mathf.Clamp(Mathf.FloorToInt((world.yMin + (y + 0.5f) * world.height / height - Origin.y) / Cell), 0, Rows - 1) * Columns;
+                for (int x = 0; x < width; x++)
+                    under[y * width + x] = Height[row + Mathf.Clamp(Mathf.FloorToInt((world.xMin + (x + 0.5f) * world.width / width - Origin.x) / Cell), 0, Columns - 1)] < level;
+            }
+            return under;
         }
 
         /// <summary>Cells made from a map's samples are at least this wide (metres): the shore looks no better finer, and it all goes to the GPU in one frame.</summary>

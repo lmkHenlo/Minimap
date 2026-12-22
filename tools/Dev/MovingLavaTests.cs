@@ -51,7 +51,7 @@ namespace Minimap.Dev
             }
             Color32 Solid(Color32 c) => new Color32(c.r, c.g, c.b, 255);
             MapRaster ground = Slope(w, h);
-            bool[] standing = LavaPicture.Standing(dry, atRest, w, 10);
+            bool[] standing = LavaPicture.Standing(dry, atRest, null, w, 10, 1);
             Check(standing[row + 65] && !standing[row + 25] && !standing[row + 100], "lava: the tower stands out of it, a boulder under it doesn't");
 
             var a = new Color32[n];
@@ -117,8 +117,27 @@ namespace Minimap.Dev
 
             var specks = new Color32[400];
             for (int i = 0; i < 400; i++) specks[i] = new Color32(9, 9, 9, (byte)(i % 7 == 0 || (i % 20 > 12 && i / 20 > 12) ? 255 : 0));
-            bool[] left = LavaPicture.Standing(specks, specks, 20, 10);
+            bool[] left = LavaPicture.Standing(specks, specks, null, 20, 10, 4);
             Check(left[15 * 20 + 15] && !left[7] && !left[5 * 20 + 5], "lava: specks don't stand out of it, things do");
+            // Pendulum (Dec 21): a rock past the boundary, hardly told from the empty background (alpha about half), over ground under the level.
+            var faint = new Color32[400];
+            var shown = new Color32[400];
+            var below = new bool[400];
+            for (int i = 0; i < 400; i++)
+            {
+                bool rockHere = i % 20 >= 8;
+                faint[i] = new Color32(36, 34, 40, (byte)(i * 7 % 2 == 0 ? 126 : 132));
+                shown[i] = rockHere ? faint[i] : hot;
+                below[i] = true;
+            }
+            faint[45] = shown[45] = new Color32(9, 9, 9, 0); // one lone pixel without lava
+            bool[] speckled = LavaPicture.Standing(faint, shown, null, 20, 10, 4), solid = LavaPicture.Standing(faint, shown, below, 20, 10, 4);
+            int holes = 0;
+            for (int i = 0; i < 400; i++) if (i % 20 >= 8 && !solid[i]) holes++;
+            Check(!speckled[10] && holes == 0 && !solid[3] && !solid[45], "lava: where it was missing at rest over low ground, something covers it, whatever its colour");
+            bool[] low = new GroundGrid(Vector2.zero, 2f, 2, 1, new[] { 1f, float.NegativeInfinity }).Under(0.5f, new Rect(0f, 0f, 4f, 2f), 4, 2);
+            Check(!low[0] && !low[1] && low[2] && low[7], "lava: ground of no known height counts as low");
+            Check(Near(DetailTiles.LevelOf(8000), 2f) && Near(DetailTiles.LevelOf(72546), 18f) && Near(DetailTiles.LevelOf(-3000 + 7), -0.75f), "lava: the level is read back from a render's key");
             bool refused = false;
             try { LavaPicture.Satellite(dry, standing, new Color32[3], null, a, b); }
             catch (ArgumentException) { refused = true; }
