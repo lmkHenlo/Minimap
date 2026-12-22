@@ -77,6 +77,7 @@ namespace Minimap
         internal static ConfigEntry<DistanceUnit> Units;
 
         internal static ConfigEntry<float> MapDetailOverride;
+        internal static ConfigEntry<bool> CacheAllHoles;
         internal static ConfigEntry<float> MapBudgetMs;
         internal static ConfigEntry<float> WaterStepMetres;
 
@@ -205,6 +206,10 @@ namespace Minimap
             MapBudgetMs = BindOne(SectionMapBuilding, "MapBudgetMs", 2f,
                 "Milliseconds per frame spent building a new hole's map. Higher builds it sooner but can cause stutter.",
                 new AcceptableValueRange<float>(0.5f, 8f));
+            CacheAllHoles = BindOne(SectionMapBuilding, "CacheAllHoles", false,
+                "Set to true to save every hole's map ahead of time, so none has to be built while you play. Host a lobby by yourself and stay on the driving range: " +
+                "after a 10-second countdown the game goes through every hole that isn't saved yet and comes back. Backspace stops it, and so does anyone joining. " +
+                "It turns itself off again.");
             WaterStepMetres = BindOne(SectionMapBuilding, "WaterStepMetres", 0.05f,
                 "How far rising or falling water and lava move, in metres, before the map is recoloured, on holes where they can't be drawn live. " +
                 "Smaller follows the shoreline more closely but recolours more often.",

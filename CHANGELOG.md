@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rising and falling lava moves smoothly in every style, and zoomed in close: the graphics card draws it at its real level every frame, so nothing is rendered, recoloured or uploaded again while it moves.
 - Satellite shows a second or two after a hole loads, without waiting for the drawn map, and no style shows another one while it gets ready.
 - Overhead renders are saved with the maps (whole-hole renders for a hole's first water level, kept under 1 GB, tile renders with the tiles) and cleared by `ClearMapCache`. Zoomed in close, sharp tiles are rendered too. The render time is logged once per hole.
+- `CacheAllHoles` in `8. Map Building` saves every hole's map ahead of time: host a lobby by yourself, and the game goes through the holes that aren't saved yet, one by one, and comes back to the driving range. Backspace stops it.
 - If rendering isn't available, the map falls back to the plain drawn map and the log says so once.
 - Optional simpler drawing of trees, bushes and plants (`ShowTreeShapes`) and of structures, trunks, poles and raised pieces (`ShowStructureShapes`) from sampled shapes, both off by default. On a hole's first visit the ground map appears first and these are added a moment later. Saved maps from 0.1.0 are rebuilt once, and changing either setting applies from the next hole.
 

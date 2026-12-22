@@ -113,7 +113,8 @@ namespace Minimap.Dev
             var bound = new HashSet<ConfigDefinition>(cfg.Keys);
             var targets = new HashSet<ConfigDefinition>(SettingsCarryOver.Moves.Select(m => D(m.NewSection, m.NewKey)));
             var addedSince010 = new HashSet<ConfigDefinition> { D(Settings.SectionMap, "ShowTreeShapes"), D(Settings.SectionMap, "ShowStructureShapes"),
-                D(Settings.SectionMap, "MapStyle"), D(Settings.SectionMap, "MapStyleKey") };
+                D(Settings.SectionMap, "MapStyle"), D(Settings.SectionMap, "MapStyleKey"),
+                D(Settings.SectionMapBuilding, "CacheAllHoles") };
             bound.ExceptWith(addedSince010);
             Check(bound.SetEquals(targets) && SettingsCarryOver.Moves.Length == bound.Count, "every setting has exactly one move from 0.1.0 (settings added later have none)");
             File.Delete(path);

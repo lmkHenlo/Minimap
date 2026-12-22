@@ -27,6 +27,7 @@ namespace Minimap
         private Vector2 _lastSize;
         private FullMapView _fullMap;
         private readonly FullMapInput _fullMapInput = new FullMapInput();
+        private readonly CacheNotice _cacheNotice = new CacheNotice();
         private readonly FullMapZoom _fullMapZoom = new FullMapZoom();
         private static bool _gamepadLookGate;
         private (int, bool, Vector2, Vector2?, Vector2, Rect) _fullMapKey;
@@ -197,6 +198,8 @@ namespace Minimap
                 new GuardedStep("minimap toggle key", ToggleKey),
                 new GuardedStep("overhead renders", SceneRender.Tick, SceneRender.TurnOff),
                 new GuardedStep("map style key", StyleKey),
+                new GuardedStep("saving every hole", HoleCaching.Tick, HoleCaching.TurnOff),
+                new GuardedStep("notice about saving every hole", _cacheNotice.Tick, _cacheNotice.Destroy),
             };
             _createStep = new GuardedStep("creating the minimap", CreateView, TurnViewOff);
             _lateSteps = new[]
@@ -476,6 +479,7 @@ namespace Minimap
             MapBuilder.Shutdown();
             SceneRender.Shutdown();
             LavaPainter.Shutdown();
+            _cacheNotice.Destroy();
             Settings.ClearListeners();
             _view?.Destroy();
             Harmony?.UnpatchSelf();

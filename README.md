@@ -5,7 +5,7 @@
 
 See the whole hole at a glance: a Super Battle Golf minimap with every player, your ball and where your shot lands.
 
-Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only on your own game. It sends nothing over the network, and it works in any lobby, whether or not anyone else has it. Drag it anywhere, resize it, or hold a key for a full map of the hole.
+Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only on your own game. It sends nothing over the network, and it works in any lobby, whether or not anyone else has it. (One optional feature, saving every hole's map ahead of time, uses the game's own host controls, and only in a lobby with nobody else in it.) Drag it anywhere, resize it, or hold a key for a full map of the hole.
 
 ## Table of Contents
 
@@ -131,6 +131,7 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 7. Info Strip | Units | Metres | `Metres` (wind in km/h) or `Yards` (wind in mph). |
 | 8. Map Building | MapDetailOverride | 0 | Map sharpness in metres of ground per map pixel. 0 = automatic (matched to the screen height; changing the zoom or minimap size never rebuilds saved maps). 0.1–2 fixes it. Applies from the next hole. |
 | 8. Map Building | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map. Higher builds it sooner but can stutter. Detail tiles use at most a quarter of each frame, up to this. |
+| 8. Map Building | CacheAllHoles | false | Set to true to save every hole's map ahead of time (see [Saving every hole ahead of time](#saving-every-hole-ahead-of-time)). It turns itself off again. |
 | 8. Map Building | WaterStepMetres | 0.05 | How far water and lava move before the map is recoloured (0.01–1 m), on holes where they can't be drawn live. Smaller follows the shoreline more closely. |
 | 9. Troubleshooting | ClearMapCache | false | Set to true to delete the saved maps and overhead renders; it turns itself off. |
 | 9. Troubleshooting | DebugDumpKey | (none) | Key that saves the current map as a PNG and logs a shot-line check. |
@@ -141,6 +142,17 @@ tiles are built for the area in view over the whole-hole map (nearest first, aft
 saved in `BepInEx/cache/lmkHenlo-Minimap/tiles/`, which is kept under 256 MB by deleting the least recently used tiles.
 
 The overhead renders for Drawn and Satellite are saved too, so a hole you have played loads at once: whole-hole renders (for the first water level the hole gets renders at) in `BepInEx/cache/lmkHenlo-Minimap/renders/` (kept under 1 GB) and tile renders with the tiles. `ClearMapCache` deletes them with the saved maps.
+
+### Saving every hole ahead of time
+
+Each hole's map is built and saved the first time you play it. To have them all ready instead:
+
+1. Set `CacheAllHoles` to true.
+2. Host a lobby by yourself and stay on the driving range.
+
+After a 10-second countdown the game goes through every hole that isn't saved yet, moves on as soon as each is saved, and comes back to the driving range. A line at the top of the screen shows how far it is and about how long is left. No hole is finished, so nothing is scored or won, and your course choices stay as they were.
+
+**Backspace** stops it, and so does going back to the driving range from the menu. If someone joins the lobby it stops and brings everyone back to the range. Holes saved so far are kept, and the next run skips them. Saved maps belong to one game version, map detail and set of map settings; after a change to any of those, run it again. All the holes together take roughly 800 MB.
 
 ## Limitations
 
@@ -157,7 +169,7 @@ The overhead renders for Drawn and Satellite are saved too, so a hole you have p
 
 ## Contributing
 
-Ask questions and report bugs in [GitHub Issues](https://github.com/lmkHenlo/Minimap/issues). Pull requests are welcome. Before opening one, make sure the unit tests pass and the member check below finds everything. The mod must stay client-only: it may never send anything over the network.
+Ask questions and report bugs in [GitHub Issues](https://github.com/lmkHenlo/Minimap/issues). Pull requests are welcome. Before opening one, make sure the unit tests pass and the member check below finds everything. The mod must stay client-only: it may never send anything over the network. The one exception is `CacheAllHoles`, which uses the game's own host controls and only with nobody else in the lobby.
 
 ### Building
 

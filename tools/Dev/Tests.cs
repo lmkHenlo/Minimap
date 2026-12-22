@@ -32,6 +32,7 @@ namespace Minimap.Dev
             BakeThreadTests();
             PngLoadTests();
             RenderCacheTests();
+            CacheRunTests();
             SampleFileTests();
             WaterStepTests();
             ShorelineTests();

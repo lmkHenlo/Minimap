@@ -141,7 +141,7 @@ namespace Minimap
             // A job for a hole that is gone is dropped at once, so its cover pass frees what it holds.
             if ((_job != null && _job.Generation != HoleContext.Generation) || (_style != null && _style.Generation != HoleContext.Generation))
                 CancelJob();
-            if (!_show || HoleContext.Hole == null || MapBuilder.Current == null)
+            if (!_show || HoleContext.Hole == null || MapBuilder.Current == null || HoleCaching.Going)
                 return;
             // While the whole-hole map is being (re)drawn - rising water - keep showing tiles but build none,
             // and leave the grid alone so nothing is thrown away. A new hole's map being built shows none: the grid

@@ -191,6 +191,7 @@ With `DebugDumpKey` set:
 - [ ] The log says `Rising and falling lava is drawn on the graphics card.` once a session. (If it says it can't be, the overhead styles wait until the lava rests, and Plain follows it in steps.)
 - [ ] Moving lava (Pendulum, the lava islands): in all three styles the shoreline moves smoothly up and down and matches the game; towers and rocks that stand above it stay. With `LogTimings`, no long frames when it starts, moves or stops, and no `Map uploaded` lines while it moves.
 - [ ] Moving lava zoomed in close: the sharp tiles stay while the lava moves over them, with no tile showing an old level, and none are made again when it stops.
+- [ ] Pendulum in Satellite: no speckled lava on the rock at the map's lower right, outside the playable area; on Brimstone, none on the tower roofs and cliffs past the boundary.
 - [ ] No Man's Land: the lava moves live in Satellite and Drawn, and the log has no `can't be followed` line (before Dec 21's fix its lava could not be rendered on its own).
 - [ ] F6 on a lava hole: each style replaces the last one whole (no strips of both), with its lava in place from its first frame.
 - [ ] First visit in Satellite: the overhead view shows a second or two after the hole loads, before `Map built in ...`, and the plain map is never seen on the way. First visit in Drawn: the first map seen already has its trees and structures.
@@ -207,6 +208,18 @@ With `DebugDumpKey` set:
 - [ ] With `DetailTiles` off, the `renders/` folder still stays under 1 GB (a `Deleted N old saved map files from renders.` line once it is full).
 - [ ] Rising water on a hole adds no new file to `renders/` (only the hole's first level is saved).
 - [ ] If a render for a new water level fails, the map falls back to the drawn picture rather than showing the old water.
+
+
+## Saving every hole (0.2.0)
+
+- [ ] `CacheAllHoles = true` in the main menu: a line at the top says to host a lobby by yourself; it goes away after 15 seconds and nothing else happens.
+- [ ] Hosting alone on the driving range: a 10-second countdown shows. Opening the menu holds it, Backspace cancels it, and the setting is false again.
+- [ ] The run goes through the holes without a hitch between them: each shows its fly-over, its map is saved, and the next loads. The line counts up, names the hole and gives a time left. Note the time for all holes and the memory used in `docs/perf.md`.
+- [ ] Backspace partway (also while a hole loads): back on the driving range, `Saving every hole stopped. N holes saved.` in the log and on screen. Turning it on again starts with the holes that are left.
+- [ ] At the end: back on the driving range, `Done. N holes saved.`; turned on once more it says every hole is saved already.
+- [ ] Someone joins partway: everyone is brought back to the driving range, and matches can be started as usual.
+- [ ] After a run, no stats, wins, bonus or achievements were gained, and the match setup shows the course and custom holes it showed before.
+- [ ] Afterwards any hole loads its map at once (`map from cache (...)`), with no `Building the map for` or `Rendered the overhead view` lines.
 
 ## Trees and structures (0.2.0)
 

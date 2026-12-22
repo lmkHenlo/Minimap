@@ -237,7 +237,7 @@ namespace Minimap
             }
             if (_roofs.Done)
                 return true;
-            _roofs.Step(Mathf.Max(0.5f, Settings.MapBudgetMs.Value));
+            _roofs.Step(Mathf.Max(0.5f, HoleCaching.BudgetMs));
             if (!_roofs.Done)
                 return false;
             if (_roofs.Error != null)

@@ -58,6 +58,8 @@ namespace Minimap
         internal const string SceneRenderFeature = "real trees and structures, and the satellite style";
         internal const string MovingLavaFeature = "smooth rising and falling lava in the Drawn and Satellite styles";
 
+        internal const string CacheRunFeature = "saving every hole's map ahead of time";
+
         /// <summary>The game's pitch check, a compiler-named local function of PlayerInput.Update (its number changes between builds).</summary>
         internal const string CanChangePitchPrefix = "<Update>g__CanChangePitch|";
 
@@ -143,6 +145,18 @@ namespace Minimap
             new Need("LayerSettings", "TrafficVehiclesMask", Kind.Property, SceneRenderFeature),
             new Need("LayerSettings", "TerrainMask", Kind.Property, SceneRenderFeature),
             new Need("LevelHazardHeightController", null, Kind.Type, MovingLavaFeature),
+            new Need("CourseManager", "ServerSetCourse", Kind.Method, CacheRunFeature),
+            new Need("CourseManager", "StartCourse", Kind.Method, CacheRunFeature),
+            new Need("CourseManager", "SkipHole", Kind.Method, CacheRunFeature),
+            new Need("CourseManager", "EndCourse", Kind.Method, CacheRunFeature),
+            new Need("CourseManager", "CurrentHoleCourseIndex", Kind.Property, CacheRunFeature),
+            new Need("CourseManager", "CurrentHoleGlobalIndex", Kind.Property, CacheRunFeature),
+            new Need("MatchSetupMenu", "RandomCourseData", Kind.Property, CacheRunFeature),
+            new Need("CourseData", "OverrideHoles", Kind.Method, CacheRunFeature),
+            new Need("HoleData", "Difficulty", Kind.Property, CacheRunFeature),
+            new Need("HoleData", "GlobalIndex", Kind.Property, CacheRunFeature),
+            new Need("BNetworkManager", "IsChangingSceneOrShuttingDown", Kind.Property, CacheRunFeature),
+            new Need("PauseMenu", "IsPaused", Kind.Property, CacheRunFeature),
         };
 
         private static readonly List<string> _missing = new List<string>();

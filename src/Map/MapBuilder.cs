@@ -260,6 +260,7 @@ namespace Minimap
             if (Settings.ClearMapCache.Value)
             {
                 MapCache.Clear();
+                HoleCaching.Forget();
                 Settings.ClearMapCache.Value = false;
             }
 
@@ -390,7 +391,7 @@ namespace Minimap
         private static void LoadOrBake()
         {
             Rect bounds = HoleContext.BoundsWorld;
-            float mpp = MapDetail.ForScreen(Settings.MapDetailOverride.Value, Screen.height);
+            float detail = MapDetail.ForScreen(Settings.MapDetailOverride.Value, Screen.height), mpp = detail;
             mpp = MapDetail.FitSide(Mathf.Max(bounds.width, bounds.height), mpp);
             int w = Mathf.Max(1, Mathf.CeilToInt(bounds.width / mpp));
             int h = Mathf.Max(1, Mathf.CeilToInt(bounds.height / mpp));
@@ -400,6 +401,7 @@ namespace Minimap
                 Width = w,
                 Height = h,
                 MetresPerPixel = mpp,
+                Detail = detail,
                 Origin = bounds.min,
                 Rect = new Rect(bounds.xMin, bounds.yMin, w * mpp, h * mpp),
                 Style = style,
@@ -453,6 +455,8 @@ namespace Minimap
                     if (Mathf.Abs(load.SavedWater.Value - HoleContext.WaterHeight) > 0.01f || load.SavedPoolsKey != HoleContext.PoolsKey)
                         _recolourWanted = true;
                 }
+                else if (LavaSurface.Current.Count > 0)
+                    _recolourWanted = true; // saved before its lava was known to move: built again, with its samples
                 Plugin.Log.LogInfo($"map from cache ({HoleContext.SceneName}, {load.Width}x{load.Height}{(load.Raster != null ? ", with samples" : "")})");
                 return;
             }
@@ -527,6 +531,8 @@ namespace Minimap
         {
             internal int Width, Height, Generation;
             internal float MetresPerPixel;
+            /// <summary>The detail asked for; a huge hole gets less.</summary>
+            internal float Detail;
             internal Vector2 Origin;
             internal Rect Rect;
             internal MapStyle Style;
@@ -559,7 +565,7 @@ namespace Minimap
             _jobCover = null;
             _key = cacheKey;
             _jobKind = kind;
-            _steps = job.Steps(Budget, Settings.MapBudgetMs.Value).GetEnumerator();
+            _steps = job.Steps(Budget, HoleCaching.BudgetMs).GetEnumerator();
             Total.Restart();
         }
 
@@ -673,14 +679,54 @@ namespace Minimap
             Recolours.Reset();
         }
 
+        /// <summary>The hole's level moves (or is known to be able to), so its saved map is of little use without its samples.</summary>
+        private static bool NeedsSamples => _waterMoved || LavaSurface.Current.Count > 0;
+
         /// <summary>
-        /// Once the water or lava has moved on this hole, saves its samples next to its saved map (once), so later
+        /// The files kept of this hole once all of them are on disk, or null while any is still to come (or can't).
+        /// The overhead render counts only where one can be made; one of a level that was moving is never kept.
+        /// </summary>
+        internal static HoleFiles SavedFiles()
+        {
+            int generation = HoleContext.Generation;
+            if (_pending.Generation != generation || _pending.Key == null || _wanted || Building)
+                return null;
+            string map = MapCache.MapPath(_pending.Key), samples = NeedsSamples ? SampleFile.PathFor(map) : null, render = null;
+            if (!File.Exists(map) || (samples != null && !File.Exists(samples)))
+                return null;
+            if (SceneRender.Works && _failedGeneration != generation)
+            {
+                if (!HaveRenders(generation) || RenderCache.Pending > 0)
+                    return null;
+                render = RenderCache.PathFor(RenderKey(_rendersWater));
+                if (!File.Exists(render))
+                    render = null;
+            }
+            return new HoleFiles(Path.GetFileName(map), Path.GetFileName(samples), Path.GetFileName(render));
+        }
+
+        /// <summary>
+        /// What besides the hole decides its saved files: the game's version, how the map is drawn, and its detail. As the
+        /// settings are now, or (<see cref="PendingLook"/>) as this hole's map was made.
+        /// </summary>
+        internal static string Look() => LookOf(CurrentStyle(), MapDetail.ForScreen(Settings.MapDetailOverride.Value, Screen.height));
+
+        internal static string PendingLook() => LookOf(_pending.Style, _pending.Detail);
+
+        private static string LookOf(MapStyle style, float detail)
+        {
+            style.Night = false; // the hole's own, not a setting
+            return $"{Application.version}|{StyleKey(style)}|{detail.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}|{RenderCache.RenderVersion}";
+        }
+
+        /// <summary>
+        /// On a hole whose water or lava moves, saves its samples next to its saved map (once), so later
         /// visits can recolour the saved map. Samples never change after sampling, nor cover after its job, so the worker
         /// can read them safely; never called after a ground job that a cover job follows (its cover is still to come).
         /// </summary>
         private static void SaveSamplesIfWanted(MapRaster raster)
         {
-            if (!_waterMoved || _samplesSaved || _pending.Key == null || raster != _lastRaster || !raster.SamplesReady)
+            if (!NeedsSamples || _samplesSaved || _pending.Key == null || raster != _lastRaster || !raster.SamplesReady)
                 return;
             _samplesSaved = true;
             SampleFile.SaveInBackground(SampleFile.PathFor(MapCache.MapPath(_pending.Key)), raster.Layer, raster.Height, raster.Cover, raster.CoverTop,
@@ -879,8 +925,8 @@ namespace Minimap
             MapView made = MadeView;
             bool follow = LavaFollow.Expected(made);
             // Renders of a level the lava is passing through would be out of date at once.
-            FetchRenders(made != MapView.Plain, generation, follow || WaterMoving);
-            if (follow)
+            FetchRenders(made != MapView.Plain || (HoleCaching.Going && works), generation, follow || WaterMoving);
+            if (follow && !HoleCaching.Going)
                 LavaFollow.Step(new LavaFollow.Inputs
                 {
                     Generation = generation,
