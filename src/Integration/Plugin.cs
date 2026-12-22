@@ -185,21 +185,22 @@ namespace Minimap
         /// <summary>The per-frame steps, each turned off on its own if it fails (GuardedStep). Made once.</summary>
         private void MakeSteps()
         {
+            System.Func<bool> map = () => GameAccess.FeatureWorks(GameAccess.MapFeature);
             _updateSteps = new[]
             {
                 // First, so editing can always be left (and the game get its input back) whatever fails later.
                 new GuardedStep("layout editing keys", EditKeys, ReleaseEditing),
-                new GuardedStep("following the hole", HoleContext.Tick),
-                new GuardedStep("building or loading the hole map", MapBuilder.Tick),
-                DetailTiles.MakeStep(),
-                new GuardedStep("map dump key", DumpKey),
-                new GuardedStep("reading the shot estimate", EstimateReader.Sync),
-                new GuardedStep("reach area", _fan.Update),
-                new GuardedStep("minimap toggle key", ToggleKey),
-                new GuardedStep("overhead renders", SceneRender.Tick, SceneRender.TurnOff),
-                new GuardedStep("map style key", StyleKey),
-                new GuardedStep("saving every hole", HoleCaching.Tick, HoleCaching.TurnOff),
+                new GuardedStep("following the hole", HoleContext.Tick).When(map),
+                new GuardedStep("building or loading the hole map", MapBuilder.Tick).When(map),
+                DetailTiles.MakeStep().When(map),
+                new GuardedStep("map dump key", DumpKey).When(map),
+                new GuardedStep("overhead renders", SceneRender.Tick, SceneRender.TurnOff).When(map),
+                new GuardedStep("map style key", StyleKey).When(map),
+                new GuardedStep("saving every hole", HoleCaching.Tick, HoleCaching.TurnOff).When(map),
                 new GuardedStep("notice about saving every hole", _cacheNotice.Tick, _cacheNotice.Destroy),
+                new GuardedStep("reading the shot estimate", EstimateReader.Sync).When(() => GameAccess.ShotEstimateReady),
+                new GuardedStep("reach area", _fan.Update).When(() => GameAccess.ReachFanReady),
+                new GuardedStep("minimap toggle key", ToggleKey),
             };
             _createStep = new GuardedStep("creating the minimap", CreateView, TurnViewOff);
             _lateSteps = new[]
@@ -218,22 +219,7 @@ namespace Minimap
             Hitches.FrameStart(Time.frameCount, Time.unscaledDeltaTime * 1000f);
             if (_updateSteps == null)
                 MakeSteps();
-            bool map = GameAccess.FeatureWorks(GameAccess.MapFeature);
-            _updateSteps[0].Run(Report);
-            if (map)
-            {
-                _updateSteps[1].Run(Report);
-                _updateSteps[2].Run(Report);
-                _updateSteps[3].Run(Report);
-                _updateSteps[4].Run(Report);
-                _updateSteps[8].Run(Report);
-                _updateSteps[9].Run(Report);
-            }
-            if (GameAccess.ShotEstimateReady)
-                _updateSteps[5].Run(Report);
-            if (GameAccess.ReachFanReady)
-                _updateSteps[6].Run(Report);
-            _updateSteps[7].Run(Report);
+            GuardedStep.RunAll(_updateSteps, Report);
         }
 
         private void EditKeys()

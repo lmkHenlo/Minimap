@@ -14,6 +14,21 @@ namespace Minimap
         private readonly Action _onFail;
 
         internal bool Off { get; private set; }
+        private Func<bool> _when;
+
+        /// <summary>Runs only while this holds (for example the game members it needs are there). Returns itself.</summary>
+        internal GuardedStep When(Func<bool> when)
+        {
+            _when = when;
+            return this;
+        }
+
+        /// <summary>Runs every step of a list, in its order.</summary>
+        internal static void RunAll(GuardedStep[] steps, Action<string> report)
+        {
+            foreach (GuardedStep step in steps)
+                step.Run(report);
+        }
 
         internal GuardedStep(string name, Action body, Action onFail = null)
         {
@@ -22,10 +37,10 @@ namespace Minimap
             _onFail = onFail;
         }
 
-        /// <summary>Runs the step (timed by Hitches); false when it is off or has just failed.</summary>
+        /// <summary>Runs the step (timed by Hitches); false when it is off, not to run now, or has just failed.</summary>
         internal bool Run(Action<string> report)
         {
-            if (Off)
+            if (Off || (_when != null && !_when()))
                 return false;
             try
             {

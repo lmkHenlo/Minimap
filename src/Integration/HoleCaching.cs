@@ -74,6 +74,10 @@ namespace Minimap
             {
                 _lastState = Run.State;
                 _noticeUntil = now + NoticeSeconds;
+                if (Run.State == CacheState.Waiting)
+                    Plugin.Log.LogInfo("Saving every hole is on: it starts once you are hosting a lobby by yourself and on the driving range.");
+                if (Run.State == CacheState.Countdown)
+                    Plugin.Log.LogInfo($"Saving every hole starts in {CacheRun.CountdownSeconds:0} seconds; Backspace cancels.");
                 if (Run.State == CacheState.Going)
                     Plugin.Log.LogInfo($"Saving hole maps: going through {Run.Total} holes.");
                 if (Run.State == CacheState.Off)
