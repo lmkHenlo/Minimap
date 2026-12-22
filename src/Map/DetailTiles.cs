@@ -579,13 +579,13 @@ namespace Minimap
         private readonly BoundaryShape _boundary;
         private readonly string _renderPath;
         private readonly System.Func<Rect, int, int, int, int, RenderPair> _request;
-        private readonly System.Action<string, Color32[], Color32[], int, int> _save;
+        private readonly System.Action<string, Color32[], int, int> _save;
 
         private RenderLoad _load;
         private RenderPair _pair;
         private CutoutJob _cut;
         private ComposeJob _compose;
-        private Color32[] _drawn, _satellite, _cutout;
+        private Color32[] _drawn, _render;
 
         /// <summary>The composed tile is in <see cref="Output"/>.</summary>
         internal bool Ready { get; private set; }
@@ -624,7 +624,7 @@ namespace Minimap
         /// </summary>
         internal TileStyleJob(MapView view, int generation, int waterKey, Rect world, int px, bool night, BoundaryShape boundary,
                               string renderPath, System.Func<Rect, int, int, int, int, RenderPair> request = null,
-                              System.Action<string, Color32[], Color32[], int, int> save = null)
+                              System.Action<string, Color32[], int, int> save = null)
         {
             View = view;
             Generation = generation;
@@ -653,8 +653,7 @@ namespace Minimap
             _pair = null;
             _cut = null;
             _drawn = null;
-            _satellite = null;
-            _cutout = null;
+            _render = null;
             Output = null;
             Ready = false;
         }
@@ -674,8 +673,7 @@ namespace Minimap
                     _load = null;
                     if (!load.Missing)
                     {
-                        _satellite = load.Satellite;
-                        _cutout = load.Cutout;
+                        _render = load.Picture;
                     }
                     else
                         _pair = _request(World, Px, Px, Generation, WaterKey);
@@ -709,16 +707,15 @@ namespace Minimap
                         Fail($"its trees and structures could not be cut out: {cut.Error.Message}");
                         return;
                     }
-                    _satellite = cut.Satellite;
-                    _cutout = cut.Cutout;
+                    _render = cut.Picture;
                     // Never changed after this, so the saving worker reads them safely.
-                    _save(_renderPath, _satellite, _cutout, Px, Px);
+                    _save(_renderPath, _render, Px, Px);
                 }
-                if (_satellite == null || _cutout == null || (NeedsDrawn && _drawn == null))
+                if (_render == null || (NeedsDrawn && _drawn == null))
                     return;
                 if (_compose == null)
                 {
-                    _compose = ComposeJob.Start(View, Px, Px, _drawn, _cutout, _night, _satellite, null,
+                    _compose = ComposeJob.Start(View, Px, Px, _drawn, _render, _night, _render, null,
                                                 View == MapView.Satellite ? _boundary : null, buildMips: false);
                     return;
                 }
@@ -733,8 +730,7 @@ namespace Minimap
                 }
                 Output = job.Output;
                 _drawn = null;
-                _satellite = null;
-                _cutout = null;
+                _render = null;
                 Ready = true;
             }
             catch (System.Exception e)
@@ -748,8 +744,7 @@ namespace Minimap
             Failed = true;
             Why = why;
             _drawn = null;
-            _satellite = null;
-            _cutout = null;
+            _render = null;
         }
     }
 

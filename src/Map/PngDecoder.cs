@@ -24,7 +24,7 @@ namespace Minimap
                 if (!ReadHeader(file, out width, out height, out int bpp, out int[] idat))
                     return false;
                 var all = new Color32[width * height];
-                if (!Inflate(file, idat, width, height, bpp, all, null, height))
+                if (!Inflate(file, idat, width, height, bpp, all))
                     return false;
                 pixels = all;
                 return true;
@@ -37,30 +37,26 @@ namespace Minimap
         }
 
         /// <summary>
-        /// Reads a picture saved as two stacked halves (see <see cref="PngEncoder.WriteStacked"/>): <paramref name="width"/>
-        /// wide and 2 x <paramref name="height"/> tall, decoded straight into the lower half's and the upper half's arrays
-        /// (each bottom row first), with no full-size buffer in between. A file of another size is refused before
-        /// anything is decoded. <paramref name="error"/> says why it was refused.
+        /// As <see cref="TryDecode(byte[], out Color32[], out int, out int)"/> for a picture that must be this size: another is
+        /// refused before anything is decoded. <paramref name="error"/> says why it was refused.
         /// </summary>
-        internal static bool TryDecodeStacked(byte[] file, int width, int height, out Color32[] lower, out Color32[] upper, out string error)
+        internal static bool TryDecode(byte[] file, int width, int height, out Color32[] pixels, out string error)
         {
-            lower = upper = null;
+            pixels = null;
             error = "not a PNG the mod can read";
             try
             {
                 if (!ReadHeader(file, out int w, out int h, out int bpp, out int[] idat))
                     return false;
-                if (w != width || h != height * 2)
+                if (w != width || h != height)
                 {
-                    error = $"saved at {w}x{h}, wanted {width}x{height * 2}";
+                    error = $"saved at {w}x{h}, wanted {width}x{height}";
                     return false;
                 }
-                var lo = new Color32[width * height];
-                var hi = new Color32[width * height];
-                if (!Inflate(file, idat, w, h, bpp, lo, hi, height))
+                Color32[] all = PictureArrays.Rent(width * height);
+                if (!Inflate(file, idat, w, h, bpp, all))
                     return false;
-                lower = lo;
-                upper = hi;
+                pixels = all;
                 error = null;
                 return true;
             }
@@ -127,11 +123,8 @@ namespace Minimap
         private static bool IsType(byte[] b, int at, char c0, char c1, char c2, char c3) =>
             b[at] == c0 && b[at + 1] == c1 && b[at + 2] == c2 && b[at + 3] == c3;
 
-        /// <summary>
-        /// Inflates the image data one row at a time and writes the pixels: texture rows below <paramref name="split"/>
-        /// into <paramref name="lower"/>, the rest into <paramref name="upper"/> (both bottom row first).
-        /// </summary>
-        private static bool Inflate(byte[] file, int[] idat, int width, int height, int bpp, Color32[] lower, Color32[] upper, int split)
+        /// <summary>Inflates the image data one row at a time and writes the pixels, bottom row first.</summary>
+        private static bool Inflate(byte[] file, int[] idat, int width, int height, int bpp, Color32[] pixels)
         {
             int stride = width * bpp;
             var prev = new byte[stride];
@@ -167,13 +160,11 @@ namespace Minimap
                         }
                         row[i] = (byte)x;
                     }
-                    int texRow = height - 1 - r; // PNG rows run top down, textures bottom up
-                    Color32[] dest = texRow < split ? lower : upper;
-                    int start = (texRow < split ? texRow : texRow - split) * width;
+                    int start = (height - 1 - r) * width; // PNG rows run top down, textures bottom up
                     for (int x = 0; x < width; x++)
                     {
                         int i = x * bpp;
-                        dest[start + x] = new Color32(row[i], row[i + 1], row[i + 2], bpp == 4 ? row[i + 3] : (byte)255);
+                        pixels[start + x] = new Color32(row[i], row[i + 1], row[i + 2], bpp == 4 ? row[i + 3] : (byte)255);
                     }
                     byte[] t = prev; prev = row; row = t;
                 }

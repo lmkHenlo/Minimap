@@ -204,7 +204,7 @@ With `DebugDumpKey` set:
 - [ ] The log has one `Rendered the overhead view in N ms (main thread M ms; ...)` line per hole; record both numbers in `docs/perf.md`.
 - [ ] The renders' readback colours match the spike's images.
 - [ ] After a restart, a hole played with Drawn or Satellite loads its saved render at once (no new `Rendered the overhead view` line), and a file in `renders/` was written for it (the mod's own PNG writer; check no `Could not save the map render` warning).
-- [ ] With `DetailTiles` off, the `renders/` folder still stays under 512 MB (a `Deleted N old saved map files from renders.` line once it is full).
+- [ ] With `DetailTiles` off, the `renders/` folder still stays under 1 GB (a `Deleted N old saved map files from renders.` line once it is full).
 - [ ] Rising water on a hole adds no new file to `renders/` (only the hole's first level is saved).
 - [ ] If a render for a new water level fails, the map falls back to the drawn picture rather than showing the old water.
 

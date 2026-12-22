@@ -147,7 +147,7 @@ namespace Minimap.Dev
             var saved = new List<string>();
             var job = new TileStyleJob(MapView.Drawn, 5, 9, world, px, false, null, nowhere,
                 (r, w, h, g, wk) => asked = new RenderPair(r, w, h, g, wk),
-                (path, sat, cut, w, h) => saved.Add(path));
+                (path, picture, w, h) => saved.Add(path));
             Check(job.NeedsDrawn, "a Drawn tile needs its drawn pixels");
             Check(Wait(() => { job.Step(); return asked != null; }), "no saved render: the tile's rect is rendered");
             Check(asked != null && asked.World == world && asked.Width == px && asked.Height == px && asked.Generation == 5 && asked.WaterKey == 9,
@@ -174,7 +174,7 @@ namespace Minimap.Dev
             RenderPair satAsked = null;
             var satJob = new TileStyleJob(MapView.Satellite, 5, 9, world, px, true, null, nowhere,
                 (r, w, h, g, wk) => satAsked = new RenderPair(r, w, h, g, wk) { With = (Color32[])with.Clone(), Without = (Color32[])without.Clone(), Done = true },
-                (path, sat, c, w, h) => { });
+                (path, picture, w, h) => { });
             Check(!satJob.NeedsDrawn, "a Satellite tile needs no drawn pixels");
             Check(Wait(() => { satJob.Step(); return satJob.Ready || satJob.Failed; }) && satJob.Ready, "a Satellite tile is composed from its render alone");
             var satExpected = new Color32[n];
@@ -186,7 +186,7 @@ namespace Minimap.Dev
             var lateSaved = new List<string>();
             var late = new TileStyleJob(MapView.Drawn, 5, 9, world, px, false, null, nowhere,
                 (r, w, h, g, wk) => lateAsked = new RenderPair(r, w, h, g, wk),
-                (path, sat, c, w, h) => lateSaved.Add(path));
+                (path, picture, w, h) => lateSaved.Add(path));
             late.SetDrawn(drawnPx);
             Check(Wait(() => { late.Step(); return lateAsked != null; }), "the replaced tile had asked for its render");
             late.Cancel();
@@ -207,7 +207,7 @@ namespace Minimap.Dev
                         if (fail) p.Fail();
                         return p;
                     },
-                    (path, sat, c, w, h) => { });
+                    (path, picture, w, h) => { });
                 stale.SetDrawn(drawnPx);
                 Check(Wait(() => { stale.Step(); return stale.Ready || stale.Failed; }) && stale.Failed && stale.Output == null,
                     $"a render for {what} is dropped and the tile is not composed");

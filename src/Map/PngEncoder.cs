@@ -6,8 +6,8 @@ using UnityEngine;
 namespace Minimap
 {
     /// <summary>
-    /// Writes the mod's render pairs as PNGs without Unity and without a combined copy of the two pictures: rows are
-    /// filtered and compressed one at a time straight into the output, so a worker can save a 4096 x 4096 pair while
+    /// Writes the mod's overhead renders as PNGs without Unity: rows are
+    /// filtered and compressed one at a time straight into the output, so a worker can save a 4096 x 4096 picture while
     /// holding only a few rows. Read back by <see cref="PngDecoder"/> (or any PNG reader).
     /// </summary>
     internal static class PngEncoder
@@ -16,20 +16,15 @@ namespace Minimap
         private static readonly uint[] CrcTable = MakeCrcTable();
         private const int ChunkBytes = 256 * 1024;
 
-        /// <summary>
-        /// Writes an 8-bit RGBA PNG <paramref name="width"/> wide and 2 x <paramref name="height"/> tall whose bottom half is
-        /// <paramref name="lower"/> and top half <paramref name="upper"/> (both bottom row first, as textures hold them): the
-        /// same file as one picture of <paramref name="lower"/> followed by <paramref name="upper"/>.
-        /// </summary>
-        internal static void WriteStacked(Stream output, Color32[] lower, Color32[] upper, int width, int height)
+        /// <summary>Writes an 8-bit RGBA PNG of a picture held bottom row first, as textures hold them.</summary>
+        internal static void Write(Stream output, Color32[] picture, int width, int height)
         {
-            if (lower == null || upper == null || width <= 0 || height <= 0 ||
-                lower.Length != width * height || upper.Length != width * height)
-                throw new ArgumentException("the two pictures must both be width x height");
+            if (picture == null || width <= 0 || height <= 0 || picture.Length != width * height)
+                throw new ArgumentException("the picture must be width x height");
             output.Write(Signature, 0, Signature.Length);
             var header = new byte[13];
             WriteBE(header, 0, width);
-            WriteBE(header, 4, height * 2);
+            WriteBE(header, 4, height);
             header[8] = 8; // bits per channel
             header[9] = 6; // RGBA
             WriteChunk(output, "IHDR", header, header.Length);
@@ -45,15 +40,12 @@ namespace Minimap
                 idat.WriteByte(0x9C);
                 using (var deflate = new DeflateStream(idat, System.IO.Compression.CompressionLevel.Optimal, true))
                 {
-                    // PNG rows run top down: the upper picture's top row first.
-                    for (int r = 0; r < height * 2; r++)
+                    for (int r = 0; r < height; r++)
                     {
-                        int texRow = height * 2 - 1 - r;
-                        Color32[] src = texRow >= height ? upper : lower;
-                        int start = (texRow >= height ? texRow - height : texRow) * width;
+                        int start = (height - 1 - r) * width; // PNG rows run top down
                         for (int x = 0; x < width; x++)
                         {
-                            Color32 c = src[start + x];
+                            Color32 c = picture[start + x];
                             int i = x * 4;
                             cur[i] = c.r;
                             cur[i + 1] = c.g;

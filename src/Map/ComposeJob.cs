@@ -146,8 +146,8 @@ namespace Minimap
     }
 
     /// <summary>
-    /// Makes the object cut-out from a finished render pair on a worker: written over the "without" layer (no new
-    /// array), while the "with" layer becomes the satellite picture. Never throws to the caller.
+    /// Makes the object cut-out from a finished render pair on a worker, in place of the "without" layer: the
+    /// colours of the "with" one (so it is the satellite picture too) and the objects' alpha. Never throws to the caller.
     /// </summary>
     internal sealed class CutoutJob
     {
@@ -156,10 +156,8 @@ namespace Minimap
 
         internal bool Done => _done;
         internal Exception Error { get; private set; }
-        /// <summary>The overhead render with the objects (the satellite picture).</summary>
-        internal Color32[] Satellite { get; private set; }
-        /// <summary>The objects alone, with their alpha; null if it failed.</summary>
-        internal Color32[] Cutout { get; private set; }
+        /// <summary>The overhead render with the objects, its alpha how much of each pixel is one; null if it failed.</summary>
+        internal Color32[] Picture { get; private set; }
 
         private CutoutJob(Color32[] with, Color32[] without)
         {
@@ -167,7 +165,7 @@ namespace Minimap
             _without = without;
         }
 
-        /// <summary>Starts it; the arrays then belong to the job (the "without" one is overwritten).</summary>
+        /// <summary>Starts it; the arrays then belong to the job (the "without" one becomes the picture).</summary>
         internal static CutoutJob Start(Color32[] with, Color32[] without)
         {
             var job = new CutoutJob(with, without);
@@ -181,8 +179,8 @@ namespace Minimap
             {
                 // Each pixel is read before it is written, so the cut-out can go over the "without" layer.
                 SceneImage.Cutout(_with, _without, _without);
-                Satellite = _with;
-                Cutout = _without;
+                Picture = _without;
+                PictureArrays.Return(_with);
             }
             catch (Exception e)
             {

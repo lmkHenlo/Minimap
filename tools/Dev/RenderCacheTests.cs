@@ -29,32 +29,32 @@ namespace Minimap.Dev
             Check(tp != RenderCache.TilePathIn("t", "h", new TileKey(2, 3), 8)
                   && tp != RenderCache.TilePathIn("t", "h", new TileKey(3, 2), 7), "tile render paths differ by water and tile");
             Check(tp.Contains("_r" + RenderCache.RenderVersion), "render paths carry the render version");
-            Check(RenderCache.PathIn(RenderCache.FolderUnder("maps"), k).StartsWith(Path.Combine("maps", "renders")) && RenderCache.PathIn("f", k).EndsWith("_r" + RenderCache.RenderVersion + ".png"), "hole renders live in their own folder, one file per pair");
+            Check(RenderCache.PathIn(RenderCache.FolderUnder("maps"), k).StartsWith(Path.Combine("maps", "renders")) && RenderCache.PathIn("f", k).EndsWith("_r" + RenderCache.RenderVersion + ".png"), "hole renders live in their own folder, one file per render");
                         Check(RenderCache.KeyFor(1, "Course", "1.0", cup, 1f, 5) != RenderCache.KeyFor(2, "Course", "1.0", cup, 1f, 5), "render key differs by render version");
 
             const int w = 6, h = 4;
-            Color32[] sat = RcPixels(w * h, 1), cut = RcPixels(w * h, 2), satB = RcPixels(w * h, 3), cutB = RcPixels(w * h, 4);
+            Color32[] first = RcPixels(w * h, 1), second = RcPixels(w * h, 3);
             string dir = Path.Combine(Path.GetTempPath(), "hm_rendercache_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
                 string path = Path.Combine(dir, "pair.png");
-                RenderCache.SaveTo(path, sat, cut, w, h);
+                RenderCache.SaveTo(path, first, w, h);
                 RcWaitSaved();
                 RenderLoad ok = WaitLoad(RenderLoad.Start(path, w, h));
-                Check(ok.Done && !ok.Missing && SameAll(sat, ok.Satellite) && SameAll(cut, ok.Cutout), "a saved render pair loads back equal (satellite and cut-out)");
+                Check(ok.Done && !ok.Missing && SameAll(first, ok.Picture), "a saved render loads back equal, alpha included");
 
-                RenderCache.SaveTo(path, satB, cutB, w, h);
+                RenderCache.SaveTo(path, second, w, h);
                 RcWaitSaved();
                 RenderLoad over = WaitLoad(RenderLoad.Start(path, w, h));
-                Check(over.Done && !over.Missing && SameAll(satB, over.Satellite) && SameAll(cutB, over.Cutout), "saving over a pair gives the new pair, never a mix");
+                Check(over.Done && !over.Missing && SameAll(second, over.Picture), "saving over a render gives the new one, never a mix");
 
                 RenderLoad none = WaitLoad(RenderLoad.Start(Path.Combine(dir, "no.png"), w, h));
-                Check(none.Done && none.Missing && none.Satellite == null && none.Cutout == null, "no saved render: Missing");
+                Check(none.Done && none.Missing && none.Picture == null, "no saved render: Missing");
 
                 RenderLoad wide = WaitLoad(RenderLoad.Start(path, w + 1, h));
-                Check(wide.Done && wide.Missing && wide.Satellite == null && wide.Error != null, "a render of another width: Missing, with a reason");
+                Check(wide.Done && wide.Missing && wide.Picture == null && wide.Error != null, "a render of another width: Missing, with a reason");
                 RenderLoad tall = WaitLoad(RenderLoad.Start(path, w, h + 1));
-                Check(tall.Done && tall.Missing && tall.Satellite == null, "a render of another height: Missing");
+                Check(tall.Done && tall.Missing && tall.Picture == null, "a render of another height: Missing");
                 RenderLoad half = WaitLoad(RenderLoad.Start(path, w, h * 2));
                 Check(half.Done && half.Missing, "the right width and half the height: Missing");
 
@@ -62,7 +62,7 @@ namespace Minimap.Dev
                 string bad = Path.Combine(dir, "bad.png");
                 File.WriteAllBytes(bad, RcCopy(bytes, bytes.Length - 25));
                 RenderLoad cutoff = WaitLoad(RenderLoad.Start(bad, w, h));
-                Check(cutoff.Done && cutoff.Missing && cutoff.Cutout == null, "a truncated file: Missing, no throw");
+                Check(cutoff.Done && cutoff.Missing && cutoff.Picture == null, "a truncated file: Missing, no throw");
 
                 File.WriteAllBytes(bad, new byte[] { 1, 2, 3 });
                 RenderLoad junk = WaitLoad(RenderLoad.Start(bad, w, h));

@@ -89,8 +89,8 @@ namespace Minimap
         private static MapView _shownView;
         private static int _shownDrawnVersion, _shownRenderVersion;
 
-        /// <summary>This hole's overhead renders at hand: the satellite picture and the object cut-out (never changed once made).</summary>
-        private static Color32[] _satellite, _cutout;
+        /// <summary>This hole's overhead render at hand (see <see cref="RenderCache"/>; never changed once made).</summary>
+        private static Color32[] _render;
         private static int _rendersGeneration = -1;
         private static int _rendersWater;
         /// <summary>Bumped whenever the renders at hand change.</summary>
@@ -852,8 +852,7 @@ namespace Minimap
 
         /// <summary>Renders for this hole, the size of its drawn picture, are at hand (at any water level).</summary>
         private static bool HaveRenders(int generation) =>
-            _satellite != null && _cutout != null && _rendersGeneration == generation &&
-            _satellite.Length == _drawnWidth * _drawnHeight && _cutout.Length == _satellite.Length;
+            _render != null && _rendersGeneration == generation && _render.Length == _drawnWidth * _drawnHeight;
 
         /// <summary>
         /// Each frame, after the drawn map's step: gets the renders the chosen style needs (cache first), and makes the
@@ -892,7 +891,7 @@ namespace Minimap
                     MetresPerPixel = _drawnMpp,
                     Night = _drawnNight,
                     Boundary = _drawnBoundary,
-                    AtRest = HaveRenders(generation) ? _satellite : null,
+                    AtRest = HaveRenders(generation) ? _render : null,
                     AtRestLevel = DetailTiles.LevelOf(_fetchWater),
                     Ground = GroundReady(generation) ? _lastRaster : null,
                     Style = DrawnStyle(generation),
@@ -977,7 +976,7 @@ namespace Minimap
             _composeDrawnVersion = _drawnVersion;
             _composeRenderVersion = _renderVersion;
             ReleaseComposed();
-            _compose = ComposeJob.Start(view, _drawnWidth, _drawnHeight, _drawnPixels, _cutout, _drawnNight, _satellite, edge, shape,
+            _compose = ComposeJob.Start(view, _drawnWidth, _drawnHeight, _drawnPixels, _render, _drawnNight, _render, edge, shape,
                                         _composedPixels, _composedMips);
         }
 
@@ -1044,7 +1043,7 @@ namespace Minimap
                 _renderLoad = null;
                 if (!load.Missing)
                 {
-                    KeepRenders(load.Satellite, load.Cutout, water, generation);
+                    KeepRenders(load.Picture, water, generation);
                     return;
                 }
                 if (load.Error != null)
@@ -1090,14 +1089,14 @@ namespace Minimap
                     FetchFailed(generation, water, $"its trees and structures could not be cut out ({cut.Error.Message})");
                     return;
                 }
-                // Saved as the satellite picture and the cut-out, only for the hole's first renders (the level a returning
+                // Saved only for the hole's first renders (the level a returning
                 // player most likely sees first) and never while that hole's last save still runs. Never changed after
                 // this, so the saving worker reads them safely.
                 if (SaveWholeRenders(_firstRendersGeneration != generation) && water == now)
                     RenderCache.SaveHole(RenderCache.HoleKey(HoleContext.SceneName, Application.version, HoleContext.Cup, _drawnMpp),
-                                         RenderKey(water), cut.Satellite, cut.Cutout, _drawnWidth, _drawnHeight);
+                                         RenderKey(water), cut.Picture, _drawnWidth, _drawnHeight);
                 // Rendered while the level moved on: no level's own, so it is rendered again at rest.
-                KeepRenders(cut.Satellite, cut.Cutout, water == now ? water : int.MinValue, generation);
+                KeepRenders(cut.Picture, water == now ? water : int.MinValue, generation);
                 return;
             }
             if (!wanted || (hold && HaveRenders(generation)) || (HaveRenders(generation) && _rendersWater == water) || (_failedGeneration == generation && _failedWater == water))
@@ -1122,10 +1121,9 @@ namespace Minimap
         private static string RenderKey(int water) =>
             RenderCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, _drawnMpp, water);
 
-        private static void KeepRenders(Color32[] satellite, Color32[] cutout, int water, int generation)
+        private static void KeepRenders(Color32[] picture, int water, int generation)
         {
-            _satellite = satellite;
-            _cutout = cutout;
+            _render = picture;
             _rendersWater = water;
             _rendersGeneration = generation;
             _firstRendersGeneration = generation;
@@ -1140,8 +1138,7 @@ namespace Minimap
         {
             if (DropRendersAfterFailure(HaveRenders(generation), _rendersWater, water))
             {
-                _satellite = null;
-                _cutout = null;
+                _render = null;
                 _rendersGeneration = -1;
                 _renderVersion++;
             }
@@ -1169,8 +1166,7 @@ namespace Minimap
             _drawnPixels = null;
             _drawnMips = null;
             _drawnGeneration = -1;
-            _satellite = null;
-            _cutout = null;
+            _render = null;
             _rendersGeneration = -1;
             _firstRendersGeneration = -1;
             _failedGeneration = -1;

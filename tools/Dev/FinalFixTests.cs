@@ -23,49 +23,45 @@ namespace Minimap.Dev
         private static void RenderPairFileTests()
         {
             const int w = 512, h = 512, n = w * h;
-            Color32[] sat = RcPixels(n, 5), cut = RcPixels(n, 6);
+            Color32[] picture = RcPixels(n, 5);
             string dir = Path.Combine(Path.GetTempPath(), "hm_finalfix_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
                 string path = Path.Combine(dir, "pair.png");
                 long before = GC.GetTotalAllocatedBytes(true);
-                RenderCache.SaveTo(path, sat, cut, w, h);
+                RenderCache.SaveTo(path, picture, w, h);
                 RcWaitSaved();
                 long saveBytes = GC.GetTotalAllocatedBytes(true) - before;
-                Check(File.Exists(path), "a render pair is saved without Unity's encoder");
-                Check(saveBytes < n * 4L, $"saving a pair makes no full-size copy of it ({saveBytes / 1024} KB allocated for two {n * 4 / 1024} KB pictures)");
+                Check(File.Exists(path), "a render is saved without Unity's encoder");
+                Check(saveBytes < n * 4L, $"saving a render makes no full-size copy of it ({saveBytes / 1024} KB allocated for a {n * 4 / 1024} KB picture)");
 
-                // Still one PNG, w x 2h, satellite rows at the bottom: the same file older versions wrote.
-                Check(PngDecoder.TryDecode(File.ReadAllBytes(path), out Color32[] both, out int bw, out int bh) && bw == w && bh == h * 2
-                      && SameAll(sat, Slice(both, 0, n)) && SameAll(cut, Slice(both, n, n)), "the saved pair is one w x 2h PNG, satellite first, any PNG reader reads it");
+                Check(PngDecoder.TryDecode(File.ReadAllBytes(path), out Color32[] read, out int bw, out int bh) && bw == w && bh == h && SameAll(picture, read),
+                      "the saved render is an ordinary PNG of its size, any PNG reader reads it");
 
                 long fileLength = new FileInfo(path).Length;
                 before = GC.GetTotalAllocatedBytes(true);
                 RenderLoad load = WaitLoad(RenderLoad.Start(path, w, h));
                 long loadBytes = GC.GetTotalAllocatedBytes(true) - before;
-                Check(load.Done && !load.Missing && SameAll(sat, load.Satellite) && SameAll(cut, load.Cutout), "the saved pair loads back equal");
-                Check(loadBytes < 2L * n * 4 + fileLength + 256 * 1024,
-                      $"loading decodes straight into the two pictures ({loadBytes / 1024} KB allocated; two pictures {2 * n * 4 / 1024} KB, file {fileLength / 1024} KB)");
+                Check(load.Done && !load.Missing && SameAll(picture, load.Picture), "the saved render loads back equal");
+                Check(loadBytes < n * 4L + fileLength + 256 * 1024,
+                      $"loading decodes straight into the picture ({loadBytes / 1024} KB allocated; picture {n * 4 / 1024} KB, file {fileLength / 1024} KB)");
 
-                // A file of another size is refused before the pictures are made.
+                // A file of another size is refused before the picture is made.
                 before = GC.GetTotalAllocatedBytes(true);
                 RenderLoad wrong = WaitLoad(RenderLoad.Start(path, w / 2, h / 2));
                 long wrongBytes = GC.GetTotalAllocatedBytes(true) - before;
-                Check(wrong.Missing && wrong.Error != null && wrongBytes < fileLength + 256 * 1024, "a pair of another size is refused without decoding it");
+                Check(wrong.Missing && wrong.Error != null && wrongBytes < fileLength + 256 * 1024, "a render of another size is refused without decoding it");
 
-                // Pairs written by an older version (Unity's encoder, any filters, split IDAT) still load.
+                // Any filters, split image data and no alpha still load.
                 const int sw = 7, sh = 5;
-                Color32[] s2 = RcPixels(sw * sh, 1), c2 = RcPixels(sw * sh, 2);
-                var old = new Color32[sw * sh * 2];
-                Array.Copy(s2, old, sw * sh);
-                Array.Copy(c2, 0, old, sw * sh, sw * sh);
+                Color32[] s2 = RcPixels(sw * sh, 1);
                 string oldPath = Path.Combine(dir, "old.png");
-                File.WriteAllBytes(oldPath, TestPng(old, sw, sh * 2, -1, true));
+                File.WriteAllBytes(oldPath, TestPng(s2, sw, sh, -1, true));
                 RenderLoad oldLoad = WaitLoad(RenderLoad.Start(oldPath, sw, sh));
-                Check(!oldLoad.Missing && SameAll(s2, oldLoad.Satellite) && SameAll(c2, oldLoad.Cutout), "a pair saved by an older version loads");
-                File.WriteAllBytes(oldPath, TestPng(old, sw, sh * 2, -1, false));
+                Check(!oldLoad.Missing && SameAll(s2, oldLoad.Picture), "a render written by another encoder loads");
+                File.WriteAllBytes(oldPath, TestPng(s2, sw, sh, -1, false));
                 oldLoad = WaitLoad(RenderLoad.Start(oldPath, sw, sh));
-                Check(!oldLoad.Missing && oldLoad.Satellite[3].a == 255 && oldLoad.Satellite[3].r == s2[3].r, "an RGB pair loads with full alpha");
+                Check(!oldLoad.Missing && oldLoad.Picture[3].a == 255 && oldLoad.Picture[3].r == s2[3].r, "an RGB one loads with full alpha");
             }
             finally
             {
@@ -73,17 +69,10 @@ namespace Minimap.Dev
             }
         }
 
-        private static Color32[] Slice(Color32[] a, int at, int n)
-        {
-            var r = new Color32[n];
-            Array.Copy(a, at, r, 0, n);
-            return r;
-        }
-
         private static void HoleSaveTests()
         {
             const int w = 256, h = 256;
-            Color32[] sat = RcPixels(w * h, 7), cut = RcPixels(w * h, 8);
+            Color32[] picture = RcPixels(w * h, 7);
             string dir = Path.Combine(Path.GetTempPath(), "hm_finalfix_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
@@ -95,16 +84,16 @@ namespace Minimap.Dev
                     File.WriteAllBytes(f, new byte[100_000]);
                     File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddHours(-10 + i));
                 }
-                bool started = RenderCache.SaveHoleTo(dir, "holeA", "holeA_w1", sat, cut, w, h, 250_000);
-                bool second = RenderCache.SaveHoleTo(dir, "holeA", "holeA_w2", sat, cut, w, h, 250_000);
+                bool started = RenderCache.SaveHoleTo(dir, "holeA", "holeA_w1", picture, w, h, 250_000);
+                bool second = RenderCache.SaveHoleTo(dir, "holeA", "holeA_w2", picture, w, h, 250_000);
                 RcWaitSaved();
                 Check(started, "a hole's first save starts");
                 Check(!second, "a second save for the same hole never starts while the first is pending");
                 Check(File.Exists(RenderCache.PathIn(dir, "holeA_w1")) && !File.Exists(RenderCache.PathIn(dir, "holeA_w2")), "only the first save is written");
                 Check(!File.Exists(Path.Combine(dir, "old0.png")) && !File.Exists(Path.Combine(dir, "old1.png")),
                       "a whole-hole save prunes the render folder to its limit, oldest first");
-                Check(RenderCache.SaveHoleTo(dir, "holeA", "holeA_w2", sat, cut, w, h, long.MaxValue), "once the save is done the hole may save again");
-                bool other = RenderCache.SaveHoleTo(dir, "holeB", "holeB_w1", sat, cut, w, h, long.MaxValue);
+                Check(RenderCache.SaveHoleTo(dir, "holeA", "holeA_w2", picture, w, h, long.MaxValue), "once the save is done the hole may save again");
+                bool other = RenderCache.SaveHoleTo(dir, "holeB", "holeB_w1", picture, w, h, long.MaxValue);
                 RcWaitSaved();
                 Check(other, "another hole's save is not held up by the first hole's");
 
@@ -183,7 +172,7 @@ namespace Minimap.Dev
             RenderPair requested = null;
             string nowhere = Path.Combine(Path.GetTempPath(), "hm_none_" + Guid.NewGuid().ToString("N") + ".png");
             var job = new TileStyleJob(MapView.Satellite, 5, 9, new Rect(0, 0, 10, 10), 8, false, null, nowhere,
-                                       (r, pw, ph, g, wk) => requested = new RenderPair(r, pw, ph, g, wk), (p, s, c, pw, ph) => { });
+                                       (r, pw, ph, g, wk) => requested = new RenderPair(r, pw, ph, g, wk), (p, s, pw, ph) => { });
             var wait = System.Diagnostics.Stopwatch.StartNew();
             while (requested == null && wait.ElapsedMilliseconds < 5000)
             {
