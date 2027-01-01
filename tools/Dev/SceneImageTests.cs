@@ -84,7 +84,9 @@ namespace Minimap.Dev
             Each(20, 4, 26, 10, i => objects[i] = new Color32(90, 80, 70, 255));              // another, under the sand
             Each(20, 20, 30, 21, i => lit[i] = dark);                                         // a ripple one pixel wide
             Each(4, 20, 12, 28, i => { flat[i] = objects[i] = rock; lit[i] = dark; });        // in the shadow of a cliff
-            Color32[] made = SceneImage.Separate(flat, flatGround, objects, lit, litGround, n, w, 2);
+            Each(20, 12, 26, 17, i => lit[i] = dark);                                         // a scrap of shade away from everything
+            Each(27, 12, 32, 17, i => lit[i] = dark);                                         // and one that may go on past the picture
+            Color32[] made = SceneImage.Separate(flat, flatGround, objects, lit, litGround, n, w, 2, 35);
             Check(ReferenceEquals(made, lit), "separate: into the lit render");
             bool rocks = true, shadow = true, buried = true, ripple = true, shaded = true;
             Each(4, 4, 10, 10, i => rocks &= SceneImage.IsObject(made[i]));
@@ -96,14 +98,16 @@ namespace Minimap.Dev
             Check(shadow, "separate: its shadow is how dark the ground gets, right up to it");
             Check(buried, "separate: one under the ground doesn't show");
             Check(ripple, "separate: a thin ripple is no shadow");
+            Check(made[14 * w + 22].a == 0, "separate: a loose scrap of shade is left out");
+            Check(made[14 * w + 29].a == 64, "separate: one at the picture's edge isn't");
             Check(shaded, "separate: an object in a cliff's shadow is whole too");
 
             // Under a roof there are no shadows, and only the picture's first part may be in use.
             Color32[] under = Fill(n + 7, sand), ground = Fill(n + 7, sand), alone = Fill(n + 7, Bare);
             under[5] = alone[5] = rock;
-            made = SceneImage.Separate(under, ground, alone, null, null, n, w, 2);
+            made = SceneImage.Separate(under, ground, alone, null, null, n, w, 2, 0);
             Check(ReferenceEquals(made, under) && SceneImage.IsObject(made[5]) && made[6].a == 0 && made[n].a == 255, "separate: without shadows, in place");
-            Check(Throws(() => SceneImage.Separate(under, ground, new Color32[4], null, null, n, w, 2)), "separate: short pictures throw");
+            Check(Throws(() => SceneImage.Separate(under, ground, new Color32[4], null, null, n, w, 2, 0)), "separate: short pictures throw");
 
             static Color32[] Fill(int count, Color32 c)
             {

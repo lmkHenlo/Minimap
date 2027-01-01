@@ -7,7 +7,7 @@ namespace Minimap
     /// Works out from a few overhead renders which pixels show an object (a tree or structure) and how dark the objects'
     /// shadows are elsewhere, and composes the map styles from that. A picture's alpha says it: <see cref="IsObject"/>, or
     /// how much the ground is shaded (0 to <see cref="MostShade"/>, in 1/128). Arrays are bottom row first and all the
-    /// same length; nothing is allocated.
+    /// same length.
     /// </summary>
     internal static class SceneImage
     {
@@ -55,12 +55,13 @@ namespace Minimap
         /// the objects do there rather than like the ground, whatever their colours: exactly so, but for what sways. Then
         /// how dark the objects' shadows are on the ground, from two renders with shadows (<paramref name="lit"/> and its
         /// ground alone; null for none). Shade in spots narrower than twice <paramref name="reach"/> pixels is left out
-        /// (ripples around what stands in water). Writes the colours of <paramref name="lit"/> (or flat) with that alpha
+        /// (ripples around what stands in water), and so are loose pieces of fewer than <paramref name="scrap"/> pixels away
+        /// from any object (what the waves break a shadow into). Writes the colours of <paramref name="lit"/> (or flat) with that alpha
         /// into it. Only the first <paramref name="count"/> pixels are used, in rows of <paramref name="width"/>; the
         /// alphas of the other arrays are overwritten.
         /// </summary>
         internal static Color32[] Separate(Color32[] flat, Color32[] flatGround, Color32[] objects, Color32[] lit, Color32[] litGround,
-                                           int count, int width, int reach)
+                                           int count, int width, int reach, int scrap)
         {
             if (flat.Length < count || flatGround.Length < count || objects.Length < count || (lit != null && (lit.Length < count || litGround.Length < count)))
                 throw new ArgumentException("The images must all be the same length.");
@@ -95,11 +96,57 @@ namespace Minimap
                 Spread(flatGround, litGround, count, width, reach, true, false);
                 for (int i = 0; i < count; i++)
                     into[i].a = Math.Min(objects[i].a, litGround[i].a);
+                DropScraps(into, litGround, count, width, scrap);
                 return into;
             }
             for (int i = 0; i < count; i++)
                 into[i].a = objects[i].a;
             return into;
+        }
+
+        /// <summary>
+        /// Clears the shade of connected pieces of fewer than <paramref name="least"/> pixels that touch no object, nor the
+        /// picture's edge (there may be more of them past it). <paramref name="seen"/>'s alphas are overwritten.
+        /// </summary>
+        private static void DropScraps(Color32[] picture, Color32[] seen, int count, int width, int least)
+        {
+            if (least <= 1)
+                return;
+            for (int i = 0; i < count; i++)
+                seen[i].a = 0;
+            var piece = new System.Collections.Generic.List<int>();
+            for (int start = 0; start < count; start++)
+            {
+                if (seen[start].a != 0 || picture[start].a == 0 || IsObject(picture[start]))
+                    continue;
+                piece.Clear();
+                piece.Add(start);
+                seen[start].a = 1;
+                bool keep = false;
+                for (int p = 0; p < piece.Count; p++)
+                {
+                    int i = piece[p], x = i % width;
+                    keep |= x == 0 || x == width - 1 || i < width || i + width >= count;
+                    if (x > 0) Look(i - 1);
+                    if (x + 1 < width) Look(i + 1);
+                    if (i >= width) Look(i - width);
+                    if (i + width < count) Look(i + width);
+                }
+                if (!keep && piece.Count < least)
+                    foreach (int i in piece)
+                        picture[i].a = 0;
+
+                void Look(int j)
+                {
+                    if (IsObject(picture[j]))
+                        keep = true;
+                    else if (picture[j].a != 0 && seen[j].a == 0)
+                    {
+                        seen[j].a = 1;
+                        piece.Add(j);
+                    }
+                }
+            }
         }
 
         /// <summary>Each alpha the least (or most) of those up to <paramref name="reach"/> away along its row (or column).</summary>

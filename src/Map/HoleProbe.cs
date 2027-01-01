@@ -10,8 +10,8 @@ namespace Minimap
     /// <summary>
     /// A first look at a hole from above, once, before its overhead renders: how bright its ground is, so that snow isn't
     /// washed out, and for each planned cut (<see cref="RoofPlan"/>) where something really is over it, so that the view
-    /// is cut open there and nowhere else. A few small renders, one or two a frame. What can't be seen is taken as
-    /// planned, in full light (<see cref="Error"/>).
+    /// is cut open there and nowhere else, and where giant trees hide the hole. A few small renders, one or two a frame.
+    /// What can't be seen is taken as planned, in full light (<see cref="Error"/>).
     /// </summary>
     internal sealed class HoleProbe
     {
@@ -27,15 +27,18 @@ namespace Minimap
 
         internal readonly int Generation;
         private readonly RoofMap _plan;
-        private readonly int _with, _ground;
+        private readonly int _with, _ground, _leaves;
+        private float[] _treeCuts = new float[0];
+        private readonly GroundGrid _floor;
         private readonly Rect _world;
         private readonly RoofMap _lightOutline;
         private readonly Color32[][] _light = new Color32[2][];
-        private readonly Color32[][] _over;
+        private Color32[][] _over;
         private readonly Queue<int> _heights = new Queue<int>();
         private int _lightWidth, _lightHeight, _width, _height;
         private float _pixel;
-        private bool _lightAsked;
+        private bool _lightAsked, _leavesAsked;
+        private readonly List<RoofPlan.Tree> _giants = new List<RoofPlan.Tree>();
         private int _waiting;
         private volatile bool _worked;
         private bool _working;
@@ -45,26 +48,33 @@ namespace Minimap
         internal string Error { get; private set; }
         /// <summary>How strong the fixed light is for this hole (1 = full).</summary>
         internal float Light { get; private set; } = 1f;
-        /// <summary>Where the view is cut open; null when nothing is over the ground.</summary>
+        /// <summary>Where the view is opened, under roofs and giant trees; null when nothing is over the ground.</summary>
         internal RoofMap Roofs { get; private set; }
+        /// <summary>The widest leaves of the giant trees on the hole, and how much of what is in play they hide (0..1).</summary>
+        internal float Widest { get; private set; }
+        internal float UnderTrees { get; private set; }
+        internal int Giants => _giants.Count;
 
         /// <param name="with">The layers of everything shown.</param>
         /// <param name="ground">Those without the trees and structures.</param>
-        internal HoleProbe(int generation, Rect world, RoofMap plan, int with, int ground, IReadOnlyList<IReadOnlyList<Vector2>> boundary)
+        /// <param name="leaves">The layer of the colliders of trees' leaves (what is seen of them is on another, trunk and all).</param>
+        /// <param name="floor">The height of the ground, or null when it isn't known.</param>
+        internal HoleProbe(int generation, Rect world, RoofMap plan, int with, int ground, int leaves, GroundGrid floor, IReadOnlyList<IReadOnlyList<Vector2>> boundary)
         {
             Generation = generation;
             _world = world;
             _plan = Roofs = plan;
+            _leaves = leaves;
+            _floor = floor;
             _with = with;
             _ground = ground;
             var outline = new Vector2[boundary?.Count ?? 0][];
             for (int k = 0; k < outline.Length; k++)
                 outline[k] = new List<Vector2>(boundary[k]).ToArray();
+            _pixel = Mathf.Max(Finest, Mathf.Sqrt(world.width * world.height / MostPixels));
+            _width = Mathf.CeilToInt(world.width / _pixel);
+            _height = Mathf.CeilToInt(world.height / _pixel);
             _lightOutline = new RoofMap(world.min, 1f, 1, 1, new byte[1], new float[0], outline);
-            _over = new Color32[plan?.Heights.Length ?? 0][];
-            if (plan != null)
-                foreach (int k in plan.UsedIn(world))
-                    _heights.Enqueue(k);
         }
 
         /// <summary>One frame's share. Never throws.</summary>
@@ -87,6 +97,19 @@ namespace Minimap
                     _lightHeight = Mathf.Max(1, Mathf.RoundToInt(_world.height / side * LightPixels));
                     AskLight(0, Dim);
                     AskLight(1, Brighter);
+                    return;
+                }
+                if (!_leavesAsked)
+                {
+                    _leavesAsked = true;
+                    FindGiants();
+                    int cuts = _plan?.Heights.Length ?? 0;
+                    _over = new Color32[cuts + _treeCuts.Length][];
+                    if (_plan != null)
+                        foreach (int k in _plan.UsedIn(_world))
+                            _heights.Enqueue(k);
+                    for (int k = 0; k < _treeCuts.Length; k++)
+                        _heights.Enqueue(cuts + k);
                     return;
                 }
                 if (_heights.Count > 0)
@@ -119,17 +142,32 @@ namespace Minimap
 
         private void AskOver(int index)
         {
-            _pixel = Mathf.Max(Finest, Mathf.Sqrt(_world.width * _world.height / MostPixels));
-            _width = Mathf.CeilToInt(_world.width / _pixel);
-            _height = Mathf.CeilToInt(_world.height / _pixel);
+            int cuts = _plan?.Heights.Length ?? 0;
             Ask(new OverheadShot
             {
                 World = new Rect(_world.min, new Vector2(_width * _pixel, _height * _pixel)),
                 CutAt = float.NaN,
-                OnlyAbove = _plan.Heights[index],
+                OnlyAbove = index < cuts ? _plan.Heights[index] : _treeCuts[index - cuts],
                 Mask = _with,
                 Background = SceneImage.Nothing,
             }, _width, _height, 1f, px => _over[index] = px);
+        }
+
+        /// <summary>Notes where the hole's giant trees are, from the colliders of their leaves (only read), and where to cut under them.</summary>
+        private void FindGiants()
+        {
+            if (_floor == null)
+                return;
+            var centre = new Vector3(_world.center.x, HoleContext.Cup.y, _world.center.y);
+            foreach (Collider c in Physics.OverlapBox(centre, new Vector3(_world.width / 2f, 1000f, _world.height / 2f), Quaternion.identity, _leaves, QueryTriggerInteraction.Collide))
+            {
+                Bounds b = c.bounds;
+                if (!RoofPlan.Giant(b.size))
+                    continue;
+                _giants.Add(RoofPlan.Tree.Of(b));
+                Widest = Mathf.Max(Widest, Mathf.Max(b.size.x, b.size.z));
+            }
+            _treeCuts = RoofPlan.TreeCuts(_giants);
         }
 
         private void Ask(OverheadShot shot, int w, int h, float strength, Action<Color32[]> take)
@@ -180,16 +218,26 @@ namespace Minimap
                 bool[] play = InPlay(_lightOutline, _world, _lightWidth, _lightHeight);
                 Light = LightFor(Dim, Brightness(_light[0], play), Brighter, Brightness(_light[1], play));
             }
-            if (_plan == null)
-                return;
-            bool any = false;
-            foreach (Color32[] seen in _over)
-                any |= seen != null;
-            if (!any)
-                return; // nothing was seen: as planned
-            Roofs = RoofPlan.Refine(_plan, _width, _height, _pixel, _over);
+            if (!Array.Exists(_over, seen => seen != null))
+                return; // nothing was seen (or is over the ground): as planned
+            // Under trees only where that is known: as planned would be far too much.
+            int cuts = _plan?.Heights.Length ?? 0;
+            bool trees = _treeCuts.Length > 0;
+            for (int k = cuts; k < _over.Length; k++)
+                trees &= _over[k] != null;
+            RoofMap plan = trees ? RoofPlan.WithTrees(_plan, _floor, _lightOutline.Boundary, _giants, _treeCuts) : _plan;
+            RoofMap refined = plan == null ? null : RoofPlan.Refine(plan, _width, _height, _pixel, trees || _plan == null ? _over : First(_over, cuts));
+            Roofs = RoofPlan.KeepTrees(refined, out float covered);
+            UnderTrees = covered;
             foreach (Color32[] seen in _over)
                 PictureArrays.Return(seen);
+        }
+
+        private static Color32[][] First(Color32[][] pictures, int count)
+        {
+            var first = new Color32[count][];
+            Array.Copy(pictures, first, count);
+            return first;
         }
 
         private static bool[] InPlay(RoofMap outline, Rect world, int w, int h)

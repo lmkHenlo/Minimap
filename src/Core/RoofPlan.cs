@@ -24,10 +24,19 @@ namespace Minimap
         internal readonly int CutCells;
         /// <summary>How bright the ground under an opened roof is shown (1 = as rendered, without shadows).</summary>
         internal readonly float Dim;
+        /// <summary>From this index on the cuts are right under the leaves of giant trees, not under roofs.</summary>
+        internal readonly int FirstTree;
+        /// <summary>How many cells are cut under trees (<see cref="CutCells"/> counts only those under roofs).</summary>
+        internal readonly int TreeCells;
+        /// <summary>The whole view is made without shadows: giant trees would put most of the hole in the dark, but for where they are opened.</summary>
+        internal bool NoShadows => TreeCells > 0;
+        /// <summary>How bright the ground in this opening is shown: under trees always a little darker, so that they can be told.</summary>
+        internal float DimOf(int index) => index >= FirstTree ? Mathf.Min(Dim, RoofPlan.PartlyOpenDim) : Dim;
 
-        internal RoofMap(Vector2 origin, float cell, int columns, int rows, byte[] cut, float[] heights, Vector2[][] boundary = null, float dim = 1f)
+        internal RoofMap(Vector2 origin, float cell, int columns, int rows, byte[] cut, float[] heights, Vector2[][] boundary = null, float dim = 1f, int firstTree = int.MaxValue)
         {
             Dim = dim;
+            FirstTree = Mathf.Min(firstTree, heights.Length);
             _boundary = boundary != null && boundary.Length > 0 ? boundary : null;
             Origin = origin;
             Cell = cell;
@@ -50,7 +59,8 @@ namespace Minimap
             {
                 int k = cut[i] - 1;
                 if (k < 0) continue;
-                CutCells++;
+                if (k < FirstTree) CutCells++;
+                else TreeCells++;
                 if (x < left[k]) left[k] = x;
                 if (x > right[k]) right[k] = x;
                 if (y < bottom[k]) bottom[k] = y;
@@ -147,7 +157,7 @@ namespace Minimap
         /// <summary>
         /// Puts the pixels cut at height <paramref name="index"/> from a render cut there into the w x h picture of
         /// <paramref name="world"/>, bottom row first. The render shows just the picture's <paramref name="area"/>. Its ground
-        /// has no shadows, so it is shown a little darker where only parts of the hole are covered (<see cref="Dim"/>).
+        /// has no shadows, so it is shown a little darker where only parts of the hole are covered (<see cref="DimOf"/>).
         /// </summary>
         internal void Blend(int index, Rect world, int w, int h, RectInt area, Color32[] cut, Color32[] into)
         {
@@ -160,8 +170,8 @@ namespace Minimap
                 column[x] = c < 0 || c >= Columns ? -1 : c;
             }
             byte want = (byte)(index + 1);
-            int dim = Mathf.RoundToInt(Dim * 256f);
-            byte shade = (byte)Mathf.RoundToInt((1f - Dim) * 128f);
+            int dim = Mathf.RoundToInt(DimOf(index) * 256f);
+            byte shade = (byte)Mathf.RoundToInt((1f - DimOf(index)) * 128f);
             var inside = new bool[w];
             var crossings = new List<float>();
             for (int y = area.yMin; y < area.yMax; y++)
@@ -344,11 +354,18 @@ namespace Minimap
         /// <summary>How far below a roof's underside to cut: more under a high one, which is seldom level across a cell.</summary>
         private const float UnderRoof = 0.3f, MostUnderRoof = 4f;
         private const float OverGround = 2f, SeedReach = 4f;
+        /// <summary>The least height of a cut over the ground, water or lava it shows.</summary>
+        private const float OverSurface = 0.75f;
+        /// <summary>The steps in which cut heights are tried.</summary>
+        private const float HeightStep = 0.25f;
         private const int L = RoofColumns.Layers;
         private const byte None = 255;
 
-        /// <summary>The cuts for a hole, or null if nothing is covered. <paramref name="seeds"/>: known points on the ground (tee, cup).</summary>
-        internal static RoofMap Make(RoofColumns c, IReadOnlyList<Vector3> seeds, float waterLevel, Vector2[][] boundary = null)
+        /// <summary>
+        /// The cuts for a hole, or null if nothing is covered. <paramref name="seeds"/>: known points on the ground (tee, cup).
+        /// <paramref name="pools"/>: places where the water or lava has a level of its own.
+        /// </summary>
+        internal static RoofMap Make(RoofColumns c, IReadOnlyList<Vector3> seeds, float waterLevel, Vector2[][] boundary = null, IReadOnlyList<WaterPool> pools = null)
         {
             int n = c.Columns * c.Rows;
             bool[] play = InPlay(c, boundary);
@@ -360,6 +377,12 @@ namespace Minimap
                 floor[i] = shown[i] != None && (shown[i] > 0 || walked[i]) ? c.Surface[i * L + shown[i]] : c.Ground[i];
             c.Floor = floor;
 
+            // What is seen of each cell from above: its ground, or the water or lava over it. Every cut must be above that,
+            // or the surface itself would be cut away and the bed below it shown.
+            var seen = new float[n];
+            for (int i = 0; i < n; i++)
+                seen[i] = Mathf.Max(floor[i], LevelAt(c, i, waterLevel, pools));
+
             // How low and high each covered cell can be cut.
             var lo = new float[n];
             var hi = new float[n];
@@ -369,10 +392,12 @@ namespace Minimap
                 int k = shown[i];
                 if (k == None || k == 0 || !play[i])
                     continue;
+                float ground = c.Surface[i * L + k], under = c.Under[i * L + k], top = Mathf.Max(ground, seen[i]);
+                if (under - top < OverSurface + UnderRoof)
+                    continue; // it hangs into the water or lava, or right over it
                 covered[i] = true;
-                float ground = c.Surface[i * L + k], under = c.Under[i * L + k];
-                hi[i] = under - Mathf.Clamp((under - ground) * 0.05f, UnderRoof, MostUnderRoof);
-                lo[i] = Mathf.Min(hi[i], Mathf.Max(ground, Mathf.Min(waterLevel, under - MinClearance)) + OverGround);
+                hi[i] = Mathf.Max(under - Mathf.Clamp((under - ground) * 0.05f, UnderRoof, MostUnderRoof), top + OverSurface);
+                lo[i] = Mathf.Min(hi[i] - HeightStep, top + OverGround); // wide enough for one of the heights tried to fit in
             }
             int least = Mathf.CeilToInt(MinArea / (c.Cell * c.Cell));
             DropSmall(covered, c.Columns, c.Rows, least);
@@ -389,15 +414,27 @@ namespace Minimap
                     if (heights[k] >= lo[i] - 0.01f && heights[k] <= hi[i] + 0.01f)
                         cut[i] = (byte)(k + 1);
             }
-            FillEnclosed(c, floor, cut, heights);
-            TidyPatches(c, floor, cut, heights);
-            cut = Widen(c, shown, cut, heights);
-            ReachOut(c, shown, cut, heights, waterLevel);
-            KeepOffRims(c, floor, cut, heights);
+            FillEnclosed(c, seen, cut, heights);
+            TidyPatches(c, seen, cut, heights);
+            cut = Widen(c, shown, seen, cut, heights);
+            ReachOut(c, shown, seen, cut, heights);
+            KeepOffRims(c, seen, cut, heights);
             for (int i = 0; i < n; i++)
                 if (!play[i])
                     cut[i] = 0;
             return new RoofMap(c.Origin, c.Cell, c.Columns, c.Rows, cut, heights, boundary);
+        }
+
+        /// <summary>The level of the water or lava at a cell: that of the pool it is in, else the main one.</summary>
+        private static float LevelAt(RoofColumns c, int cell, float main, IReadOnlyList<WaterPool> pools)
+        {
+            if (pools == null || pools.Count == 0)
+                return main;
+            var at = new Vector3(c.Origin.x + (cell % c.Columns + 0.5f) * c.Cell, 0f, c.Origin.y + (cell / c.Columns + 0.5f) * c.Cell);
+            for (int k = 0; k < pools.Count; k++)
+                if (pools[k].Contains(at))
+                    return pools[k].Height;
+            return main;
         }
 
         /// <summary>How bright the ground under a roof is shown on holes that are mostly in the open: covered, but plain to see.</summary>
@@ -407,9 +444,10 @@ namespace Minimap
         /// Cuts a planned map down, to the pixel, to where something really is over each cut: <paramref name="over"/> has a
         /// render per height of what is above it (null: not known, all of it stays), w x h pixels of
         /// <paramref name="pixel"/> metres from the plan's corner, on <see cref="SceneImage.Nothing"/>; their colours are
-        /// overwritten. Everywhere else the plain view shows, shadows and all. Null when nothing is left to cut.
+        /// overwritten. Everywhere else the plain view shows, shadows and all, and where less than
+        /// <paramref name="leastArea"/> (square metres) in one piece would be opened. Null when nothing is left to cut.
         /// </summary>
-        internal static RoofMap Refine(RoofMap plan, int w, int h, float pixel, Color32[][] over)
+        internal static RoofMap Refine(RoofMap plan, int w, int h, float pixel, Color32[][] over, float leastArea = MinArea)
         {
             int n = w * h;
             var cut = new byte[n];
@@ -455,10 +493,142 @@ namespace Minimap
                     if (best == 0 || (used[best - 1] && over[best - 1][y * w + x].a == 0))
                         continue;
                     cut[y * w + x] = best;
-                    open++;
                 }
             }
-            return open == 0 ? null : new RoofMap(plan.Origin, pixel, w, h, cut, plan.Heights, plan.Boundary, open * 2 < inPlay ? PartlyOpenDim : 1f);
+            if (leastArea > 0f)
+            {
+                var opened = new bool[n];
+                for (int i = 0; i < n; i++)
+                    opened[i] = cut[i] != 0;
+                DropSmall(opened, w, h, Mathf.CeilToInt(leastArea / (pixel * pixel)));
+                for (int i = 0; i < n; i++)
+                    if (!opened[i])
+                        cut[i] = 0;
+            }
+            for (int i = 0; i < n; i++)
+                if (cut[i] != 0) open++;
+            return open == 0 ? null : new RoofMap(plan.Origin, pixel, w, h, cut, plan.Heights, plan.Boundary, open * 2 < inPlay ? PartlyOpenDim : 1f, plan.FirstTree);
+        }
+
+        /// <summary>Leaves wider than this (metres) belong to a giant tree: the common ones are 15 to 25, a few up to 40.</summary>
+        internal const float GiantWidth = 50f;
+        /// <summary>Giant trees are opened on holes where they cover at least this much of what is in play.</summary>
+        internal const float LeastUnderTrees = 0.1f;
+        /// <summary>A cut under leaves must be this far above the ground; the heights kept to, and how far apart they are.</summary>
+        private const float UnderLeaves = 6f, TreeStep = 15f;
+        private const int MostTreeCuts = 4;
+
+        /// <summary>A giant tree: where it stands, how far its leaves reach and the height they start at.</summary>
+        internal readonly struct Tree
+        {
+            internal readonly Vector2 At;
+            internal readonly float Reach, Under;
+
+            internal Tree(Vector2 at, float reach, float under)
+            {
+                At = at;
+                Reach = reach;
+                Under = under;
+            }
+
+            /// <summary>From the bounds of its leaves' collider, which the leaves reach out of: sideways by up to two fifths, down by less than a tenth.</summary>
+            internal static Tree Of(Bounds leaves) =>
+                new Tree(new Vector2(leaves.center.x, leaves.center.z), Mathf.Max(leaves.extents.x, leaves.extents.z) * 1.4f, leaves.min.y - leaves.size.y * 0.08f);
+        }
+
+        internal static bool Giant(Vector3 size) => Mathf.Max(size.x, size.z) >= GiantWidth;
+
+        /// <summary>The heights, ascending, to cut under these trees at: each tree's leaves start above one of them, and not far above.</summary>
+        internal static float[] TreeCuts(IReadOnlyList<Tree> trees)
+        {
+            var starts = new List<float>();
+            foreach (Tree tree in trees)
+                starts.Add(tree.Under);
+            starts.Sort();
+            var heights = new List<float>();
+            for (float step = TreeStep; ; step *= 1.5f)
+            {
+                heights.Clear();
+                foreach (float start in starts)
+                    if (heights.Count == 0 || start > heights[heights.Count - 1] + step)
+                        heights.Add(start);
+                if (heights.Count <= MostTreeCuts)
+                    return heights.ToArray();
+            }
+        }
+
+        /// <summary>
+        /// The plan (or null) with cuts under giant trees added, at <paramref name="heights"/>: wherever their leaves may
+        /// reach, no roof is cut already and there is room between them and the ground.
+        /// </summary>
+        internal static RoofMap WithTrees(RoofMap plan, GroundGrid ground, Vector2[][] boundary, IReadOnlyList<Tree> trees, float[] heights)
+        {
+            int cuts = plan?.Heights.Length ?? 0, columns = ground.Columns, rows = ground.Rows;
+            var all = new float[cuts + heights.Length];
+            plan?.Heights.CopyTo(all, 0);
+            heights.CopyTo(all, cuts);
+            // How low the leaves over each cell start.
+            var under = new float[columns * rows];
+            for (int i = 0; i < under.Length; i++)
+                under[i] = float.PositiveInfinity;
+            foreach (Tree tree in trees)
+            {
+                int y0 = Mathf.Max(0, Mathf.FloorToInt((tree.At.y - tree.Reach - ground.Origin.y) / ground.Cell)), y1 = Mathf.Min(rows - 1, Mathf.FloorToInt((tree.At.y + tree.Reach - ground.Origin.y) / ground.Cell));
+                for (int y = y0; y <= y1; y++)
+                {
+                    float dz = ground.Origin.y + (y + 0.5f) * ground.Cell - tree.At.y, half = tree.Reach * tree.Reach - dz * dz;
+                    if (half <= 0f)
+                        continue;
+                    half = Mathf.Sqrt(half);
+                    int x0 = Mathf.Max(0, Mathf.CeilToInt((tree.At.x - half - ground.Origin.x) / ground.Cell - 0.5f)), x1 = Mathf.Min(columns - 1, Mathf.FloorToInt((tree.At.x + half - ground.Origin.x) / ground.Cell - 0.5f));
+                    for (int x = x0; x <= x1; x++)
+                        under[y * columns + x] = Mathf.Min(under[y * columns + x], tree.Under);
+                }
+            }
+            var cut = plan != null ? (byte[])plan.Cut.Clone() : new byte[columns * rows];
+            for (int i = 0; i < cut.Length; i++)
+            {
+                if (cut[i] != 0 || float.IsPositiveInfinity(under[i]))
+                    continue;
+                for (int k = heights.Length - 1; k >= 0; k--)
+                    if (heights[k] <= under[i])
+                    {
+                        if (heights[k] >= ground.Height[i] + UnderLeaves)
+                            cut[i] = (byte)(cuts + k + 1);
+                        break;
+                    }
+            }
+            return new RoofMap(ground.Origin, ground.Cell, columns, rows, cut, all, boundary, 1f, cuts);
+        }
+
+        /// <summary>
+        /// The refined map without its cuts under trees if they hide little of the hole (then whole trees look better);
+        /// null if nothing is left. <paramref name="covered"/>: how much of what is in play they hide (0..1).
+        /// </summary>
+        internal static RoofMap KeepTrees(RoofMap refined, out float covered)
+        {
+            covered = 0f;
+            if (refined == null || refined.TreeCells == 0)
+                return refined;
+            int inPlay = 0;
+            var inside = new bool[refined.Columns];
+            var crossings = new List<float>();
+            for (int y = 0; y < refined.Rows; y++)
+            {
+                refined.InPlay(refined.Origin.y + (y + 0.5f) * refined.Cell, refined.Origin.x, refined.Cell, inside, crossings);
+                foreach (bool play in inside)
+                    if (play) inPlay++;
+            }
+            covered = refined.TreeCells / (float)Mathf.Max(1, inPlay);
+            if (covered >= LeastUnderTrees)
+                return refined;
+            if (refined.CutCells == 0)
+                return null;
+            var cut = (byte[])refined.Cut.Clone();
+            for (int i = 0; i < cut.Length; i++)
+                if (cut[i] > refined.FirstTree)
+                    cut[i] = 0;
+            return new RoofMap(refined.Origin, refined.Cell, refined.Columns, refined.Rows, cut, refined.Heights, refined.Boundary, refined.Dim, refined.FirstTree);
         }
 
         /// <summary>
@@ -776,7 +946,7 @@ namespace Minimap
         /// </summary>
         private static float[] CutHeights(bool[] covered, float[] lo, float[] hi, int least)
         {
-            const float step = 0.25f;
+            const float step = HeightStep;
             var left = new List<int>();
             float min = float.MaxValue, max = float.MinValue;
             for (int i = 0; i < covered.Length; i++)
@@ -923,13 +1093,13 @@ namespace Minimap
         /// Where the ground is far below one of the cuts, the lowest such cut is used although no roof was found: only another part
         /// of the same high ceiling, one with nothing solid to find, could be up there. Trees and towers are not as tall.
         /// </summary>
-        private static void ReachOut(RoofColumns c, byte[] shown, byte[] cut, float[] heights, float waterLevel)
+        private static void ReachOut(RoofColumns c, byte[] shown, float[] seen, byte[] cut, float[] heights)
         {
             for (int i = 0; i < cut.Length; i++)
             {
                 if (cut[i] != 0 || shown[i] == None)
                     continue;
-                float clear = Mathf.Max(c.Surface[i * L + shown[i]], waterLevel) + TallestOutdoors;
+                float clear = Mathf.Max(c.Surface[i * L + shown[i]], seen[i]) + TallestOutdoors;
                 for (int k = heights.Length - 1; k >= 0 && heights[k] >= clear; k--) // the lowest: the highest may be level with it
                     cut[i] = (byte)(k + 1);
             }
@@ -960,7 +1130,7 @@ namespace Minimap
         /// is below the cut, where the cut render shows the same thing; and what hangs under a cut ceiling two cells, so
         /// none of its rim is left.
         /// </summary>
-        private static byte[] Widen(RoofColumns c, byte[] shown, byte[] cut, float[] heights)
+        private static byte[] Widen(RoofColumns c, byte[] shown, float[] seen, byte[] cut, float[] heights)
         {
             var wide = (byte[])cut.Clone();
             for (int y = 0; y < c.Rows; y++)
@@ -969,7 +1139,7 @@ namespace Minimap
                 int i = y * c.Columns + x;
                 if (shown[i] == None)
                     continue;
-                float own = c.Surface[i * L + shown[i]];
+                float own = Mathf.Max(c.Surface[i * L + shown[i]], seen[i]);
                 int reach = cut[i] == 0 ? 1 : 2;
                 for (int yy = Mathf.Max(0, y - reach); yy <= Mathf.Min(c.Rows - 1, y + reach); yy++)
                 for (int xx = Mathf.Max(0, x - reach); xx <= Mathf.Min(c.Columns - 1, x + reach); xx++)

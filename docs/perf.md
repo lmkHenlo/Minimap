@@ -95,7 +95,7 @@ little points at the game; a slow step names the part of the mod to look at.
 
 Fill in from the log line `Rendered the overhead view in N ms (main thread M ms; Scene, WxH).`, written once per hole
 (`LogTimings` on is not needed). N is request to readback (mostly waiting on the GPU); M is the main thread's time
-copying the renders out when their readbacks land (five for a hole, three more for each height its roofs are cut at). Also note the worst frame around it, and how long zoomed-in tiles
+copying the renders out when their readbacks land (five for a hole, three more for each height its roofs or giant trees are cut at; three in all, not five, where giant trees are cut). Also note the worst frame around it, and how long zoomed-in tiles
 take to fill in.
 
 | Course | Hole | Map size (px) | Rendered the overhead view (ms) | Main thread (ms) | Worst frame (ms) |

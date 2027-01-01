@@ -12,7 +12,7 @@ namespace Minimap
     internal static class RenderCache
     {
         /// <summary>Raise when the look of a render changes (camera, light, or what its alpha says), so old files are not reused.</summary>
-        internal const int RenderVersion = 9; // 9: real objects and shadows, roofs cut to the pixel
+        internal const int RenderVersion = 10; // 9: real objects and shadows, roofs cut to the pixel; 10: giant trees opened, cuts above the lava
 
         /// <summary>Whole-hole renders live here, kept under <see cref="FolderLimitBytes"/> after each save (see <see cref="SaveHoleTo"/>).</summary>
         internal static string Folder => FolderUnder(MapCache.Folder);

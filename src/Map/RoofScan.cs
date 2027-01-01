@@ -30,6 +30,7 @@ namespace Minimap
         private readonly int _terrain;
         private readonly List<Vector3> _seeds;
         private readonly float _water;
+        private readonly List<WaterPool> _pools;
         private readonly Vector2[][] _boundary;
         private readonly IEnumerator<bool> _steps;
         private readonly Stopwatch _budget = new Stopwatch();
@@ -65,8 +66,9 @@ namespace Minimap
         /// <param name="raised">The layers of the pieces of ground laid over the terrain (platforms, bridges, some rocks).</param>
         /// <param name="terrain">The terrain's layers.</param>
         /// <param name="top">The height to look down from (the overhead camera's).</param>
+        /// <param name="water">The main level of the water or lava; <paramref name="pools"/> have their own.</param>
         internal RoofScan(int generation, Rect world, int solid, int raised, int terrain, float top, List<Vector3> seeds, float water,
-                          IReadOnlyList<IReadOnlyList<Vector2>> boundary)
+                          IReadOnlyList<WaterPool> pools, IReadOnlyList<IReadOnlyList<Vector2>> boundary)
         {
             Generation = generation;
             float cell = CellFor(world.width, world.height);
@@ -78,6 +80,7 @@ namespace Minimap
             _terrain = terrain;
             _seeds = seeds;
             _water = water;
+            _pools = new List<WaterPool>(pools);
             // Copied: the hole's own lists are refilled on the main thread.
             _boundary = new Vector2[boundary?.Count ?? 0][];
             for (int k = 0; k < _boundary.Length; k++)
@@ -228,7 +231,7 @@ namespace Minimap
             foreach (bool _ in LookAcross(doubtful))
                 yield return true;
 
-            OnWorker(() => Roofs = RoofPlan.Make(_columns, _seeds, _water, _boundary));
+            OnWorker(() => Roofs = RoofPlan.Make(_columns, _seeds, _water, _boundary, _pools));
             while (!_worked)
                 yield return true;
             if (_workError != null)

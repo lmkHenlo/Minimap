@@ -36,8 +36,8 @@ namespace Minimap
 
         /// <summary>Readback errors in a session that turn the renders off; fewer only drop their pairs.</summary>
         internal const int MaxReadbackErrors = 3;
-        /// <summary>Shade on the ground narrower than this (metres) is no shadow.</summary>
-        private const float ThinnestShadow = 1.25f;
+        /// <summary>Shade on the ground narrower than this (metres) is no shadow, nor are loose pieces smaller than this (square metres).</summary>
+        private const float ThinnestShadow = 1.25f, LeastShadow = 6f;
 
         /// <summary>
         /// Whether overhead renders can be made: the game members exist, the device can read renders back, the layers
@@ -212,7 +212,7 @@ namespace Minimap
 
             /// <summary>Nothing under a roof has shadows: the roof's own would cover all of it.</summary>
             internal Layer[] Layers => LavaOnly ? new[] { Layer.Lit, Layer.LitGround }
-                                     : Cut >= 0 ? new[] { Layer.Flat, Layer.Objects, Layer.FlatGround }
+                                     : Cut >= 0 || (Roofs != null && Roofs.NoShadows) ? new[] { Layer.Flat, Layer.Objects, Layer.FlatGround }
                                      : new[] { Layer.Flat, Layer.Objects, Layer.FlatGround, Layer.LitGround, Layer.Lit };
 
             internal Part(RenderPair pair, int cut = -1, RoofMap roofs = null, bool lavaOnly = false)
@@ -229,8 +229,8 @@ namespace Minimap
         private static void MakeParts(RenderPair pair)
         {
             Passes.Clear();
-            var parts = new List<Part> { new Part(pair) };
             RoofMap roofs = _probe?.Roofs;
+            var parts = new List<Part> { new Part(pair, roofs: roofs) };
             if (roofs != null)
                 foreach (int k in roofs.UsedIn(pair.World))
                 {
@@ -274,7 +274,7 @@ namespace Minimap
                 if (HoleContext.Tee.HasValue)
                     ground.Add(HoleContext.Tee.Value);
                 _roofs = new RoofScan(generation, HoleContext.BoundsWorld, cover.Solid, cover.Raised, SceneLayers.TerrainMask(),
-                                      HoleContext.Cup.y + OverheadCamera.Height - 1f, ground, HoleContext.WaterHeight, HoleContext.Polygons);
+                                      HoleContext.Cup.y + OverheadCamera.Height - 1f, ground, HoleContext.WaterHeight, HoleContext.Pools, HoleContext.Polygons);
             }
             if (!_roofs.Done)
             {
@@ -288,7 +288,7 @@ namespace Minimap
             {
                 if (!Masks(out int with, out int objects))
                     return true; // the render itself will say so
-                _probe = new HoleProbe(generation, HoleContext.BoundsWorld, _roofs.Roofs, with, with & ~objects, HoleContext.Polygons);
+                _probe = new HoleProbe(generation, HoleContext.BoundsWorld, _roofs.Roofs, with, with & ~objects, CoverLayers.Current.Foliage, _roofs.Ground, HoleContext.Polygons);
             }
             if (_probe.Done)
                 return true;
@@ -299,6 +299,8 @@ namespace Minimap
                 Plugin.Log?.LogInfo($"{HoleContext.SceneName} could not be looked over before rendering it ({_probe.Error}); roofs are cut as planned.");
             if (_roofs.Error == null)
                 Plugin.Log?.LogInfo(RoofLine(HoleContext.SceneName, _probe.Roofs, _roofs.Roofs, _roofs.Seconds));
+            if (_probe.Giants > 0)
+                Plugin.Log?.LogInfo(TreesLine(HoleContext.SceneName, _probe.Giants, _probe.Widest, _probe.UnderTrees, _probe.Roofs != null && _probe.Roofs.NoShadows));
             if (_probe.Light < 1f)
                 Plugin.Log?.LogInfo(LightLine(HoleContext.SceneName, _probe.Light));
             return true;
@@ -311,13 +313,17 @@ namespace Minimap
         internal static string RoofLine(string scene, RoofMap roofs, RoofMap planned, double seconds)
         {
             var culture = System.Globalization.CultureInfo.InvariantCulture;
-            if (roofs == null)
+            if (roofs == null || roofs.CutCells == 0)
                 return string.Format(culture, planned == null ? "No roofs to look under on {0} ({1:0.0} s)." : "Nothing over the ground to look under on {0} after all ({1:0.0} s).", scene, seconds);
             return string.Format(culture, "Looking under the roofs on {0}: {1:0.#}% of the map (of {4:0}% looked at), cut at {2} m ({3:0.0} s).",
                                  scene, 100.0 * roofs.CutCells / roofs.Cut.Length,
-                                 string.Join(", ", Array.ConvertAll(roofs.Heights, m => m.ToString("0", culture))), seconds,
+                                 string.Join(", ", Array.ConvertAll(new ArraySegment<float>(roofs.Heights, 0, roofs.FirstTree).ToArray(), m => m.ToString("0", culture))), seconds,
                                  planned == null ? 0.0 : 100.0 * planned.CutCells / planned.Cut.Length);
         }
+
+        internal static string TreesLine(string scene, int giants, float widest, float covered, bool opened) =>
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, "Giant trees on {0}: {1}, up to {2:0} m wide, over {3:0.#}% of what is in play; {4}.",
+                          scene, giants, widest, covered * 100f, opened ? "the view is opened under them" : "left whole");
 
         internal static string LightLine(string scene, float light) =>
             string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} is bright: its overhead view is lit at {1:0}%.", scene, light * 100f);
@@ -519,6 +525,7 @@ namespace Minimap
                     Color32[][] renders = part.Renders;
                     Color32[] lit = renders[(int)Layer.Lit], litGround = renders[(int)Layer.LitGround], made;
                     int count = part.Area.width * part.Area.height;
+                    float metres = pair.World.width / pair.Width;
                     if (part.LavaOnly)
                     {
                         SceneImage.Cutout(lit, litGround, litGround);
@@ -526,7 +533,7 @@ namespace Minimap
                     }
                     else
                         made = SceneImage.Separate(renders[(int)Layer.Flat], renders[(int)Layer.FlatGround], renders[(int)Layer.Objects], lit, litGround,
-                                                   count, part.Area.width, ShadowReach(pair.World.width / pair.Width));
+                                                   count, part.Area.width, ShadowReach(metres), Mathf.CeilToInt(LeastShadow / (metres * metres)));
                     for (int k = 0; k < renders.Length; k++)
                     {
                         if (renders[k] != made)
