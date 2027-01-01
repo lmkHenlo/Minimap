@@ -113,14 +113,19 @@ little points at the game; a slow step names the part of the mod to look at.
 
 ## Overhead renders (map styles)
 
-Fill in from the log line `Rendered the overhead view in N ms (main thread M ms; Scene, WxH).`, written once per hole
-(`LogTimings` on is not needed). N is request to readback (mostly waiting on the GPU); M is the main thread's time
-making the renders (five for a hole, three more for each height its roofs or giant trees are cut at; three in all, not five, where giant trees are cut). Also note the worst frame around it, and how long zoomed-in tiles
-take to fill in.
+From the log line `Rendered the overhead view in N ms (main thread M ms; Scene, WxH).`, written once per hole
+(`LogTimings` on is not needed). N runs from the request to the finished picture: looking under the roofs, the renders and
+reading them back, nearly all of it waiting. M is the main thread's time making the renders (five for a hole, three more for
+each height its roofs are cut at; three in all where giant trees are cut), most of it also a wait, so it grows with the length
+of a frame.
 
-| Course | Hole | Map size (px) | Rendered the overhead view (ms) | Main thread (ms) | Worst frame (ms) |
-|---|---|---|---|---|---|
-| Driving range | — | 2554 x 2479 | 75 (request to readback, RTX 5080) | not measured yet | no long frame from the minimap; style switches upload in at most 0.6 ms per frame |
+All 99 holes and the driving range, first visit at play speed, 240 fps (log Jan 1):
+
+| | Middle | One in ten over | Longest |
+|---|---|---|---|
+| Rendered the overhead view | 1.2 s | 3.2 s | 5.7 s (Arena) |
+| Main thread | 17 ms | | 73 ms |
+| Drawn map built | 1.6 s | | 6.0 s (Arena) |
 
 ### First visits at 60 fps (log Jan 1)
 
@@ -179,4 +184,5 @@ Now the map is kept without lava, with a second picture of the lava and a textur
 quads a frame and one number, no garbage and no uploads; tiles are made once, without lava, for every level.
 Getting it ready happens once per hole on workers: on a map the size of Arena's, offline in a debug build, 0.2 s for the
 depth, 0.3 s for Satellite's pictures and 13 s for the two drawn maps Drawn and Plain need. The depth texture goes up in one
-frame (about 11 MB there). In-game frame times: still to be measured.
+frame (about 11 MB there). In the game (log Jan 1, saved maps of
+Heatwave, Arena and Brimstone, 240 fps): 0.07-0.08 ms a frame for the whole minimap, no long frames and no garbage collections.

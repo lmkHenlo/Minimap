@@ -26,7 +26,7 @@ It is a [BepInEx 5](https://github.com/BepInEx/BepInEx) plugin and patches the g
 
 The minimap shows:
 
-- **The hole.** A flat, stylised map of the current hole: fairway, green, rough, sand, paths, roads, ice and snow, plus water or lava at its current level, with hill shading and the edge of the playable area. Each hole's map is built from the game's own terrain data the first time you play it, in the background, and saved so it loads at once next time.
+- **The hole.** A flat, stylised map of the current hole: fairway, green, rough, sand, paths, roads, ice and snow, plus water or lava at its current level, with hill shading and the edge of the playable area. Each hole's map is built from the game's own terrain data the first time you play it, in the background, and saved so it loads at once next time. The first time takes a few seconds (up to about 10 on the biggest holes), usually less than the hole's fly-over and countdown; until then only the markers show.
 - **Three map styles.** Press **F6** (`MapStyleKey`) to step through them (the style's name shows in the chat box, on your screen only), or set `MapStyle` in `4. Map`:
   - **Drawn** (the default): the drawn map with the game's own trees and structures seen from above, with their shadows, laid over it.
   - **Satellite**: the hole as it looks from above, scenery, water and the land beyond the playable area included.
@@ -88,7 +88,7 @@ ShowShotLine = true
 
 Settings are in `BepInEx/config/com.lmkhenlo.minimap.cfg`, in numbered sections from the everyday ones to troubleshooting. They can also be changed in-game with any BepInEx config editor; editors that support it show a colour picker for the team colours.
 
-Updating from 0.1.0 keeps your settings: they move to their new sections and names the first time the game starts, and the old file is kept next to it as `com.lmkhenlo.minimap.cfg.bak`.
+Updating from 0.1.0 keeps your settings: they move to their new sections and names the first time the game starts, and the old file is kept next to it as `com.lmkhenlo.minimap.cfg.bak`. Maps saved by 0.1.0 are not used any more, so each hole is built and saved once again.
 
 | Section | Setting | Default | What it does |
 |---|---|---|---|
@@ -141,7 +141,7 @@ Saved maps are kept in `BepInEx/cache/lmkHenlo-Minimap/`. When the minimap is la
 tiles are built for the area in view over the whole-hole map (nearest first, after the whole-hole map is done); they are
 saved in `BepInEx/cache/lmkHenlo-Minimap/tiles/`, which is kept under 256 MB by deleting the least recently used tiles.
 
-The overhead renders for Drawn and Satellite are saved too, so a hole you have played loads at once: whole-hole renders (for the first water level the hole gets renders at, and where lava rises and falls also without it) in `BepInEx/cache/lmkHenlo-Minimap/renders/` (kept under 1 GB) and tile renders with the tiles. `ClearMapCache` deletes them with the saved maps.
+The overhead renders for Drawn and Satellite are saved too, so a hole you have played loads at once: whole-hole renders (for the first water level the hole gets renders at, and where lava rises and falls also without it) in `BepInEx/cache/lmkHenlo-Minimap/renders/` (kept under 1 GB) and tile renders with the tiles. `ClearMapCache` deletes them with the saved maps. Maps saved for an older game version or with other settings are not used, but stay in the folder until then.
 
 ### Saving every hole ahead of time
 
@@ -152,7 +152,7 @@ Each hole's map is built and saved the first time you play it. To have them all 
 
 After a 10-second countdown the game goes through every hole that isn't saved yet, moves on as soon as each is saved, and comes back to the driving range. A line at the top of the screen shows how far it is and about how long is left. No hole is finished, so nothing is scored or won, and your course choices stay as they were.
 
-**Backspace** stops it, and so does going back to the driving range from the menu. If someone joins the lobby it stops and brings everyone back to the range. Holes saved so far are kept, and the next run skips them. Saved maps belong to one game version, map detail and set of map settings; after a change to any of those, run it again. All the holes together take roughly 450 MB (at 1440p).
+**Backspace** stops it, and so does going back to the driving range from the menu. If someone joins the lobby it stops and brings everyone back to the range. Holes saved so far are kept, and the next run skips them. Saved maps belong to one game version, map detail and set of map settings; after a change to any of those, run it again. All 99 holes together take about 11 minutes on a fast PC and roughly 450 MB (at 1440p).
 
 ## Limitations
 

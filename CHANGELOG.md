@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-31
+## [0.2.0] - 2027-01-01
 
 ### Added
 
@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The overhead views use a fixed light, so the map looks the same at any time of day and in any weather; on bright snow it is turned down so the snow keeps its detail. On night holes Drawn darkens trees and structures to match the map; Satellite stays daylit. Players, balls, carts, item boxes, effects and the hole's beam are left out.
 - Inside the playable area, roofs, ceilings and high overhangs are cut away in the overhead views, so the ground below them shows; everything in the open stays as it is, shadows included. Bridges and platforms you can walk onto stay, and so do domes, towers and anything else that covers little ground. Where giant trees hide much of a hole (Timber, Tree House), they are cut off below their leaves over the playable area, and a soft shade shows how far they reach.
 - Rising and falling lava moves smoothly in every style, and zoomed in close: the graphics card draws it at its real level every frame, so nothing is rendered, recoloured or uploaded again while it moves.
-- Satellite shows a few seconds after a hole first loads (longer on the biggest holes, at once when it is saved), without waiting for the drawn map, and no style shows another one while it gets ready.
+- On a hole's first visit the overhead views show a few seconds after it loads (up to about 10 on the biggest holes), usually before you tee off, and at once when the hole is saved. Satellite doesn't wait for the drawn map. Until a style is ready only the markers show, never another style; after 15 seconds the plain map fills in.
 - Overhead renders are saved with the maps (whole-hole renders for a hole's first water level, and where lava rises and falls also the view without it, kept under 1 GB; tile renders with the tiles) and cleared by `ClearMapCache`. Zoomed in close, sharp tiles are rendered too. The render time is logged once per hole.
 - `CacheAllHoles` in `8. Map Building` saves every hole's map ahead of time: host an invite-only lobby by yourself, and the game goes through the holes that aren't saved yet, one by one, and comes back to the driving range. Backspace stops it.
 - If rendering isn't available, the map falls back to the plain drawn map and the log says so once.

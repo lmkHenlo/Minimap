@@ -6,6 +6,23 @@ These checks need the game. Tick them in a play session before a release. Checks
 Install for testing: build with `pwsh ./build.ps1 -BepInExCore "<r2modman profile>\BepInEx\core"`, then copy
 `bin\Minimap.dll` to `<r2modman profile>\BepInEx\plugins\lmkHenlo-Minimap\`.
 
+## Quick pass before a release
+
+About 15 minutes, with the package installed through r2modman. The sections below have the full checks.
+
+- [ ] An install of the last release with changed settings, updated to this one: the log says `Moved N settings ...` (from 0.1.0) or nothing, and the settings are as they were.
+- [ ] The log says `Minimap <version> loaded.`, with no `Not found in this version of the game` line and no warning or error from the minimap.
+- [ ] A hole not saved yet, in each of the three styles (F6): the map is there by the time you can swing, the right way up, and every marker is where it should be.
+- [ ] The full map: hold C, zoom in and out with the wheel, let go. Then the same with a gamepad (L3, right stick).
+- [ ] Line up with `ShowShotLine` on and swing: the ball lands where the line says (calm wind), and CARRY reads right.
+- [ ] `ShowReachArea` on: the reach area shows around your resting ball.
+- [ ] F7: move, resize and zoom the map, right-click it for Reset position, F7 again. The chat box says how while you do.
+- [ ] Type a C in the chat: no full map.
+- [ ] Pause menu, scoreboard (opened, and by itself at the end of a hole), quick chat and loading screen: the map is out of the way, and comes back.
+- [ ] A lava hole: the lava on the map moves with the game's.
+- [ ] Someone else's lobby: players and balls show and follow, teammates in their colours; spectate someone after finishing.
+- [ ] Back to a hole already played, after a restart: `map from cache (...)`, and the map is there at once.
+
 ## Task 1: Loads
 
 - [ ] `LogOutput.log` shows `Minimap 0.2.0 loaded.` and no `Not found in this version of the game` lines.
@@ -23,7 +40,7 @@ Set `9. Troubleshooting > DebugDumpKey` (for example `F9`) before the session.
 - [ ] On a hole with rising water or lava, the map's water area follows the level.
 - [ ] Inland ponds and pools (separate from the main water, like the pond beside the sand on the forest course) show as water or lava on the map, with their real shoreline.
 - [ ] There are no white or light outlines anywhere: ground types and shorelines blend into each other over about a metre, with no stair steps or scattered single pixels, at the closest zoom (60 m) and the widest (600 m), while turning with the camera.
-- [ ] The playable area's edge shows as a soft shadow on the inside, with no line; with `Map > ShowBoundary` off there is no shadow.
+- [ ] The playable area's edge shows as a soft shadow on the inside, with no line; with `4. Map > ShowBoundary` off there is no shadow.
 - [ ] Neighbouring surfaces are still easy to tell apart on every course (fairway, green, rough, sand, ash, road, ice and breakable ice), with no outlines to help.
 - [ ] The map is the right way up (markers and the shot line agree with the ground). If the log says `Map pictures come out upside down on this GPU; correcting.`, note your graphics API.
 - [ ] Zooming with the mouse wheel in edit mode, and the auto-zoom while lined up, never make the map shimmer or crawl.
@@ -194,7 +211,7 @@ With `DebugDumpKey` set:
 - [ ] Pendulum in Satellite: no speckled lava on the rock at the map's lower right, outside the playable area; on Brimstone, none on the tower roofs and cliffs past the boundary.
 - [ ] No Man's Land: the lava moves live in Satellite and Drawn, and the log has no `can't be followed` line (before Dec 21's fix its lava could not be rendered on its own).
 - [ ] F6 on a lava hole: each style replaces the last one whole (no strips of both), with its lava in place from its first frame.
-- [ ] First visit in Satellite: the overhead view shows a second or two after the hole loads, before `Map built in ...`, and the plain map is never seen on the way. First visit in Drawn: the first map seen already has its trees and structures.
+- [ ] First visit in Satellite: the overhead view shows within a few seconds (about 6 on Arena at 240 fps, 8 at 60), and until then only the markers, never the plain map. First visit in Drawn: the first map seen already has its trees and structures.
 - [ ] Alt-tab out and back on a lava hole (or change the resolution): the map and its lava come back.
 - [ ] Satellite tile edges: no visible seams in shadows or detail at the closest zoom.
 - [ ] Zoomed in close on Drawn/Satellite: tiles fill in reasonably quickly; panning back over seen areas is quick.
@@ -203,9 +220,8 @@ With `DebugDumpKey` set:
 - [ ] Change hole while a render is in progress: the new hole never shows the old hole's trees.
 - [ ] No players, balls, carts, item boxes, effects or the hole beam in the renders.
 - [ ] The log has one `Rendered the overhead view in N ms (main thread M ms; ...)` line per hole; record both numbers in `docs/perf.md`.
-- [ ] The renders' readback colours match the spike's images.
 - [ ] After a restart, a hole played with Drawn or Satellite loads its saved render at once (no new `Rendered the overhead view` line), and a file in `renders/` was written for it (the mod's own PNG writer; check no `Could not save the map render` warning).
-- [ ] With `DetailTiles` off, the `renders/` folder still stays under 1 GB (a `Deleted N old saved map files from renders.` line once it is full).
+- [ ] The `renders/` folder stays under 1 GB (a `Deleted N old saved map files from renders.` line once it is full).
 - [ ] Rising water on a hole adds no new file to `renders/` (only the hole's first level is saved).
 - [ ] If a render for a new water level fails, the map falls back to the drawn picture rather than showing the old water.
 

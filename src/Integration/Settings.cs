@@ -152,7 +152,7 @@ namespace Minimap
                 "Satellite: the hole as seen from above. Plain: the drawn map only. MapStyleKey steps through them.");
             MapStyleChoice.SettingChanged += (_, __) => MapStyleChanged?.Invoke();
             MapStyleKey = BindOne(SectionMap, "MapStyleKey", "F6",
-                "Key that steps through the map styles (Drawn, Satellite, Plain). Empty turns it off. " + KeyNames);
+                "Key that steps through the map styles (Drawn, Satellite, Plain). " + KeyNames);
             RotateWithCamera = BindOne(SectionMap, "RotateWithCamera", true,
                 "Turn the map with the camera so the way you look is always up. Off keeps north up.");
             ZoomMetres = BindOne(SectionMap, "ZoomMetres", 160f,
