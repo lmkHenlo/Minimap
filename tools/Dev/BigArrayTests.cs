@@ -32,6 +32,20 @@ namespace Minimap.Dev
                 using (var big = new BigArray<int>(4_000_000)) big[k] = k;
             Check(GC.GetAllocatedBytesForCurrentThread() - made < 20_000 && GC.CollectionCount(0) == collected, "big arrays: 800 MB of them make no work for the collector");
 
+            BigArrays.StartCounting();
+            long least = BigArrays.Most;
+            new BigArray<int>(1000).Dispose();
+            Check(BigArrays.Most == least + 4000, "big arrays: the most there were at once is known");
+            PictureArrays.Clear();
+            var kept = new BigArray<UnityEngine.Color32>[10];
+            for (int k = 0; k < kept.Length; k++) kept[k] = PictureArrays.Rent(PictureArrays.Smallest + k / 5);
+            foreach (BigArray<UnityEngine.Color32> back in kept) PictureArrays.Return(back);
+            Check(kept[0].Length == 0 && kept[1].Length == 0 && kept[2].Length != 0 && kept[9].Length != 0, "pictures: when enough are kept, one of another size makes room and is freed at once");
+            PictureArrays.Trim();
+            Check(Array.FindAll(kept, k => k.Length != 0).Length == 3, "pictures: few are kept between renders");
+            PictureArrays.Clear();
+            Check(Array.TrueForAll(kept, k => k.Length == 0) && BigArrays.Bytes <= least, "pictures: and none once the hole is left");
+
             using var list = new BigList<int>(16);
             for (int k = 0; k < 100; k++) list.Add(k);
             Check(list.Count == 100 && list[99] == 99 && Out(() => list[100] = 1), "big lists: grow");

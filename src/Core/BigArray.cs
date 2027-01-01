@@ -118,12 +118,20 @@ namespace Minimap
 
     internal static class BigArrays
     {
-        private static long _bytes;
+        private static long _bytes, _most;
 
         /// <summary>How much memory all of them hold now.</summary>
         internal static long Bytes => Interlocked.Read(ref _bytes);
 
-        internal static void Count(long bytes) => Interlocked.Add(ref _bytes, bytes);
+        /// <summary>The most they have held since <see cref="StartCounting"/>.</summary>
+        internal static long Most => Interlocked.Read(ref _most);
+        internal static void StartCounting() => Interlocked.Exchange(ref _most, Bytes);
+
+        internal static void Count(long bytes)
+        {
+            long now = Interlocked.Add(ref _bytes, bytes), most;
+            while (now > (most = Interlocked.Read(ref _most)) && Interlocked.CompareExchange(ref _most, now, most) != most) { }
+        }
 
         internal static void OutOfRange() => throw new IndexOutOfRangeException();
     }

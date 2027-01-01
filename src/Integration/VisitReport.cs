@@ -32,6 +32,7 @@ namespace Minimap
                 _frames = _written = 0;
                 _first = false;
                 Times.Clear();
+                BigArrays.StartCounting();
             }
             if (++_frames <= 2 || _written >= MostPerHole)
                 return; // the first ones are the hole loading
@@ -44,6 +45,7 @@ namespace Minimap
                 _written++;
                 foreach (string line in Times.Lines(title))
                     Plugin.Log.LogInfo(line);
+                Plugin.Log.LogInfo($"  Memory for it: {BigArrays.Most >> 20} MB at most, {BigArrays.Bytes >> 20} MB now.");
             }
             Times.Clear();
         }
