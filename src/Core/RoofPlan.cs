@@ -157,7 +157,7 @@ namespace Minimap
         /// <summary>
         /// Puts the pixels cut at height <paramref name="index"/> from a render cut there into the w x h picture of
         /// <paramref name="world"/>, bottom row first. The render shows just the picture's <paramref name="area"/>. Its ground
-        /// has no shadows, so it is shown a little darker where only parts of the hole are covered (<see cref="DimOf"/>).
+        /// (<see cref="SceneImage.Nothing"/> where there is none: left as it was) has no shadows, so it is shown a little darker where only parts of the hole are covered (<see cref="DimOf"/>).
         /// </summary>
         internal void Blend(int index, Rect world, int w, int h, RectInt area, Color32[] cut, Color32[] into)
         {
@@ -185,6 +185,8 @@ namespace Minimap
                     if ((_boundary == null || inside[x]) && column[x] >= 0 && Cut[crow + column[x]] == want)
                     {
                         Color32 c = cut[from + x];
+                        if (SceneImage.IsNothing(c))
+                            continue; // the cut is below everything there is here
                         if (dim != 256)
                             c = new Color32((byte)(c.r * dim >> 8), (byte)(c.g * dim >> 8), (byte)(c.b * dim >> 8), SceneImage.IsObject(c) ? c.a : shade);
                         into[row + x] = c;
@@ -345,6 +347,11 @@ namespace Minimap
         internal const float MaxStep = 1.2f;
         /// <summary>Smaller covered patches (square metres) are left as they are: awnings, signs, rock lips.</summary>
         internal const float MinArea = 60f;
+        /// <summary>
+        /// Least to open in one piece (square metres): less is a pillar's top, a tower's cap or a hut's roof, and looks
+        /// better whole. In caves and under giant trees <see cref="MinArea"/> will do.
+        /// </summary>
+        internal const float LeastOpening = 600f;
         /// <summary>A place closed off all round is opened from this size (square metres): a hall, not a shell.</summary>
         internal const float HallArea = 900f;
         /// <summary>Most cut heights, each one more render.</summary>
@@ -356,6 +363,8 @@ namespace Minimap
         private const float OverGround = 2f, SeedReach = 4f;
         /// <summary>The least height of a cut over the ground, water or lava it shows.</summary>
         private const float OverSurface = 0.75f;
+        /// <summary>How near (metres) the tee or the cup counts as under a roof.</summary>
+        private const float AroundEnds = 6f;
         /// <summary>The steps in which cut heights are tried.</summary>
         private const float HeightStep = 0.25f;
         private const int L = RoofColumns.Layers;
@@ -445,9 +454,10 @@ namespace Minimap
         /// render per height of what is above it (null: not known, all of it stays), w x h pixels of
         /// <paramref name="pixel"/> metres from the plan's corner, on <see cref="SceneImage.Nothing"/>; their colours are
         /// overwritten. Everywhere else the plain view shows, shadows and all, and where less than
-        /// <paramref name="leastArea"/> (square metres) in one piece would be opened. Null when nothing is left to cut.
+        /// <paramref name="leastArea"/> (square metres) of roof in one piece would be opened, unless one of
+        /// <paramref name="ends"/> (the tee, the cup) is under it. Null when nothing is left to cut.
         /// </summary>
-        internal static RoofMap Refine(RoofMap plan, int w, int h, float pixel, Color32[][] over, float leastArea = MinArea)
+        internal static RoofMap Refine(RoofMap plan, int w, int h, float pixel, Color32[][] over, IReadOnlyList<Vector2> ends = null, float leastArea = LeastOpening)
         {
             int n = w * h;
             var cut = new byte[n];
@@ -493,18 +503,34 @@ namespace Minimap
                     if (best == 0 || (used[best - 1] && over[best - 1][y * w + x].a == 0))
                         continue;
                     cut[y * w + x] = best;
+                    open++;
                 }
             }
             if (leastArea > 0f)
             {
-                var opened = new bool[n];
+                if (open * 2 >= inPlay)
+                    leastArea = Mathf.Min(leastArea, MinArea); // a cave: what is left of its ceiling would dot the view
+                bool[] roof = new bool[n], tree = new bool[n], spared = new bool[n];
                 for (int i = 0; i < n; i++)
-                    opened[i] = cut[i] != 0;
-                DropSmall(opened, w, h, Mathf.CeilToInt(leastArea / (pixel * pixel)));
+                {
+                    roof[i] = cut[i] != 0 && cut[i] <= plan.FirstTree;
+                    tree[i] = cut[i] > plan.FirstTree;
+                }
+                if (ends != null)
+                    foreach (Vector2 end in ends)
+                    {
+                        int cx = Mathf.FloorToInt((end.x - plan.Origin.x) / pixel), cy = Mathf.FloorToInt((end.y - plan.Origin.y) / pixel), reach = Mathf.CeilToInt(AroundEnds / pixel);
+                        for (int y = Mathf.Max(0, cy - reach); y <= Mathf.Min(h - 1, cy + reach); y++)
+                            for (int x = Mathf.Max(0, cx - reach); x <= Mathf.Min(w - 1, cx + reach); x++)
+                                spared[y * w + x] = true;
+                    }
+                DropSmall(roof, w, h, Mathf.CeilToInt(leastArea / (pixel * pixel)), spared);
+                DropSmall(tree, w, h, Mathf.CeilToInt(Mathf.Min(leastArea, MinArea) / (pixel * pixel)));
                 for (int i = 0; i < n; i++)
-                    if (!opened[i])
+                    if (!roof[i] && !tree[i])
                         cut[i] = 0;
             }
+            open = 0;
             for (int i = 0; i < n; i++)
                 if (cut[i] != 0) open++;
             return open == 0 ? null : new RoofMap(plan.Origin, pixel, w, h, cut, plan.Heights, plan.Boundary, open * 2 < inPlay ? PartlyOpenDim : 1f, plan.FirstTree);
@@ -640,7 +666,7 @@ namespace Minimap
             for (int i = 0; i < n; i++)
             {
                 Color32 c = over[i];
-                over[i].a = (byte)(c.r < 254 || c.g > 1 || c.b < 254 ? 255 : 0);
+                over[i].a = (byte)(SceneImage.IsNothing(c) ? 0 : 255);
             }
             // The least of the 3 x 3 around each, then the most of the 5 x 5: kept in the other channels on the way.
             Pass(1, false);
@@ -906,8 +932,8 @@ namespace Minimap
             return best;
         }
 
-        /// <summary>Clears connected patches of fewer than <paramref name="min"/> cells.</summary>
-        internal static void DropSmall(bool[] cells, int columns, int rows, int min)
+        /// <summary>Clears connected patches of fewer than <paramref name="min"/> cells, but for those with a cell in <paramref name="spared"/>.</summary>
+        internal static void DropSmall(bool[] cells, int columns, int rows, int min, bool[] spared = null)
         {
             var seen = new bool[cells.Length];
             var patch = new List<int>();
@@ -918,15 +944,17 @@ namespace Minimap
                 patch.Clear();
                 patch.Add(start);
                 seen[start] = true;
+                bool keep = false;
                 for (int p = 0; p < patch.Count; p++)
                 {
                     int i = patch[p], x = i % columns;
+                    keep |= spared != null && spared[i];
                     if (x + 1 < columns) Add(i + 1);
                     if (x > 0) Add(i - 1);
                     if (i + columns < cells.Length) Add(i + columns);
                     if (i >= columns) Add(i - columns);
                 }
-                if (patch.Count < min)
+                if (patch.Count < min && !keep)
                     foreach (int i in patch)
                         cells[i] = false;
             }

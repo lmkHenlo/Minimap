@@ -216,7 +216,7 @@ With `DebugDumpKey` set:
 - [ ] Drawn, rocks standing in water: no blue speckles around them.
 - [ ] Magmaw, Archway, Uptown: where a roof is cut, the ground keeps its colour right up to the edge, which follows the roof and has no steps. Under it there are no shadows, and on holes mostly in the open it is a little darker.
 - [ ] Downhill, Snow 4, Snow 15: no pale or shadowless patches in the open.
-- [ ] Domes, towers and hollow rocks are whole, not cut open.
+- [ ] Domes, towers, pillars, mushrooms, desert trees, huts and hollow rocks are whole, not cut open.
 - [ ] Arena in Satellite: the lava around the platform is whole, with no straight-edged patch of bare ground or paler lava.
 - [ ] Timber and Tree House: the whole hole shows, green and fairway included, with the lower trunks standing and a soft shade where the leaves are; the trees outside the playable area are whole. The log says `Giant trees on ...: the view is opened under them.` for these two holes only.
 - [ ] No loose dark spots on the water away from what casts a shadow.

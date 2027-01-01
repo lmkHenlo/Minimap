@@ -395,7 +395,8 @@ namespace Minimap
                 CutAt = part.Cut < 0 ? float.NaN : part.Roofs.Heights[part.Cut],
                 OnlyAbove = float.NaN,
                 Shadows = layer == Layer.Lit || layer == Layer.LitGround,
-                Background = layer == Layer.Objects ? NothingBehind : Background,
+                // Nothing at all under a cut must show as that, so that the whole view is kept there.
+                Background = layer == Layer.Objects || part.Cut >= 0 ? NothingBehind : Background,
                 Mask = part.LavaOnly ? (layer == Layer.Lit ? 1 << lavaLayer : 0)
                      : layer == Layer.Objects ? objects
                      : layer == Layer.Flat || layer == Layer.Lit ? with : with & ~objects,

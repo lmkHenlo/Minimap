@@ -305,17 +305,25 @@ namespace Minimap.Dev
                 for (int i = 0; i < o.Length; i++) o[i] = there(i % 40, i / 40) ? new Color32(90, 80, 70, 255) : SceneImage.Nothing;
                 return o;
             }
-            Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => false) }, 0f) == null, "roofs: with nothing over it, nothing is cut");
-            RoofMap r = RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => x >= 8 && x < 16 || y == 30) }, 0f);
+            Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => false) }, null, 0f) == null, "roofs: with nothing over it, nothing is cut");
+            RoofMap r = RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => x >= 8 && x < 16 || y == 30) }, null, 0f);
             Check(r != null && r.CutAt(53f, 25f) == 1 && r.CutAt(51f, 25f) == 0 && r.CutAt(55f, 25f) == 0, "roofs: only what is under something is cut");
             Check(r.CutAt(50.5f, 27.6f) == 0, "roofs: a cable isn't worth cutting");
             Check(r.Cut[20 * 40 + 7] == 1 && r.Cut[20 * 40 + 6] == 0, "roofs: a pixel past the roof's edge, no further");
             Check(r.Dim < 1f && Near(r.Cell, 0.25f), "roofs: what is opened on an open hole is shown as covered");
-            RoofMap all = RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => true) }, 0f);
+            RoofMap all = RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => true) }, null, 0f);
             Check(all.CutAt(55.9f, 25f) == 1 && all.CutAt(56.1f, 25f) == 0 && Near(all.Dim, 1f), "roofs: never past what was planned, and a cave keeps its light");
-            Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new Color32[][] { null }, 0f).CutCells == all.CutCells, "roofs: where that isn't known the plan stands");
+            Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new Color32[][] { null }, null, 0f).CutCells == all.CutCells, "roofs: where that isn't known the plan stands");
 
             Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => x >= 8 && x < 16) }) == null, "roofs: an opening too small to be worth it is left shut");
+            Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => x >= 8 && x < 16) }, new[] { new Vector2(53f, 25f) })?.CutAt(53f, 25f) == 1, "roofs: unless the tee or the cup is under it");
+            var cave = new byte[1600];
+            for (int i = 0; i < cave.Length; i++) cave[i] = 1;
+            RoofMap pieces = RoofPlan.Refine(new RoofMap(Vector2.zero, 1f, 40, 40, cave, new[] { 8f }), 40, 40, 1f, new[] { Over((x, y) => x < 22 || (x > 28 && y > 6 && y < 20)) });
+            Check(pieces != null && pieces.CutAt(10.5f, 10.5f) == 1 && pieces.CutAt(34.5f, 12.5f) == 1, "roofs: in a cave smaller pieces of ceiling go too");
+            RoofMap tower = RoofPlan.Refine(new RoofMap(Vector2.zero, 1f, 40, 40, cave, new[] { 8f }), 40, 40, 1f, new[] { Over((x, y) => x < 16 || (x > 32 && y > 8 && y < 16)) });
+            Check(tower != null && tower.CutAt(10.5f, 10.5f) == 1 && tower.CutAt(36.5f, 12.5f) == 0, "roofs: on an open hole a tower keeps its cap");
+            Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => x >= 8 && x < 16) }, new[] { new Vector2(253f, 225f) }) == null, "roofs: an end off the map spares nothing");
 
             // Giant trees: sizes as in the game's own files (its common evergreens are 14 to 20 m wide where balls touch them).
             Check(!RoofPlan.Giant(new Vector3(20f, 28f, 20f)) && !RoofPlan.Giant(new Vector3(40f, 57f, 40f)) && RoofPlan.Giant(new Vector3(68f, 88f, 67f)) && RoofPlan.Giant(new Vector3(177f, 230f, 175f)), "trees: only the giant ones are giant");
@@ -347,19 +355,19 @@ namespace Minimap.Dev
                 for (int i = 0; i < o.Length; i++) o[i] = there(i % 40, i / 40) ? new Color32(20, 130, 90, 255) : SceneImage.Nothing;
                 return o;
             }
-            RoofMap seenWood = RoofPlan.Refine(wood, 40, 40, 1f, new[] { Crown((x, y) => true), Crown((x, y) => y >= 24 && x < 20), Crown((x, y) => y >= 24) }, 0f);
+            RoofMap seenWood = RoofPlan.Refine(wood, 40, 40, 1f, new[] { Crown((x, y) => true), Crown((x, y) => y >= 24 && x < 20), Crown((x, y) => y >= 24) }, null, 0f);
             RoofMap kept = RoofPlan.KeepTrees(seenWood, out float covered);
             Check(ReferenceEquals(kept, seenWood) && kept.FirstTree == 1 && kept.CutCells == 160 && covered > 0.15f && covered < 0.4f && kept.CutAt(60f, 41f) == 0 && kept.CutAt(60f, 50f) == 2, $"trees: only where there are leaves ({covered:0.00})");
-            RoofMap bush = RoofPlan.Refine(wood, 40, 40, 1f, new[] { Crown((x, y) => true), Crown((x, y) => y >= 26 && y < 31 && x < 12), Crown((x, y) => false) }, 0f);
+            RoofMap bush = RoofPlan.Refine(wood, 40, 40, 1f, new[] { Crown((x, y) => true), Crown((x, y) => y >= 26 && y < 31 && x < 12), Crown((x, y) => false) }, null, 0f);
             RoofMap roofsOnly = RoofPlan.KeepTrees(bush, out covered);
             Check(covered > 0f && covered < RoofPlan.LeastUnderTrees && roofsOnly.TreeCells == 0 && roofsOnly.CutCells == 160 && !roofsOnly.NoShadows, "trees: left whole where they hide little, the roofs still cut");
-            Check(RoofPlan.KeepTrees(RoofPlan.Refine(RoofPlan.WithTrees(null, grid, null, two, RoofPlan.TreeCuts(two)), 40, 40, 1f, new[] { Crown((x, y) => y >= 26 && y < 31 && x < 12), Crown((x, y) => false) }, 0f), out _) == null, "trees: nothing left to cut");
+            Check(RoofPlan.KeepTrees(RoofPlan.Refine(RoofPlan.WithTrees(null, grid, null, two, RoofPlan.TreeCuts(two)), 40, 40, 1f, new[] { Crown((x, y) => y >= 26 && y < 31 && x < 12), Crown((x, y) => false) }, null, 0f), out _) == null, "trees: nothing left to cut");
             Check(SceneRender.TreesLine("Timber", 3, 154.2f, 0.48f, true) == "Giant trees on Timber: 3, up to 154 m wide, over 48% of what is in play; the view is opened under them.", "trees: what the log says");
             Check(SceneRender.RoofLine("Timber", kept, roofPlan, 1.2).Contains("cut at 14 m") && SceneRender.RoofLine("Timber", RoofPlan.WithTrees(null, grid, null, two, RoofPlan.TreeCuts(two)), null, 1.2).StartsWith("No roofs"), "trees: not counted as roofs in the log");
 
             // An edge that steps cell by cell comes out as a line.
             for (int i = 0; i < 100; i++) cells[i] = (byte)(i % 10 <= i / 10 ? 1 : 0);
-            RoofMap slant = RoofPlan.Refine(new RoofMap(Vector2.zero, 1f, 10, 10, cells, new[] { 8f }), 40, 40, 0.25f, new[] { Over((x, y) => true) }, 0f);
+            RoofMap slant = RoofPlan.Refine(new RoofMap(Vector2.zero, 1f, 10, 10, cells, new[] { 8f }), 40, 40, 0.25f, new[] { Over((x, y) => true) }, null, 0f);
             int longest = 0;
             for (int y = 4, last = -1, run = 0; y < 36; y++)
             {
@@ -378,6 +386,10 @@ namespace Minimap.Dev
             r.Blend(0, new Rect(50f, 20f, 10f, 10f), 40, 40, new RectInt(0, 0, 40, 40), render, into);
             Color32 thing = into[20 * 40 + 10], ground = into[20 * 40 + 11];
             Check(SceneImage.IsObject(thing) && thing.r > 155 && thing.r < 170 && ground.r == thing.r && ground.a > 15 && ground.a < 30, $"roofs: opened ground is a little darker ({thing}, {ground})");
+            var before = new Color32(1, 2, 3, 0);
+            for (int i = 0; i < into.Length; i++) { into[i] = before; render[i] = SceneImage.Nothing; }
+            r.Blend(0, new Rect(50f, 20f, 10f, 10f), 40, 40, new RectInt(0, 0, 40, 40), render, into);
+            Check(System.Array.TrueForAll(into, c => c.Equals(before)), "roofs: where the cut shows nothing at all, the roof stays");
             Check(r.PixelArea(0, new Rect(50f, 20f, 10f, 10f), 40, 40).width <= 13 && r.UsedIn(new Rect(50f, 20f, 1f, 10f)).Count == 0 && r.UsedIn(new Rect(50f, 20f, 9f, 9f)).Count == 1, "roofs: a cut's extent is known without looking through the grid");
         }
 

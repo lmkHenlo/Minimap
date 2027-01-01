@@ -26,6 +26,9 @@ namespace Minimap
         /// <summary>What is behind the objects when they are rendered alone: a colour nothing in the game has.</summary>
         internal static readonly Color32 Nothing = new Color32(255, 0, 255, 255);
 
+        /// <summary>Whether a pixel is <see cref="Nothing"/>, give or take what a render makes of it.</summary>
+        internal static bool IsNothing(Color32 c) => c.r >= 254 && c.g <= 1 && c.b >= 254;
+
         /// <summary>Whether a pixel of a separated picture shows a tree or structure.</summary>
         internal static bool IsObject(Color32 c) => c.a > MostShade;
 
@@ -70,7 +73,7 @@ namespace Minimap
             {
                 Color32 o = objects[i], f = flat[i];
                 byte mark = 0;
-                if ((o.r < 254 || o.g > 1 || o.b < 254) && Difference(f, o) <= Difference(f, flatGround[i]))
+                if (!IsNothing(o) && Difference(f, o) <= Difference(f, flatGround[i]))
                     mark = 255;
                 else if (lit != null)
                 {

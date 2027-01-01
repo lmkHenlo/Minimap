@@ -30,6 +30,7 @@ namespace Minimap
         private readonly int _with, _ground, _leaves;
         private float[] _treeCuts = new float[0];
         private readonly GroundGrid _floor;
+        private readonly List<Vector2> _ends;
         private readonly Rect _world;
         private readonly RoofMap _lightOutline;
         private readonly Color32[][] _light = new Color32[2][];
@@ -66,6 +67,9 @@ namespace Minimap
             _plan = Roofs = plan;
             _leaves = leaves;
             _floor = floor;
+            _ends = new List<Vector2> { new Vector2(HoleContext.Cup.x, HoleContext.Cup.z) };
+            if (HoleContext.Tee.HasValue)
+                _ends.Add(new Vector2(HoleContext.Tee.Value.x, HoleContext.Tee.Value.z));
             _with = with;
             _ground = ground;
             var outline = new Vector2[boundary?.Count ?? 0][];
@@ -226,7 +230,7 @@ namespace Minimap
             for (int k = cuts; k < _over.Length; k++)
                 trees &= _over[k] != null;
             RoofMap plan = trees ? RoofPlan.WithTrees(_plan, _floor, _lightOutline.Boundary, _giants, _treeCuts) : _plan;
-            RoofMap refined = plan == null ? null : RoofPlan.Refine(plan, _width, _height, _pixel, trees || _plan == null ? _over : First(_over, cuts));
+            RoofMap refined = plan == null ? null : RoofPlan.Refine(plan, _width, _height, _pixel, trees || _plan == null ? _over : First(_over, cuts), _ends);
             Roofs = RoofPlan.KeepTrees(refined, out float covered);
             UnderTrees = covered;
             foreach (Color32[] seen in _over)
@@ -262,7 +266,7 @@ namespace Minimap
             for (int i = 0; i < play.Length; i++)
             {
                 Color32 c = picture[i];
-                if (!play[i] || (c.r > 253 && c.g < 2 && c.b > 253))
+                if (!play[i] || SceneImage.IsNothing(c))
                     continue;
                 count[(int)(Luminance(c) * steps)]++;
                 all++;
