@@ -1,7 +1,7 @@
 <#
   Builds the Thunderstore package: Minimap-<version>.zip with manifest.json, icon.png, README.md,
   CHANGELOG.md, LICENSE and Minimap.dll at the top level (r2modman puts the DLL in BepInEx/plugins/<package>/).
-  The packaged README.md leaves out the standard-readme badge; the licence badge stays. The repo's README.md is unchanged.
+  The packaged README.md is thunderstore/README.md, a short one about using the mod. The repo's README.md is the full one.
 
   Build the DLL first (pwsh ./build.ps1 ...), then:
     pwsh ./package.ps1
@@ -27,9 +27,8 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) ("minimap-package-" + [Guid]::NewG
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 try {
     Copy-Item (Join-Path $PSScriptRoot "thunderstore/manifest.json"), (Join-Path $PSScriptRoot "thunderstore/icon.png"),
+              (Join-Path $PSScriptRoot "thunderstore/README.md"),
               (Join-Path $PSScriptRoot "CHANGELOG.md"), (Join-Path $PSScriptRoot "LICENSE"), $dll -Destination $stage
-    $tsReadme = (Get-Content (Join-Path $PSScriptRoot "README.md") -Raw) -replace '(?m)^\[!\[standard-readme compliant\][^\r\n]*\r?\n', ''
-    [IO.File]::WriteAllText((Join-Path $stage "README.md"), $tsReadme, [Text.UTF8Encoding]::new($false))
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
     $zip = Join-Path $OutDir "Minimap-$($manifest.version_number).zip"
     if (Test-Path $zip) { Remove-Item $zip }
