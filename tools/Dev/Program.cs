@@ -21,6 +21,8 @@ namespace Minimap.Dev
                 case "lava":
                     Tests.LavaTiming();
                     return 0;
+                case "fingerprints":
+                    return Tests.Fingerprints();
                 case "test":
                     return Tests.Run();
                 case "check":
@@ -43,7 +45,7 @@ namespace Minimap.Dev
                 case "icons":
                     return Tests.RenderIcons(args.Length > 1 ? args[1] : "icons.rgba");
                 default:
-                    Console.Error.WriteLine("Unknown task. Use: test | check <Managed dir> | render <out.rgb> [size] | icons <out.rgba>");
+                    Console.Error.WriteLine("Unknown task. Use: test | check <Managed dir> | render <out.rgb> [size] | icons <out.rgba> | fingerprints");
                     return 2;
             }
         }

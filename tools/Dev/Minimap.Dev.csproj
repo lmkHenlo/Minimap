@@ -8,6 +8,8 @@
     <AssemblyName>Minimap.Dev</AssemblyName>
     <LangVersion>9.0</LangVersion>
     <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);MINIMAP_DEV</DefineConstants>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <NoWarn>CS1701;CS1702;MSB3277</NoWarn>
