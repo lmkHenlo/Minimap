@@ -36,7 +36,7 @@ namespace Minimap.Dev
             // A ceiling over the whole hole.
             RoofMap hall = RoofPlan.Make(RoofGrid(40, (x, y, s) => { s.Add((30f, float.NaN)); s.Add((0f, 28f)); }), tee, -50f);
             Check(hall != null && hall.Heights.Length == 1 && hall.Heights[0] < 27.7f && hall.Heights[0] > 24f, "roofs: a ceiling is cut just under its underside");
-            Check(hall != null && System.Array.TrueForAll(hall.Cut, k => k == 1), "roofs: over the whole hole");
+            Check(hall != null && System.Array.TrueForAll(hall.Cut.ToArray(), k => k == 1), "roofs: over the whole hole");
 
             // Open terrain only.
             Check(RoofPlan.Make(RoofGrid(40, (x, y, s) => s.Add((x * 0.5f, float.NaN)), true), tee, -50f) == null, "roofs: open ground has no cuts");
@@ -48,7 +48,7 @@ namespace Minimap.Dev
                 if (gap || rim) s.Add((0f, float.NaN));
                 else { s.Add((float.NaN, float.NaN)); s.Add((0f, 20f + x % 7)); }
             }), tee, -50f);
-            Check(cave != null && cave.Heights.Length == 1 && System.Array.TrueForAll(cave.Cut, k => k == 1), "roofs: a ceiling known only from below, and gaps in it, are opened with one cut");
+            Check(cave != null && cave.Heights.Length == 1 && System.Array.TrueForAll(cave.Cut.ToArray(), k => k == 1), "roofs: a ceiling known only from below, and gaps in it, are opened with one cut");
 
             // Scraps: pillars and a patch where the ray slipped past the ceiling to a higher one, inside a big ceiling.
             RoofColumns scraps = RoofGrid(60, (x, y, s) =>

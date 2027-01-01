@@ -154,9 +154,9 @@ namespace Minimap
         internal readonly Vector2 Origin;
         internal readonly float Cell;
         internal readonly int Columns, Rows;
-        internal readonly float[] Height;
+        internal readonly BigArray<float> Height;
 
-        internal GroundGrid(Vector2 origin, float cell, int columns, int rows, float[] height)
+        internal GroundGrid(Vector2 origin, float cell, int columns, int rows, BigArray<float> height)
         {
             if (height.Length != columns * rows)
                 throw new ArgumentException("One height per cell.");
@@ -190,7 +190,7 @@ namespace Minimap
             int w = raster.Width, h = raster.Rows, columns = (w + step - 1) / step, rows = (h + step - 1) / step;
             byte[] layer = raster.Layer;
             float[] height = raster.Height;
-            var cells = new float[columns * rows];
+            var cells = BigArray<float>.Unset(columns * rows);
             for (int y = 0; y < rows; y++)
             for (int x = 0; x < columns; x++)
             {

@@ -72,7 +72,7 @@ namespace Minimap
         {
             Generation = generation;
             float cell = CellFor(world.width, world.height);
-            _columns = new RoofColumns(world.min, cell, Mathf.Max(1, Mathf.CeilToInt(world.width / cell)), Mathf.Max(1, Mathf.CeilToInt(world.height / cell)));
+            _columns = new RoofColumns(world.min, cell, Mathf.Max(1, Mathf.CeilToInt(world.width / cell)), Mathf.Max(1, Mathf.CeilToInt(world.height / cell)), later: true);
             _query = new QueryParameters(solid | raised | terrain, false, QueryTriggerInteraction.Ignore, false);
             _floorOnly = new QueryParameters(terrain | raised, false, QueryTriggerInteraction.Ignore, false);
             _terrainOnly = new QueryParameters(terrain, false, QueryTriggerInteraction.Ignore, false);
@@ -126,22 +126,29 @@ namespace Minimap
             int columns = _columns.Columns, n = columns * _columns.Rows;
             _rays = new NativeArray<RaycastCommand>(BatchSize, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             _hits = new NativeArray<RaycastHit>(BatchSize, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            var active = new List<int>(n); // cells still being looked through
-            for (int i = 0; i < n; i++)
-                active.Add(i);
-            var from = new float[n];  // where the next look down starts
-            var kept = new byte[n];   // surfaces kept so far
-            var last = new bool[n];   // the surface just found is the terrain: nothing is under it
-            for (int i = 0; i < n; i++)
-                from[i] = _top;
-            var found = new List<int>();
-            var next = new List<int>();
+            BigList<int> active = null, found = null, next = null; // active: cells still being looked through
+            BigArray<float> from = null, terrainAt = null; // from: where the next look down starts
+            BigArray<byte> kept = null; // surfaces kept so far
+            BigArray<bool> last = null; // the surface just found is the terrain: nothing is under it
+            foreach (bool _ in OnWorker(() =>
+            {
+                _columns.Make();
+                active = new BigList<int>(n);
+                for (int i = 0; i < n; i++)
+                    active.Add(i);
+                found = new BigList<int>(n);
+                next = new BigList<int>(n);
+                from = BigArray<float>.Unset(n);
+                from.Fill(_top);
+                terrainAt = BigArray<float>.Unset(n);
+                terrainAt.Fill(float.NegativeInfinity);
+                kept = new BigArray<byte>(n);
+                last = new BigArray<bool>(n);
+            }))
+                yield return true;
 
             // The ground first, on its own: whatever is tangled above it (roots, rubble), it is known. The terrain, and the
             // highest piece of ground laid over it.
-            var terrainAt = new float[n];
-            for (int i = 0; i < n; i++)
-                terrainAt[i] = float.NegativeInfinity;
             foreach (bool _ in Cast(active, from, null, (cell, hit) =>
             {
                 if (hit.colliderEntityId.IsValid())
@@ -203,15 +210,19 @@ namespace Minimap
             }
 
             // Where the look down ended before them, the ground and the terrain take the last places, kept free for them.
-            foreach (float[] ground in new[] { _columns.Ground, terrainAt })
+            foreach (BigArray<float> ground in new[] { _columns.Ground, terrainAt })
             {
-                found.Clear();
-                for (int i = 0; i < n; i++)
-                    if (kept[i] > 0 && !last[i] && !float.IsNegativeInfinity(ground[i]) && !_columns.Has(i, ground[i]))
-                    {
-                        from[i] = ground[i];
-                        found.Add(i);
-                    }
+                foreach (bool _ in OnWorker(() =>
+                {
+                    found.Clear();
+                    for (int i = 0; i < n; i++)
+                        if (kept[i] > 0 && !last[i] && !float.IsNegativeInfinity(ground[i]) && !_columns.Has(i, ground[i]))
+                        {
+                            from[i] = ground[i];
+                            found.Add(i);
+                        }
+                }))
+                    yield return true;
                 foreach (bool _ in Cast(found, from, _top, (cell, hit) =>
                 {
                     float under = hit.colliderEntityId.IsValid() ? hit.point.y : float.NaN;
@@ -222,23 +233,29 @@ namespace Minimap
             }
 
             // What a wall closes off (domes, towers, hollow rocks) is no roof over the ground.
-            List<(int from, int to, float at)> doubtful = null;
-            OnWorker(() => doubtful = new List<(int, int, float)>(_columns.DoubtfulSteps()));
-            while (!_worked)
+            BigList<Crossing> doubtful = null;
+            foreach (bool _ in OnWorker(() =>
+            {
+                doubtful = new BigList<Crossing>();
+                foreach ((int a, int b, float at) in _columns.DoubtfulSteps())
+                    doubtful.Add(new Crossing { From = a, To = b, At = at });
+            }))
                 yield return true;
-            if (_workError != null)
-                throw _workError;
             foreach (bool _ in LookAcross(doubtful))
                 yield return true;
 
-            OnWorker(() => Roofs = RoofPlan.Make(_columns, _seeds, _water, _boundary, _pools));
-            while (!_worked)
+            foreach (bool _ in OnWorker(() => Roofs = RoofPlan.Make(_columns, _seeds, _water, _boundary, _pools)))
                 yield return true;
-            if (_workError != null)
-                throw _workError;
         }
 
-        private void OnWorker(Action work)
+        private struct Crossing
+        {
+            internal int From, To;
+            internal float At;
+        }
+
+        /// <summary>Runs work on a worker, yielding once a frame until it is done; its error is thrown here.</summary>
+        private IEnumerable<bool> OnWorker(Action work)
         {
             _worked = false;
             ThreadPool.QueueUserWorkItem(_ =>
@@ -247,10 +264,14 @@ namespace Minimap
                 catch (Exception e) { _workError = e; }
                 finally { _worked = true; }
             });
+            while (!_worked)
+                yield return true;
+            if (_workError != null)
+                throw _workError;
         }
 
         /// <summary>Looks across between neighbouring surfaces, from both sides (a shell may be solid from one only), and notes the walls.</summary>
-        private IEnumerable<bool> LookAcross(List<(int from, int to, float at)> steps)
+        private IEnumerable<bool> LookAcross(BigList<Crossing> steps)
         {
             const int L = RoofColumns.Layers;
             for (int start = 0; start < steps.Count; start += BatchSize / 2)
@@ -258,11 +279,11 @@ namespace Minimap
                 int count = Math.Min(BatchSize / 2, steps.Count - start);
                 for (int k = 0; k < count; k++)
                 {
-                    (int from, int to, float at) s = steps[start + k];
-                    Vector3 a = Centre(s.from / L, s.at), b = Centre(s.to / L, s.at);
-                    if (float.IsNaN(s.at))
+                    Crossing s = steps[start + k];
+                    Vector3 a = Centre(s.From / L, s.At), b = Centre(s.To / L, s.At);
+                    if (float.IsNaN(s.At))
                         a = b = Vector3.zero; // nothing leads across: no need to look
-                    Vector3 way = (Centre(s.to / L, 0f) - Centre(s.from / L, 0f)) / _columns.Cell;
+                    Vector3 way = (Centre(s.To / L, 0f) - Centre(s.From / L, 0f)) / _columns.Cell;
                     _rays[k * 2] = new RaycastCommand(a, way, _query, _columns.Cell);
                     _rays[k * 2 + 1] = new RaycastCommand(b, -way, _query, _columns.Cell);
                     if (k % CheckEvery == CheckEvery - 1 && OutOfTime)
@@ -272,9 +293,9 @@ namespace Minimap
                     yield return true;
                 for (int k = 0; k < count; k++)
                 {
-                    (int from, int to, float at) s = steps[start + k];
-                    if (float.IsNaN(s.at) || _hits[k * 2].colliderEntityId.IsValid() || _hits[k * 2 + 1].colliderEntityId.IsValid())
-                        _columns.SetWall(s.from, s.to);
+                    Crossing s = steps[start + k];
+                    if (float.IsNaN(s.At) || _hits[k * 2].colliderEntityId.IsValid() || _hits[k * 2 + 1].colliderEntityId.IsValid())
+                        _columns.SetWall(s.From, s.To);
                     if (k % CheckEvery == CheckEvery - 1 && OutOfTime)
                         yield return true;
                 }
@@ -298,7 +319,7 @@ namespace Minimap
         }
 
         /// <summary>One ray per cell, down from its start height (or up from it, as far as <paramref name="upTo"/>), read back in order.</summary>
-        private IEnumerable<bool> Cast(List<int> cells, float[] from, float? upTo, Action<int, RaycastHit> read, QueryParameters? only = null)
+        private IEnumerable<bool> Cast(BigList<int> cells, BigArray<float> from, float? upTo, Action<int, RaycastHit> read, QueryParameters? only = null)
         {
             QueryParameters query = only ?? _query;
             for (int start = 0; start < cells.Count; start += BatchSize)

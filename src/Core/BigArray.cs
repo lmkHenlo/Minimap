@@ -162,8 +162,24 @@ namespace Minimap
 
         internal void Clear() => _start = _end = 0;
 
+        /// <summary>Leaves only the first <paramref name="count"/>.</summary>
+        internal void CutTo(int count)
+        {
+            if ((uint)count > (uint)Count)
+                BigArrays.OutOfRange();
+            _end = _start + count;
+        }
+
         private void Grow()
         {
+            if (_start > _items.Length / 2)
+            {
+                // Mostly taken already: what is left moves to the front.
+                _items.Span.Slice(_start, _end - _start).CopyTo(_items.Span);
+                _end -= _start;
+                _start = 0;
+                return;
+            }
             BigArray<T> more = BigArray<T>.Unset((int)Math.Min(int.MaxValue / 2, Math.Max(16L, _items.Length * 2L)));
             _items.Span.Slice(_start, _end - _start).CopyTo(more.Span);
             GC.KeepAlive(more);
