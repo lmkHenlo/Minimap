@@ -126,18 +126,19 @@ take to fill in.
 
 Arena (3415 x 2847, Satellite, `MapBudgetMs` = 2), first visit, same PC:
 
-| | 240 fps | 60 fps |
-|---|---|---|
-| Looking under the roofs | 3.9 s | 9.8 s |
-| Overhead view rendered | 5.7 s | 12.4 s |
-| Drawn map built | 6.0 s | 5.4 s |
-| Minimap on the main thread, per frame | 0.17 ms | 0.81 ms |
-| Slowest 1% of frames | 5.9 ms | 18.7 ms |
+| | 240 fps | 60 fps before | 60 fps now |
+|---|---|---|---|
+| Looking under the roofs | 3.9 s | 9.8 s | 5.2 s |
+| Overhead view rendered | 5.7 s | 12.4 s | 7.8 s |
+| Drawn map built | 6.0 s | 5.4 s | 5.5 s |
+| Minimap on the main thread, per frame | 0.17 ms | 0.81 ms | 1.04 ms |
+| Average frame | 4.2 ms | 16.6 ms | 16.6 ms |
+| Slowest 1% of frames | 5.9 ms | 18.7 ms | 19.1 ms |
 
 The roof search had 0.5 ms of every frame whatever the frame rate, so at 60 fps a quarter as much in a second. It now has
 12% of the frame, from a quarter of `MapBudgetMs` (0.5 ms, as before at 240 fps) up to all of it (2 ms at 60 fps). The
-search also waits for about 200 frames' worth of rays, which this doesn't change. Expected: about 8 s in all; not
-measured yet.
+search also waits for about 200 frames' worth of rays, which this doesn't change. What it finds is the same. Not
+measured on a PC that only just reaches 60 fps.
 
 ## Sampled trees and structures pass (ShowTreeShapes / ShowStructureShapes on; first visit, MapBudgetMs = 2)
 
