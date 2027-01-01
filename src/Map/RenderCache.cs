@@ -66,6 +66,37 @@ namespace Minimap
         internal static string TilePathIn(string folder, string holeKey, TileKey tile, int waterKey) =>
             Path.Combine(folder, holeKey + "_" + tile.X + "_" + tile.Y + "_w" + waterKey + "_r" + RenderVersion + ".png");
 
+        /// <summary>Where a hole's view without its lava (or water) is kept, and that of the lava alone, for holes where it rises and falls.</summary>
+        internal static (string dry, string lava) LavaPaths(string folder, string holeKey) =>
+            (PathIn(folder, holeKey + "_dry"), PathIn(folder, holeKey + "_lava"));
+
+        /// <summary>Saves those two on workers; the arrays must not change until it is done.</summary>
+        internal static void SaveLava(string folder, string holeKey, BigArray<Color32> dry, BigArray<Color32> lava, int width, int height, long limitBytes)
+        {
+            (string dryPath, string lavaPath) = LavaPaths(folder, holeKey);
+            Queue(dryPath, dry, width, height, null);
+            Queue(lavaPath, lava, width, height, () => MapCache.TryPruneNow(folder, limitBytes));
+        }
+
+        /// <summary>Reads them back (on a worker); false unless both are there and this size.</summary>
+        internal static bool TryLoadLava(string folder, string holeKey, int width, int height, out BigArray<Color32> dry, out BigArray<Color32> lava)
+        {
+            lava = null;
+            (string dryPath, string lavaPath) = LavaPaths(folder, holeKey);
+            return TryRead(dryPath, width, height, out dry, out _) && TryRead(lavaPath, width, height, out lava, out _);
+        }
+
+        /// <summary>A saved render, or false and why it is no use (null when there is none).</summary>
+        internal static bool TryRead(string path, int width, int height, out BigArray<Color32> picture, out string why)
+        {
+            picture = null;
+            why = null;
+            if (!File.Exists(path))
+                return false;
+            using FileStream file = PngDecoder.Open(path);
+            return PngDecoder.TryDecode(file, width, height, out picture, out why);
+        }
+
         private static int _pending;
         private static int _warned;
         private static readonly System.Collections.Generic.HashSet<string> SavingHoles = new System.Collections.Generic.HashSet<string>();
@@ -179,21 +210,9 @@ namespace Minimap
         {
             try
             {
-                if (!File.Exists(_path))
-                {
-                    Missing = true;
-                    return;
-                }
-                using (FileStream file = PngDecoder.Open(_path))
-                {
-                    if (!PngDecoder.TryDecode(file, Width, Height, out BigArray<Color32> picture, out string why))
-                    {
-                        Error = why;
-                        Missing = true;
-                        return;
-                    }
-                    Picture = picture;
-                }
+                Missing = !RenderCache.TryRead(_path, Width, Height, out BigArray<Color32> picture, out string why);
+                Error = why;
+                Picture = picture;
             }
             catch (Exception e)
             {

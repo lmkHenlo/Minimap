@@ -21,6 +21,7 @@ namespace Minimap
         private const float SurelyUnder = 1f;
         /// <summary>How much a separate pool's level must move (metres), and how often at most (seconds), to work out the depth again.</summary>
         private const float PoolStep = 0.02f, PoolSeconds = 0.5f;
+        private const float GroundWaitSeconds = 3f;
 
         private static int _generation = -1;
         /// <summary>Not possible on this hole: at all, only with the renders (Drawn and Satellite), or only with the drawn map (Drawn and Plain).</summary>
@@ -30,6 +31,10 @@ namespace Minimap
         private static int _drops;
         private static Work<Scenery> _sceneryWork;
         private static Scenery _scenery;
+        /// <summary>Whether the saved scenery was looked for on this hole, and whether it is what the work above is.</summary>
+        private static bool _savedTried, _savedLoading;
+        /// <summary>Since when everything is there but the ground's heights.</summary>
+        private static float _groundMissedAt = -1f;
         private static Work<DrawnEnds> _endsWork;
         private static DrawnEnds _ends;
         private static Work<Pictures> _picturesWork;
@@ -60,6 +65,8 @@ namespace Minimap
             internal BigArray<Color32> Dry, Lava;
             internal BigArray<bool> Stands;
             internal bool LavaIsObject;
+            /// <summary>What it is saved as.</summary>
+            internal string Key;
         }
 
         /// <summary>The drawn map with no water and with water everywhere.</summary>
@@ -94,6 +101,8 @@ namespace Minimap
             internal MapRaster Ground;
             internal MapStyle Style;
             internal BigArray<byte> EdgeShade;
+            /// <summary>The overhead styles' pictures are to be saved even if the style shown doesn't need them.</summary>
+            internal bool Keep;
         }
 
         /// <summary>Something running on a worker; polled once a frame.</summary>
@@ -136,6 +145,22 @@ namespace Minimap
         internal static bool Ready(MapView view) =>
             _pictures != null && _pictures.View == view && _over != null && _depth != null;
 
+        /// <summary>
+        /// Whether what the overhead styles need on this hole is still to be made and saved. Once it isn't,
+        /// <see cref="SavedScenery"/> says which files it is in.
+        /// </summary>
+        internal static bool SceneryToCome => Expected(MapView.Satellite) && _scenery == null;
+
+        /// <summary>The saved view without lava and that of the lava alone, or nulls where there are none.</summary>
+        internal static (string dry, string lava) SavedScenery => _scenery?.Key == null ? (null, null) : RenderCache.LavaPaths(RenderCache.Folder, _scenery.Key);
+
+        /// <summary>Only makes and saves what the overhead styles need (going through every hole).</summary>
+        internal static void StepSaving(Inputs now)
+        {
+            Follow(now.Generation);
+            StepScenery(now);
+        }
+
         /// <summary>Hands over the picture without lava, to be put in the map's place; its lava shows once it is there (<see cref="Landed"/>).</summary>
         internal static Pictures Publish()
         {
@@ -170,7 +195,7 @@ namespace Minimap
             }
             StepUpload();
             StepDepth(now);
-            if (now.View != MapView.Plain)
+            if (now.View != MapView.Plain || now.Keep)
                 StepScenery(now);
             StepEnds(now);
             StepPictures(now);
@@ -187,7 +212,18 @@ namespace Minimap
                 Work<Scenery> work = _sceneryWork;
                 _sceneryWork = null;
                 _scenery = work.Result;
-                if (_scenery == null)
+                if (_savedLoading)
+                {
+                    _savedLoading = false;
+                    if (_scenery != null)
+                        Plugin.Log?.LogInfo($"lava from cache ({HoleContext.SceneName}, {now.Width}x{now.Height})");
+                    else if (work.Error != null)
+                        Plugin.Log?.LogInfo($"The saved lava of {HoleContext.SceneName} could not be used ({work.Error.Message}); rendering it again.");
+                    return; // rendered from the next frame on if there was none
+                }
+                if (_scenery != null)
+                    RenderCache.SaveLava(RenderCache.Folder, _scenery.Key, _scenery.Dry, _scenery.Lava, now.Width, now.Height, RenderCache.FolderLimitBytes);
+                else
                     RendersFailed(work.Error != null ? work.Error.Message : "its surface did not show in the render");
                 return;
             }
@@ -203,8 +239,8 @@ namespace Minimap
                         RendersFailed(pair.Why ?? "it could not be rendered on its own");
                     return;
                 }
-                CoverMasks cover = CoverLayers.Current;
-                bool lavaIsObject = LavaSurface.IsOn(cover.Foliage | cover.Solid | cover.Raised);
+                bool lavaIsObject = LavaIsObject();
+                string key = KeyOf(now);
                 BigArray<Color32> dry = pair.Picture, lava = pair.Lava, atRest = now.AtRest;
                 int width = pair.Width, height = pair.Height;
                 float pixel = now.MetresPerPixel * now.MetresPerPixel, sure = now.AtRestLevel - SurelyUnder;
@@ -212,7 +248,17 @@ namespace Minimap
                 Rect world = now.World;
                 GroundGrid coarse = SceneRender.Ground(now.Generation);
                 _sceneryWork = Work<Scenery>.Start(() =>
-                    MakeScenery(dry, lava, atRest, coarse?.Under(sure, world, width, height), width, least, leastSure, lavaIsObject));
+                    MakeScenery(dry, lava, atRest, coarse?.Under(sure, world, width, height), width, least, leastSure, lavaIsObject, key));
+                return;
+            }
+            if (!_savedTried)
+            {
+                _savedTried = _savedLoading = true;
+                bool lavaIsObject = LavaIsObject();
+                string key = KeyOf(now), folder = RenderCache.Folder;
+                int width = now.Width, height = now.Height;
+                _sceneryWork = Work<Scenery>.Start(() => RenderCache.TryLoadLava(folder, key, width, height, out BigArray<Color32> dry, out BigArray<Color32> lava)
+                    ? new Scenery { Dry = dry, Lava = lava, LavaIsObject = lavaIsObject, Stands = LavaPicture.Unpack(lava), Key = key } : null);
                 return;
             }
             if (now.AtRest == null)
@@ -220,11 +266,22 @@ namespace Minimap
             _pair = SceneRender.RequestDry(now.World, now.Width, now.Height, now.Generation);
         }
 
-        private static Scenery MakeScenery(BigArray<Color32> dry, BigArray<Color32> lava, BigArray<Color32> atRest, BigArray<bool> under, int width, int least, int leastSure, bool lavaIsObject)
+        private static Scenery MakeScenery(BigArray<Color32> dry, BigArray<Color32> lava, BigArray<Color32> atRest, BigArray<bool> under, int width, int least, int leastSure, bool lavaIsObject, string key)
         {
             if (!ShowsLava(lava))
                 return null;
-            return new Scenery { Dry = dry, Lava = lava, LavaIsObject = lavaIsObject, Stands = LavaPicture.Standing(dry, atRest, under, width, least, leastSure) };
+            BigArray<bool> stands = LavaPicture.Standing(dry, atRest, under, width, least, leastSure);
+            LavaPicture.Pack(lava, stands);
+            return new Scenery { Dry = dry, Lava = lava, LavaIsObject = lavaIsObject, Stands = stands, Key = key };
+        }
+
+        private static string KeyOf(Inputs now) => RenderCache.HoleKey(HoleContext.SceneName, Application.version, HoleContext.Cup, now.MetresPerPixel);
+
+        /// <summary>Whether the lava itself is on one of the layers of objects.</summary>
+        private static bool LavaIsObject()
+        {
+            CoverMasks cover = CoverLayers.Current;
+            return LavaSurface.IsOn(cover.Foliage | cover.Solid | cover.Raised);
         }
 
         private static bool ShowsLava(BigArray<Color32> lava)
@@ -442,7 +499,17 @@ namespace Minimap
             GroundGrid coarse = now.Ground == null ? SceneRender.Ground(now.Generation) : null;
             bool fine = now.Ground != null;
             if (!fine && coarse == null)
+            {
+                // Usually the drawn map's samples are on their way. Where they aren't, nothing has looked at the ground when all
+                // the rest came from disk.
+                if (_scenery == null)
+                    _groundMissedAt = -1f;
+                else if (_groundMissedAt < 0f)
+                    _groundMissedAt = Time.unscaledTime;
+                else if (Time.unscaledTime - _groundMissedAt > GroundWaitSeconds)
+                    SceneRender.WantGround(now.Generation);
                 return;
+            }
             int pools = HoleContext.Pools.Count;
             if (_live == null || _live.Pools.Length != pools)
                 _live = new LavaLevels(0f, new float[pools]);
@@ -490,6 +557,8 @@ namespace Minimap
             _drops = 0;
             _sceneryWork = null;
             _scenery = null;
+            _savedTried = _savedLoading = false;
+            _groundMissedAt = -1f;
             _endsWork = null;
             _ends = null;
             _picturesWork = null;

@@ -708,7 +708,13 @@ namespace Minimap
                 if (!File.Exists(render))
                     return null;
             }
-            return new HoleFiles(Path.GetFileName(map), Path.GetFileName(samples), Path.GetFileName(render));
+            // On a lava hole also what the overhead styles draw the moving lava with, where that is made.
+            if (render != null && LavaFollow.SceneryToCome && (MadeView != MapView.Plain || HoleCaching.Going))
+                return null;
+            (string dry, string lava) = render == null ? (null, null) : LavaFollow.SavedScenery;
+            if (dry != null && (!File.Exists(dry) || !File.Exists(lava)))
+                dry = lava = null; // it could not be written: it is made again on the next visit
+            return new HoleFiles(Path.GetFileName(map), Path.GetFileName(samples), Path.GetFileName(render), Path.GetFileName(dry), Path.GetFileName(lava));
         }
 
         /// <summary>
@@ -931,8 +937,9 @@ namespace Minimap
             bool follow = LavaFollow.Expected(made);
             // Renders of a level the lava is passing through would be out of date at once.
             FetchRenders(made != MapView.Plain || (HoleCaching.Going && works), generation, follow || WaterMoving);
-            if (follow && !HoleCaching.Hurrying)
-                LavaFollow.Step(new LavaFollow.Inputs
+            if (follow)
+            {
+                var now = new LavaFollow.Inputs
                 {
                     Generation = generation,
                     Width = _drawnWidth,
@@ -947,7 +954,13 @@ namespace Minimap
                     Ground = GroundReady(generation) ? _lastRaster : null,
                     Style = DrawnStyle(generation),
                     EdgeShade = _edgeShadeGeneration == generation ? _edgeShade : null,
-                });
+                    Keep = HoleCaching.Going && works,
+                };
+                if (HoleCaching.Hurrying)
+                    LavaFollow.StepSaving(now);
+                else
+                    LavaFollow.Step(now);
+            }
 
             // A picture on its way to the GPU comes first; a recolour is writing the drawn picture.
             bool drawnBusy = _job != null && _jobKind == JobKind.Recolour;

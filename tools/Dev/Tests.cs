@@ -32,6 +32,7 @@ namespace Minimap.Dev
             GarbageTests();
             GroundReaderTests();
             ReadbackTests();
+            SavedLavaTests();
             ShotDisplayTests();
             BakeThreadTests();
             PngLoadTests();

@@ -25,6 +25,8 @@ namespace Minimap
         /// <summary>The highest the main water or lava of that hole gets; minus infinity when it stays where it is.</summary>
         private static float _highest;
         private static HoleProbe _probe;
+        /// <summary>The hole whose <see cref="Ground"/> is wanted though nothing is to be rendered.</summary>
+        private static int _groundWanted = -1;
         /// <summary>The pair being rendered, a few renders a frame, and what is left of it.</summary>
         private static RenderPair _current;
         private static readonly Queue<(Part part, Layer layer)> Passes = new Queue<(Part, Layer)>();
@@ -99,7 +101,7 @@ namespace Minimap
         private static bool ReadSupportsAsyncReadback() => SystemInfo.supportsAsyncGPUReadback;
 
         /// <summary>Renders being made or read back, or the hole still being looked over before the first.</summary>
-        internal static bool Working => Readbacks.Busy || _current != null || Queue.Count > 0 || InFlight.Count > 0 || (_roofs != null && !_roofs.Done) || (_probe != null && !_probe.Done);
+        internal static bool Working => Readbacks.Busy || _groundWanted == HoleContext.Generation || _current != null || Queue.Count > 0 || InFlight.Count > 0 || (_roofs != null && !_roofs.Done) || (_probe != null && !_probe.Done);
 
         /// <summary>
         /// Asks for a render of the world rect at w × h for this generation and water level. Returns the pair to
@@ -140,12 +142,13 @@ namespace Minimap
                     InFlight.RemoveAt(k);
             if (_current != null && (_current.Failed || _current.Generation != HoleContext.Generation))
                 StopCurrent();
-            if (_current == null && Queue.Count == 0)
+            if (_current == null && Queue.Count == 0 && _groundWanted != HoleContext.Generation)
                 return;
             if (!Works)
             {
                 StopCurrent();
                 Queue.Clear();
+                _groundWanted = -1;
                 return;
             }
             try
@@ -154,6 +157,7 @@ namespace Minimap
                 {
                     if (!HoleKnown())
                         return;
+                    _groundWanted = -1;
                     _current = Queue.Next(HoleContext.Generation);
                     if (_current == null)
                         return;
@@ -325,6 +329,13 @@ namespace Minimap
             if (_probe.Light < 1f)
                 Plugin.Log?.LogInfo(LightLine(HoleContext.SceneName, _probe.Light));
             return true;
+        }
+
+        /// <summary>Looks at a hole's ground even if nothing of it is to be rendered (see <see cref="Ground"/>).</summary>
+        internal static void WantGround(int generation)
+        {
+            if (Works && Ground(generation) == null && (_roofs == null || _roofs.Generation != generation || !_roofs.Done))
+                _groundWanted = generation;
         }
 
         /// <summary>The ground of this hole as the roofs' grid has it, or null when that isn't known (yet).</summary>

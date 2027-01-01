@@ -82,6 +82,31 @@ namespace Minimap
             }
         }
 
+        private const byte Open = 255, Covered = 192;
+
+        /// <summary>
+        /// Puts what stands out of the lava into the lava's own alpha, so that one picture holds both (and can be saved):
+        /// lava, lava with something standing out of it, or nothing, which then has no colour either.
+        /// </summary>
+        internal static void Pack(BigArray<Color32> lava, BigArray<bool> stands)
+        {
+            Check(lava.Length, stands.Length);
+            for (int i = 0; i < lava.Length; i++)
+                if (lava[i].a <= 127)
+                    lava[i] = default;
+                else
+                    lava[i].a = stands[i] ? Covered : Open;
+        }
+
+        /// <summary>What stands out of the lava, where there is any, from a picture made by <see cref="Pack"/>.</summary>
+        internal static BigArray<bool> Unpack(BigArray<Color32> lava)
+        {
+            var stands = BigArray<bool>.Unset(lava.Length);
+            for (int i = 0; i < stands.Length; i++)
+                stands[i] = lava[i].a == Covered;
+            return stands;
+        }
+
         private static void Check(params int[] lengths)
         {
             foreach (int n in lengths)

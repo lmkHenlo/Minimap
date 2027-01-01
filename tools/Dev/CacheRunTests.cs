@@ -156,13 +156,16 @@ namespace Minimap.Dev
 
             // The list of saved holes.
             var index = new HoleIndex();
-            Check(index.Add("1.5|a", "Arena#3", new HoleFiles("m.png", "m.samples", "r.png")) && !index.Add("1.5|a", "Arena#3", new HoleFiles("m.png", "m.samples", "r.png")), "saved holes: noted once");
+            Check(index.Add("1.5|a", "Arena#3", new HoleFiles("m.png", "m.samples", "r.png", "r_dry.png", "r_lava.png")) && !index.Add("1.5|a", "Arena#3", new HoleFiles("m.png", "m.samples", "r.png", "r_dry.png", "r_lava.png")), "saved holes: noted once");
             index.Add("1.5|a", "Odd\tname#4", new HoleFiles("n.png", null, null));
             HoleIndex read = HoleIndex.Read(index.Write() + "damaged line\n\t\t\n");
-            var files = new HashSet<string> { Path.Combine("d", "m.png"), Path.Combine("d", "m.samples"), Path.Combine("r", "r.png"), Path.Combine("d", "n.png") };
+            var files = new HashSet<string> { Path.Combine("d", "m.png"), Path.Combine("d", "m.samples"), Path.Combine("r", "r.png"), Path.Combine("r", "r_dry.png"), Path.Combine("r", "r_lava.png"), Path.Combine("d", "n.png") };
             bool Saved(string look, string hole) => read.IsSaved(look, hole, "d", "r", files.Contains, false);
             Check(read.Count == 2 && Saved("1.5|a", "Arena#3") && Saved("1.5|a", "Odd\tname#4"), "saved holes: read back, damaged lines left out");
             Check(!Saved("1.6|a", "Arena#3") && !Saved("1.5|a", "Ruins#5"), "saved holes: only for the same game version and look");
+            files.Remove(Path.Combine("r", "r_lava.png"));
+            Check(!Saved("1.5|a", "Arena#3"), "saved holes: nor without its lava");
+            files.Add(Path.Combine("r", "r_lava.png"));
             files.Remove(Path.Combine("r", "r.png"));
             Check(!Saved("1.5|a", "Arena#3"), "saved holes: not once one of its files is gone");
             Check(HoleIndex.Read(null).Count == 0, "saved holes: no list yet");
