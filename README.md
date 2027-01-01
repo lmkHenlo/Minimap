@@ -5,7 +5,7 @@
 
 See the whole hole at a glance: a Super Battle Golf minimap with every player, your ball and where your shot lands.
 
-Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only on your own game. It sends nothing over the network, and it works in any lobby, whether or not anyone else has it. (One optional feature, saving every hole's map ahead of time, uses the game's own host controls, and only in a lobby with nobody else in it.) Drag it anywhere, resize it, or hold a key for a full map of the hole.
+Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.1-868. It runs only on your own game. It sends nothing over the network, and it works in any lobby, whether or not anyone else has it. (One optional feature, saving every hole's map ahead of time, uses the game's own host controls, and only in a lobby with nobody else in it.) Drag it anywhere, resize it, or hold a key for a full map of the hole.
 
 ## Table of Contents
 
