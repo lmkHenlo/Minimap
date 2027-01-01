@@ -21,7 +21,15 @@ namespace Minimap.Dev
             Part(row + 1);
             Check(Readbacks.Compare(whole, part, w, h, row, rows) == Readbacks.Rows.OnlyAll, "anything else: pictures are read whole");
 
-            Check(SceneRender.ScanBudgetMs(2f, false) == 0.5f && SceneRender.ScanBudgetMs(8f, false) == 2f && SceneRender.ScanBudgetMs(25f, true) == 25f, "the roof search takes half a millisecond a frame in play");
+            // The roof search gets the same share of a frame at any frame rate, so fewer, longer frames don't make it take longer.
+            float At(float fps, float setting = 2f) => SceneRender.ScanBudgetMs(setting, 1000f / fps, false);
+            Check(Near(At(240f), 0.5f), "the roof search takes half a millisecond a frame at 240 fps");
+            Check(Near(At(120f), 1f) && Near(At(60f), 2f), "1 ms at 120 fps and 2 at 60: as much in a second as at 240");
+            Check(Near(At(30f), 2f) && Near(At(1f), 2f), "never more than the setting, however long a frame was");
+            Check(Near(At(500f), 0.5f) && Near(SceneRender.ScanBudgetMs(2f, 0f, false), 0.5f), "nor less than a quarter of it");
+            Check(Near(At(240f, 8f), 2f) && Near(At(60f, 8f), 2f) && Near(At(20f, 8f), 6f), "a higher setting raises both ends");
+            Check(Near(At(60f, 0.5f), 0.5f) && Near(At(240f, 0.5f), 0.5f), "the lowest setting is half a millisecond at any frame rate");
+            Check(SceneRender.ScanBudgetMs(25f, 1000f / 60f, true) == 25f, "and all of it while every hole is being saved");
         }
     }
 }
