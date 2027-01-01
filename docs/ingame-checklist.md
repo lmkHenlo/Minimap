@@ -9,7 +9,7 @@ Install for testing: build with `pwsh ./build.ps1 -BepInExCore "<r2modman profil
 ## Task 1: Loads
 
 - [ ] `LogOutput.log` shows `Minimap 0.2.0 loaded.` and no `Not found in this version of the game` lines.
-- [ ] `BepInEx/config/com.lmkhenlo.minimap.cfg` exists with the defaults (EditLayoutKey = F7, Units = Metres, ShowShotLine = false, ShowReachArea = false).
+- [ ] `BepInEx/config/com.lmkhenlo.minimap.cfg` exists with the defaults (EditLayoutKey = F7, Units = Game, ShowShotLine = false, ShowReachArea = false).
 - [ ] With the defaults, no shot line or reach area appears, the map does not zoom out while lined up, and CARRY (or ROLL) still shows under the map while lined up. Switch `ShowShotLine` and `ShowReachArea` on for the shot line and reach area checks below.
 
 ## Task 4: Hole map bake
@@ -119,7 +119,7 @@ With `DebugDumpKey` set:
 - [ ] The log says `Info strip: using the game's HUD font and wind badge.` once in a match, and the strip's text is in the game's rounded HUD font, readable over sand, snow and bright grass.
 - [ ] The wind badge looks like the game's (top left): same background, arrow and outline, and its colours change with the game's as the wind picks up or the hole changes. With map rotation on, its arrow points the same way as the game's.
 - [ ] Calm wind: the badge shows just its background and the text reads CALM.
-- [ ] `Units = Yards` shows `yd` everywhere.
+- [ ] `Units = Game`: the strip changes at once when the game's distance unit (`m`, `yd`) or speed unit (`km/h`, `mph`) is changed, each on its own. `Units = Yards` shows `yd` and `mph` whatever the game is set to.
 - [ ] Changing settings in a BepInEx config editor updates the minimap straight away.
 
 ## Full map, spectating, smoke bomb, load hitch (Dec 11)
@@ -229,7 +229,7 @@ With `DebugDumpKey` set:
 
 ## Saving every hole (0.2.0)
 
-- [ ] `CacheAllHoles = true` in the main menu: a line at the top says to host a lobby by yourself; it goes away after 15 seconds and nothing else happens.
+- [ ] `CacheAllHoles = true` in the main menu: a line at the top says to host an invite-only lobby by yourself; it goes away after 15 seconds and nothing else happens.
 - [ ] Hosting alone on the driving range: a 10-second countdown shows. Opening the menu holds it, Backspace cancels it, and the setting is false again.
 - [ ] The run goes through the holes without a hitch between them: each shows the start of its fly-over, its map is saved, and the next loads without waiting for the rest. The line counts up, names the hole and gives a time left. Note the time for all holes and the memory used in `docs/perf.md`.
 - [ ] Backspace partway (also while a hole loads): back on the driving range, `Saving every hole stopped. N holes saved.` in the log and on screen. Turning it on again starts with the holes that are left.
@@ -238,12 +238,22 @@ With `DebugDumpKey` set:
 - [ ] After a run, no stats, wins, bonus or achievements were gained, and the match setup shows the course and custom holes it showed before.
 - [ ] Afterwards any hole loads its map at once (`map from cache (...)`), with no `Building the map for` or `Rendered the overhead view` lines.
 
+## Messages (0.2.0)
+
+- [ ] F6 on a hole or the driving range: `Minimap: Map style: ...` in the chat box half a second later. Pressed several times quickly, only the last style is posted.
+- [ ] F7: one chat line says how to move, resize, zoom, reset and finish. It stays for as long as the layout is edited (wait 20 seconds), and fades within 2 seconds of F7 being pressed again. F7 again while it is fading brings the same line back. With `EditLayoutKey = F8` it says F8.
+- [ ] With others chatting during layout editing: their messages show and fade as usual, and the help is still there or comes back within 5 seconds.
+- [ ] With someone else in the lobby: they see none of these lines.
+- [ ] `CacheAllHoles` still shows its progress on a line at the top of the screen.
+
 ## Scoreboard and loading screen (0.2.0)
 
 - [ ] Open the scoreboard on a hole: the minimap and the line under it fade out as it comes up, and come back as it goes. Tapping it quickly leaves nothing half faded.
 - [ ] Full map open (held, and with `FullMapMode = Toggle`), then the scoreboard: the full map goes too, and is back at the same zoom after. While the scoreboard is up the wheel doesn't zoom it.
 - [ ] Zoomed in close on a saved hole: the map is as sharp as before right after the scoreboard goes, with no new `Rendered` lines in the log.
 - [ ] End of a hole: the scoreboard comes up by itself and no map shows over it, nor over the loading screen, until the next hole.
+- [ ] Minimap in its default place, open the quick chat (left or right arrow, or left or right on the D-pad): the map goes while it is open and comes back. With the minimap dragged to the right side of the screen it stays.
+- [ ] Full map open on the left, then the quick chat: the full map goes, and is back at the same zoom after.
 - [ ] Layout editing when a hole ends: it closes, keeping the changes.
 - [ ] `LogTimings` on, drag, resize and zoom the minimap in layout editing for 10 seconds: no `Slow step: layout editing` but for one at most on leaving it (the file is written then). Restart the game: it is where you left it.
 - [ ] The log has no line saying that hiding while the scoreboard or the loading screen is up was turned off.

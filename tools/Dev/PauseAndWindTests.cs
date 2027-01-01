@@ -30,8 +30,16 @@ namespace Minimap.Dev
             Check(ViewModel.EaseCover(1f, false, 1f / 240f) == 1f && ViewModel.EaseCover(0.5f, true, 0f) == 0.5f && ViewModel.EaseCover(1f, true, 2f) == 0f,
                 "nothing changes without it or without time passing, and a long frame ends it at once");
 
-            Check(Units.FormatWind(29, DistanceUnit.Metres) == "29 km/h", $"wind in km/h, as the game shows it ({Units.FormatWind(29, DistanceUnit.Metres)})");
-            Check(Units.FormatWind(29, DistanceUnit.Yards) == "18 mph", $"with yards, wind in mph ({Units.FormatWind(29, DistanceUnit.Yards)})");
+            Check(Units.FormatWind(29, false) == "29 km/h", $"wind in km/h, as the game shows it ({Units.FormatWind(29, false)})");
+            Check(Units.FormatWind(29, true) == "18 mph", $"and in mph ({Units.FormatWind(29, true)})");
+
+            // The game has one setting for distances and one for speeds; the minimap follows both unless told otherwise.
+            foreach (bool yards in new[] { false, true })
+                foreach (bool mph in new[] { false, true })
+                {
+                    Check(Units.Of(UnitChoice.Game, yards, mph) == (yards ? DistanceUnit.Yards : DistanceUnit.Metres, mph), $"the game's own units (yards {yards}, mph {mph})");
+                    Check(Units.Of(UnitChoice.Metres, yards, mph) == (DistanceUnit.Metres, false) && Units.Of(UnitChoice.Yards, yards, mph) == (DistanceUnit.Yards, true), "or the chosen ones, whatever the game's are");
+                }
         }
     }
 }

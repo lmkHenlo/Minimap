@@ -44,6 +44,7 @@ namespace Minimap
         internal const string ViewFeature = "minimap view";
         internal const string LayoutFeature = "layout editing";
         internal const string HudFadeFeature = "fading with the game HUD";
+        internal const string QuickChatFeature = "making room for the quick chat";
         internal const string ScoreboardFeature = "hiding while the scoreboard or the loading screen is up";
         internal const string MenuInputFeature = "pausing game input with the game's menu input mode while editing the layout";
         internal const string InputBlockFeature = "skipping the game's player input while editing the layout (used when the menu input mode can't be)";
@@ -106,6 +107,8 @@ namespace Minimap
             new Need("JumpPad", "playerJump", Kind.Field, JumpPadsFeature, "Brimstone.Level.JumpPadSpawner/JumpSettings"),
             new Need("PauseMenu", "IsPaused", Kind.Property, HudFadeFeature),
             new Need("Scoreboard", "IsVisible", Kind.Property, ScoreboardFeature),
+            new Need("QuickChat", "IsVisible", Kind.Property, QuickChatFeature),
+            new Need("QuickChat", "quickChat", Kind.Field, QuickChatFeature, "QuickChatUi"),
             new Need("LoadingScreen", "IsVisible", Kind.Property, ScoreboardFeature),
             new Need("LoadingScreen", "IsFadingScreenOut", Kind.Property, ScoreboardFeature),
             new Need("WindInfoUi", "windSpeedLabel", Kind.Field, HudStyleFeature, "TMPro.TextMeshProUGUI"),

@@ -31,8 +31,10 @@ namespace Minimap
 
         private float _yaw;
         private bool _yawInitialised;
-        /// <summary>How much is left of it while the scoreboard or the loading screen is up (1: all, 0: gone).</summary>
+        /// <summary>How much is left of it while something goes before it (1: all, 0: gone), see <see cref="Covered"/>.</summary>
         private float _share = 1f;
+        /// <summary>Something of the game's goes before it right now: the scoreboard, the loading screen, or the quick chat where the map is.</summary>
+        internal bool Covered { get; private set; }
 
         internal bool Hidden { get; set; }
         internal ReachFan Fan { get; set; }
@@ -151,7 +153,8 @@ namespace Minimap
             ViewInputs inputs = ReadGame(dt);
             ViewModel.Build(inputs, _state, addOthers);
             // Holding the full map key shows it even when the minimap is hidden with the toggle key.
-            _share = ViewModel.EaseCover(_share, GameAccess.ScreenCovered(), dt);
+            Covered = GameAccess.ScreenCovered() || QuickChatMenu.IsUnder(_frame, _canvas.scaleFactor);
+            _share = ViewModel.EaseCover(_share, Covered, dt);
             bool show = ViewModel.Shows(Settings.Enabled.Value, Hidden && !FullMap.HasValue, _state.Visible, GameAccess.GamePaused(), _share);
             _group.alpha = show ? Settings.Opacity.Value * GameAccess.HudAlpha() * _share : 0f;
             if (!show)

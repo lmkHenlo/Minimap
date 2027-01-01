@@ -74,7 +74,7 @@ namespace Minimap
         internal static ConfigEntry<bool> ShowDistanceToPin;
         internal static ConfigEntry<bool> ShowWind;
         internal static ConfigEntry<bool> ShowCarry;
-        internal static ConfigEntry<DistanceUnit> Units;
+        internal static ConfigEntry<UnitChoice> Units;
 
         internal static ConfigEntry<float> MapDetailOverride;
         internal static ConfigEntry<bool> CacheAllHoles;
@@ -206,8 +206,8 @@ namespace Minimap
                 "Show the wind direction and speed under the map.");
             ShowCarry = BindOne(SectionInfoStrip, "ShowCarry", true,
                 "While you are lined up, show under the map how far your shot will carry at full power, or at the power you are charging. On the putter it shows ROLL: how far the ball rolls.");
-            Units = BindOne(SectionInfoStrip, "Units", DistanceUnit.Metres,
-                "Units for the distances and wind under the map: Metres shows wind in km/h, Yards in mph.");
+            Units = BindOne(SectionInfoStrip, "Units", UnitChoice.Game,
+                "Units for the distances and wind under the map. Game: the ones chosen in the game's settings. Metres: metres and km/h. Yards: yards and mph.");
 
             MapDetailOverride = BindOne(SectionMapBuilding, "MapDetailOverride", 0f,
                 "Map sharpness, in metres of ground per map pixel. 0 is automatic and suits most players. " +
@@ -217,7 +217,7 @@ namespace Minimap
                 "The most milliseconds per frame spent on a new hole's map; most of it is made in the background and needs none. Higher can finish it sooner but may cause stutter.",
                 new AcceptableValueRange<float>(0.5f, 8f));
             CacheAllHoles = BindOne(SectionMapBuilding, "CacheAllHoles", false,
-                "Set to true to save every hole's map ahead of time, so none has to be built while you play. Host a lobby by yourself and stay on the driving range: " +
+                "Set to true to save every hole's map ahead of time, so none has to be built while you play. Host a lobby by yourself, set to invite only so nobody joins, and stay on the driving range: " +
                 "after a 10-second countdown the game goes through every hole that isn't saved yet and comes back. Backspace stops it, and so does anyone joining. " +
                 "It turns itself off again.");
             WaterStepMetres = BindOne(SectionMapBuilding, "WaterStepMetres", 0.05f,

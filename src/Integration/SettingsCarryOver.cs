@@ -18,10 +18,12 @@ namespace Minimap
         {
             internal string OldSection, OldKey, NewSection, NewKey;
             internal bool Colour;
+            /// <summary>An old default that is better left behind: the new one applies instead.</summary>
+            internal string OldDefault;
         }
 
-        private static Move M(string oldSection, string oldKey, string newSection, string newKey = null, bool colour = false) =>
-            new Move { OldSection = oldSection, OldKey = oldKey, NewSection = newSection, NewKey = newKey ?? oldKey, Colour = colour };
+        private static Move M(string oldSection, string oldKey, string newSection, string newKey = null, bool colour = false, string oldDefault = null) =>
+            new Move { OldSection = oldSection, OldKey = oldKey, NewSection = newSection, NewKey = newKey ?? oldKey, Colour = colour, OldDefault = oldDefault };
 
         /// <summary>Every 0.1.0 setting and where it lives now.</summary>
         internal static readonly Move[] Moves =
@@ -66,7 +68,7 @@ namespace Minimap
             M("InfoStrip", "ShowDistanceToPin", Settings.SectionInfoStrip),
             M("InfoStrip", "ShowWind", Settings.SectionInfoStrip),
             M("InfoStrip", "ShowCarry", Settings.SectionInfoStrip),
-            M("InfoStrip", "Units", Settings.SectionInfoStrip),
+            M("InfoStrip", "Units", Settings.SectionInfoStrip, oldDefault: "Metres"),
 
             M("Advanced", "MapDetailOverride", Settings.SectionMapBuilding),
             M("Advanced", "MapBudgetMs", Settings.SectionMapBuilding),
@@ -105,6 +107,8 @@ namespace Minimap
                 if (!orphans.TryGetValue(oldDef, out string value))
                     continue;
                 orphans.Remove(oldDef);
+                if (m.OldDefault != null && string.Equals(value?.Trim(), m.OldDefault, StringComparison.OrdinalIgnoreCase))
+                    continue;
 
                 var newDef = new ConfigDefinition(m.NewSection, m.NewKey);
                 if (orphans.TryGetValue(newDef, out string kept))
