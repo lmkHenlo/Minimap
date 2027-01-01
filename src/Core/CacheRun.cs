@@ -24,8 +24,9 @@ namespace Minimap
         internal bool StopPressed;
         /// <summary>The hole's place in the course, or -1.</summary>
         internal int Hole;
-        /// <summary>The fly-over is done, as when a hole can be played.</summary>
-        internal bool TeedOff;
+        /// <summary>The game has begun the hole: its fly-over shows. Its map is made from then on, and the rest of the 10
+        /// seconds is nothing to wait for.</summary>
+        internal bool Begun;
         /// <summary>Everything kept of this hole is on disk.</summary>
         internal bool Saved;
         /// <summary>Seconds.</summary>
@@ -149,7 +150,7 @@ namespace Minimap
             if (f.Paused)
                 return CacheAction.None; // the menu is open: leave the hole to the player
             bool late = f.Now - _since > HoleSeconds;
-            if (!late && !(f.Saved && f.TeedOff))
+            if (!late && !(f.Saved && f.Begun))
                 return CacheAction.None;
             if (f.Saved)
             {

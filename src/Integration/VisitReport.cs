@@ -10,6 +10,8 @@ namespace Minimap
     internal static class VisitReport
     {
         private const int MostPerHole = 4, LeastFrames = 20;
+        /// <summary>A run through every hole stays on each until its report is out.</summary>
+        private const double QuietMsInRun = 1000;
         private static readonly VisitTimes Times = new VisitTimes();
         private static int _generation = -1, _frames, _written;
         private static bool _first;
@@ -37,6 +39,7 @@ namespace Minimap
             if (++_frames <= 2 || _written >= MostPerHole)
                 return; // the first ones are the hole loading
             Times.Add(ms, mod, parts, collections, MapBuilder.Working || SceneRender.Working || DetailTiles.Working);
+            Times.QuietMs = HoleCaching.Going ? QuietMsInRun : VisitTimes.UsualQuietMs;
             if (!Times.Done)
                 return;
             if (Times.BusyFrames >= LeastFrames || _written == 0)

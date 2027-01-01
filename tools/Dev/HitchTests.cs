@@ -63,6 +63,13 @@ namespace Minimap.Dev
             Check(report.Contains("Frames with overhead renders in them: 2,") && report.Contains("40.0 ms at 0.6 s (minimap 36.5: copying renders 33.0, building or loading the hole map 2.0, making renders 1.5, renders, garbage collection)"), "the slowest ones and what was in them");
             visit.Clear();
             Check(visit.BusyFrames == 0 && !visit.Done, "ready for the next hole");
+            visit.QuietMs = 1000;
+            visit.Add(6, 2, sampling, 0, true);
+            for (int k = 0; k < 240; k++) visit.Add(4, 0.1, none, 0, false);
+            Check(!visit.Done, "not yet after 0.96 quiet seconds");
+            for (int k = 0; k < 10; k++) visit.Add(4, 0.1, none, 0, false);
+            Check(visit.Done, "one quiet second is enough while going through every hole");
+            visit.Clear();
             for (int k = 0; k < 400; k++) visit.Add(400, 2, sampling, 0, true);
             Check(visit.Done && visit.Lines("x").Count >= 4, "work that never ends is reported all the same");
 

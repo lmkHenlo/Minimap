@@ -15,6 +15,10 @@ namespace Minimap.Dev
             internal int Holes = 3;
             /// <summary>Seconds a hole takes to be saved (by its place); too long for those that never are.</summary>
             internal System.Func<int, float> SaveTime = _ => 8f;
+            /// <summary>Seconds from a level being there to the game beginning the hole.</summary>
+            internal float BeginTime = 0.5f;
+            /// <summary>How long the last hole was stayed on.</summary>
+            internal float Stayed;
             private float _loadUntil = -1f, _holeSince;
             private int _next = -1;
 
@@ -33,12 +37,13 @@ namespace Minimap.Dev
                         _holeSince = F.Now;
                     }
                 }
-                F.TeedOff = !F.OnRange && F.Now - _holeSince > 6f;
+                F.Begun = !F.OnRange && F.Now - _holeSince > BeginTime;
                 F.Saved = !F.OnRange && F.Now - _holeSince > SaveTime(F.Hole);
                 CacheAction action = Run.Tick(F);
                 if (action == CacheAction.None)
                     return action;
                 Asked.Add(action);
+                Stayed = F.Now - _holeSince;
                 Check(_loadUntil < 0f, "caching: the game is never asked for a level while it loads another");
                 if (action == CacheAction.Start)
                     Run.Began(Holes, F.Now);
@@ -75,6 +80,14 @@ namespace Minimap.Dev
             Check(game.Order == "Start NextHole NextHole EndCourse" && game.Run.Saved == 3 && game.Run.Ending == "Done. 3 holes saved.", $"caching: every hole once, then back to the range ({game.Order}; {game.Run.Ending})");
             game.Play(30f);
             Check(game.Asked.Count == 4 && game.Run.State == CacheState.Off && game.F.OnRange, "caching: and then it is over");
+
+            // A hole is left as soon as it is saved, in the middle of its fly-over (10 s).
+            game = new PretendGame { SaveTime = _ => 2f };
+            game.Play(100f, () => game.Asked.Count == 2);
+            Check(game.Stayed > 1.9f && game.Stayed < 2.4f, $"caching: on to the next hole as soon as one is saved ({game.Stayed:0.0} s)");
+            game = new PretendGame { SaveTime = _ => 0f, BeginTime = 3f };
+            game.Play(100f, () => game.Asked.Count == 2);
+            Check(game.Stayed > 2.9f && game.Stayed < 3.4f, $"caching: but not before the game has begun the hole ({game.Stayed:0.0} s)");
 
             // Where it must not start.
             game = new PretendGame();

@@ -146,7 +146,7 @@ namespace Minimap
             Changing = BNetworkManager.IsChangingSceneOrShuttingDown,
             Paused = PauseMenu.IsPaused,
             Hole = CourseManager.CurrentHoleCourseIndex,
-            TeedOff = CourseManager.MatchState >= MatchState.TeeOff,
+            Begun = CourseManager.MatchState >= MatchState.HoleOverview,
         };
 
         [MethodImpl(MethodImplOptions.NoInlining)]

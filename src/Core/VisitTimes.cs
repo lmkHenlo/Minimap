@@ -12,7 +12,8 @@ namespace Minimap
     internal sealed class VisitTimes
     {
         /// <summary>How long nothing may be going on before the work counts as done: those frames are what it is compared to.</summary>
-        internal const double QuietMs = 3000;
+        internal const double UsualQuietMs = 3000;
+        internal double QuietMs = UsualQuietMs;
         /// <summary>Work still going on after this long is reported as it is.</summary>
         internal const double LongestMs = 120000;
         /// <summary>A hole loading, not play.</summary>
