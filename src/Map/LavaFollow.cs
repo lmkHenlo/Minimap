@@ -104,7 +104,7 @@ namespace Minimap
             internal static Work<T> Start(Func<T> make)
             {
                 var work = new Work<T>();
-                ThreadPool.QueueUserWorkItem(_ =>
+                Workers.Run(() =>
                 {
                     try { work.Result = make(); }
                     catch (Exception e) { work.Error = e; }

@@ -281,7 +281,7 @@ namespace Minimap
             for (int i = 0; i < icons.Length; i++)
                 icons[i] = PendingIcons[i].Icon;
             _iconPixels = new Color32[icons.Length][];
-            ThreadPool.QueueUserWorkItem(_ =>
+            Workers.Run(() =>
             {
                 try
                 {

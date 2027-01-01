@@ -68,7 +68,7 @@ namespace Minimap
                                          BigArray<Color32> reuseOutput = null, BigArray<Color32>[] reuseMips = null, bool buildMips = true)
         {
             var job = new ComposeJob(view, width, height, drawn, cutout, night, satellite, edgeShade, shadeFrom, reuseOutput, reuseMips, buildMips);
-            ThreadPool.QueueUserWorkItem(_ => job.Run());
+            Workers.Run(() => job.Run());
             return job;
         }
 

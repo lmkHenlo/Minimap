@@ -64,6 +64,7 @@ namespace Minimap
             if (GameAccess.FeatureWorks(GameAccess.MapFeature))
             {
                 PatchHazardSkip();
+                PatchTerrainGone();
                 MapBuilder.Init();
             }
             Log.LogInfo($"{Name} {Version} loaded.");
@@ -161,6 +162,22 @@ namespace Minimap
             catch (System.Exception e)
             {
                 Log.LogWarning($"Map heights leave out raised terrain pieces: the hazard check could not be skipped ({e.Message}).");
+            }
+        }
+
+        private static void PatchTerrainGone()
+        {
+            if (!GameAccess.FeatureWorks(GameAccess.GroundReaderFeature))
+                return; // the ground is read on the main thread
+            try
+            {
+                Harmony.Patch(AccessTools.Method(typeof(global::TerrainManager), "OnDestroy"),
+                              prefix: new HarmonyMethod(typeof(Patches.TerrainGone), nameof(Patches.TerrainGone.OnDestroyPrefix)));
+                LiveTerrain.Ready = true;
+            }
+            catch (System.Exception e)
+            {
+                Log.LogInfo($"The ground of new holes is read on the main thread, which takes longer ({e.Message}).");
             }
         }
 
@@ -465,6 +482,8 @@ namespace Minimap
             MapBuilder.Shutdown();
             SceneRender.Shutdown();
             LavaPainter.Shutdown();
+            LiveTerrain.Ready = false;
+            LiveTerrain.Close();
             _cacheNotice.Destroy();
             Settings.ClearListeners();
             _view?.Destroy();

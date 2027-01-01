@@ -258,7 +258,7 @@ namespace Minimap
         private IEnumerable<bool> OnWorker(Action work)
         {
             _worked = false;
-            ThreadPool.QueueUserWorkItem(_ =>
+            Workers.Run(() =>
             {
                 try { work(); }
                 catch (Exception e) { _workError = e; }

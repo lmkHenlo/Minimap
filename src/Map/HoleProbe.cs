@@ -129,7 +129,7 @@ namespace Minimap
                 if (_waiting > 0)
                     Error ??= "its first renders never came back";
                 _working = true;
-                ThreadPool.QueueUserWorkItem(_ =>
+                Workers.Run(() =>
                 {
                     try { WorkOut(); }
                     catch (Exception e) { Error = $"{e.GetType().Name}: {e.Message}"; }

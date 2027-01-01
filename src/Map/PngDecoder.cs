@@ -302,7 +302,7 @@ namespace Minimap
         internal static MapLoad Start(string path, int width, int height, float metresPerPixel = 1f, Vector2 originWorld = default)
         {
             var load = new MapLoad(path, width, height, metresPerPixel, originWorld);
-            System.Threading.ThreadPool.QueueUserWorkItem(_ => load.Run());
+            Workers.Run(() => load.Run());
             return load;
         }
 

@@ -30,6 +30,7 @@ namespace Minimap.Dev
             HitchTests();
             BigArrayTests();
             GarbageTests();
+            GroundReaderTests();
             ShotDisplayTests();
             BakeThreadTests();
             PngLoadTests();

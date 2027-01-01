@@ -27,6 +27,7 @@ namespace Minimap
         private readonly ICoverPass _cover;
         private readonly bool _fullCompose;
 
+        private readonly GroundReader _ground;
         private volatile bool _cancelled;
         private volatile bool _workerDone;
         private Exception _workerError;
@@ -54,12 +55,14 @@ namespace Minimap
         /// <summary>With <see cref="InPlace"/>: the 32 x 32 blocks that changed (for uploading only those).</summary>
         internal bool[] ChangedBlocks { get; private set; }
 
+        /// <param name="ground">Reads the ground on the worker instead of <paramref name="sample"/>, when there is one.</param>
         /// <param name="buffers">Arrays from a finished job of the same size to fill again, instead of allocating.</param>
         internal BakeJob(int generation, MapRaster raster, Func<int, int, (byte layer, float height)> sample,
                          MapStyle style, IReadOnlyList<IReadOnlyList<Vector2>> polygons, Func<bool> stillValid = null,
                          bool buildMips = false, BakeBuffers buffers = null,
-                         ICoverPass cover = null, bool fullCompose = false)
+                         ICoverPass cover = null, bool fullCompose = false, GroundReader ground = null)
         {
+            _ground = ground;
             _cover = cover;
             _fullCompose = fullCompose;
             _stillValid = stillValid;
@@ -108,9 +111,9 @@ namespace Minimap
         internal IEnumerable<bool> Steps(Stopwatch budget, float budgetMs)
         {
             if (Gone()) yield break;
-            if (_sample != null && !Raster.SamplesReady)
+            if (_sample != null && (_ground != null || !Raster.SamplesReady))
             {
-                foreach (bool _ in RunOnWorker(Raster.EnsureSamples))
+                foreach (bool _ in RunOnWorker(MakeSamples))
                     yield return true;
                 if (Gone() || Error != null) yield break;
             }
@@ -120,7 +123,7 @@ namespace Minimap
             BigArray<float> heights = _sample != null ? Raster.Height : null;
             BigArray<bool> sampled = _sample != null ? Raster.Sampled : null;
             // A null sampler reuses the raster's samples (a new water level only needs new colours).
-            for (int y = 0; _sample != null && y < Raster.Rows; y++)
+            for (int y = 0; _sample != null && _ground == null && y < Raster.Rows; y++)
             {
                 // A row can be slow (the game's lookups cost more on some holes), so the budget is checked within it.
                 int x = 0;
@@ -171,6 +174,15 @@ namespace Minimap
             Completed = true;
         }
 
+        /// <summary>Worker: the arrays for the samples, and the samples themselves where they can be read here.</summary>
+        private void MakeSamples()
+        {
+            Raster.EnsureSamples();
+            for (int y = 0; _ground != null && y < Raster.Rows && !_cancelled; y++)
+                if (!_ground.Row(Raster, y))
+                    _cancelled = true; // the game is unloading the hole
+        }
+
         /// <summary>
         /// Samples row <paramref name="y"/> from <paramref name="x"/> until the row ends or the budget is spent;
         /// returns where it stopped, or -1 (with <see cref="Error"/> set) when the sampler throws, which most likely
@@ -206,7 +218,7 @@ namespace Minimap
             _workerDone = false;
             _workerError = null;
             Raster.SetBusy(true);
-            ThreadPool.QueueUserWorkItem(_ =>
+            Workers.Run(() =>
             {
                 try
                 {

@@ -95,7 +95,7 @@ namespace Minimap
         {
             byte[] bytes = Encoding.UTF8.GetBytes(Write());
             int number = Interlocked.Increment(ref _asked);
-            ThreadPool.QueueUserWorkItem(_ =>
+            Workers.Run(() =>
             {
                 try
                 {

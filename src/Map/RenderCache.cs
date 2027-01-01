@@ -115,7 +115,7 @@ namespace Minimap
                 return false;
             }
             System.Threading.Interlocked.Increment(ref _pending);
-            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            Workers.Run(() =>
             {
                 try
                 {
@@ -171,7 +171,7 @@ namespace Minimap
         internal static RenderLoad Start(string path, int width, int height)
         {
             var load = new RenderLoad(path, width, height);
-            System.Threading.ThreadPool.QueueUserWorkItem(_ => load.Run());
+            Workers.Run(() => load.Run());
             return load;
         }
 

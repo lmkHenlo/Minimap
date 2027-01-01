@@ -517,7 +517,7 @@ namespace Minimap
         private static void PutTogether(Part part)
         {
             RenderPair pair = part.Pair;
-            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            Workers.Run(() =>
             {
                 try
                 {

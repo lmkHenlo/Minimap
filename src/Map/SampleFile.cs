@@ -168,7 +168,7 @@ namespace Minimap
         /// </summary>
         internal static void SaveInBackground(string path, BigArray<byte> layer, BigArray<float> height, BigArray<byte> cover, BigArray<byte> coverTop, int width, int rows, float waterHeight, int poolsKey)
         {
-            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            Workers.Run(() =>
             {
                 try
                 {

@@ -307,7 +307,7 @@ namespace Minimap
                 bool coverWanted = (style.Foliage || style.Structures) && !raster.HasCover;
                 _jobCover = coverWanted ? new CoverSampler(raster, CoverLayers.Current) : null;
                 _job = new BakeJob(generation, raster, sample, style, HoleContext.Polygons, () => MapBuilder.StillValid(generation),
-                                   cover: _jobCover);
+                                   cover: _jobCover, ground: redraw ? null : LiveTerrain.For(generation));
                 _steps = _job.Steps(Budget, TileGrid.TileBudgetMs(Settings.MapBudgetMs.Value, _frameMs)).GetEnumerator();
                 return true;
             }

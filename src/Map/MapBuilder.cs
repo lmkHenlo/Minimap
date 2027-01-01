@@ -524,7 +524,8 @@ namespace Minimap
             {
                 Vector2 c = raster.PixelCentreWorld(x, y);
                 return TerrainSampler.Sample(c.x, c.y);
-            }, p.Style, HoleContext.Polygons, () => StillValid(generation), buildMips: GroundNeedsMips(coverWanted, _showGround));
+            }, p.Style, HoleContext.Polygons, () => StillValid(generation), buildMips: GroundNeedsMips(coverWanted, _showGround),
+            ground: LiveTerrain.For(generation));
             Build.Restart();
             StartJob(job, p.Key, coverWanted ? JobKind.Ground : JobKind.Map);
             VisitReport.FirstVisit();
