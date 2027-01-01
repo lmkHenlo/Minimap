@@ -140,7 +140,7 @@ With `DebugDumpKey` set:
 ## Controls, team colours, full map zoom, watched aim line (Dec 11, second batch)
 
 - [ ] Team match, `RedTeamColour = FFD700FF` and `BlueTeamColour = 00E5FFFF`: red-team markers and balls are gold, blue-team ones cyan, straight away. Set both back to their defaults (`E8483EFF`, `3E8EECFF`): the usual red and blue. A see-through colour (`FFD70033`) still draws solid. A bad code (`#12`) keeps the default and BepInEx's log says why.
-- [ ] Gamepad: hold L3 on foot, the full map shows; let go, it goes. In a golf cart L3 still honks (and shows the map while held). `FullMapButton = Select`: Select shows the map and the game's scoreboard too; `FullMapButton =` empty: no gamepad button.
+- [ ] Gamepad: hold L3 on foot, the full map shows; let go, it goes. In a golf cart L3 still honks (and shows the map while held). `FullMapButton = Select`: Select opens the game's scoreboard too, which hides the map; `FullMapButton =` empty: no gamepad button.
 - [ ] `FullMapMode = Toggle`: tap C (or L3), the map stays open; tap again, it closes. Opened, then F7 or the hole ending: it closes and stays closed until tapped again.
 - [ ] Full map up, mouse wheel up: it zooms toward you in steps, and the map stays sharp when close (detail tiles). It stops at about 40 m across, and when you are near the hole's edge the view stops at the edge instead of showing beyond it. Wheel down: back to the whole hole and no further. Close and reopen: the whole hole again.
 - [ ] Lined up to swing with the full map up: the wheel zooms the map but does not change your swing pitch; after closing, the wheel changes pitch again. Mouse look still turns the camera while it is up.
@@ -237,6 +237,15 @@ With `DebugDumpKey` set:
 - [ ] Someone joins partway: everyone is brought back to the driving range, and matches can be started as usual.
 - [ ] After a run, no stats, wins, bonus or achievements were gained, and the match setup shows the course and custom holes it showed before.
 - [ ] Afterwards any hole loads its map at once (`map from cache (...)`), with no `Building the map for` or `Rendered the overhead view` lines.
+
+## Scoreboard and loading screen (0.2.0)
+
+- [ ] Open the scoreboard on a hole: the minimap and the line under it fade out as it comes up, and come back as it goes. Tapping it quickly leaves nothing half faded.
+- [ ] Full map open (held, and with `FullMapMode = Toggle`), then the scoreboard: the full map goes too, and is back at the same zoom after. While the scoreboard is up the wheel doesn't zoom it.
+- [ ] Zoomed in close on a saved hole: the map is as sharp as before right after the scoreboard goes, with no new `Rendered` lines in the log.
+- [ ] End of a hole: the scoreboard comes up by itself and no map shows over it, nor over the loading screen, until the next hole.
+- [ ] Layout editing when a hole ends: it closes, keeping the changes.
+- [ ] The log has no line saying that hiding while the scoreboard or the loading screen is up was turned off.
 
 ## Trees and structures (0.2.0)
 

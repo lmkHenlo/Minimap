@@ -347,8 +347,8 @@ namespace Minimap
 
         private void TickEditor()
         {
-            // Leave layout editing if the minimap can't be seen (no local player, switched off).
-            if (LayoutEditor.Active && (GameManager.LocalPlayerInfo == null || !Settings.Enabled.Value || _view.Hidden))
+            // Leave layout editing if the minimap can't be seen (no local player, switched off, the scoreboard up at the end of a hole).
+            if (LayoutEditor.Active && (GameManager.LocalPlayerInfo == null || !Settings.Enabled.Value || _view.Hidden || GameAccess.ScreenCovered()))
                 _editor.Exit();
             _editor.Tick();
         }
@@ -430,8 +430,10 @@ namespace Minimap
             bool held = Keys.Held(keyName) || Keys.ButtonHeld(button);
             bool pressed = Keys.Pressed(keyName) || Keys.ButtonPressed(button);
             bool open = _fullMapInput.Update(allowed, held, pressed, Settings.FullMapMode.Value);
-            Patches.FullMapGate.Open.Set(open, Time.frameCount);
-            Patches.FullMapGate.BlockLook.Set(open && _gamepadLookGate && UsingGamepad(), Time.frameCount);
+            // While the scoreboard hides it, the wheel and the stick are the game's again.
+            bool seen = open && !GameAccess.ScreenCovered();
+            Patches.FullMapGate.Open.Set(seen, Time.frameCount);
+            Patches.FullMapGate.BlockLook.Set(seen && _gamepadLookGate && UsingGamepad(), Time.frameCount);
             if (!open)
             {
                 _fullMapZoom.Update(false, 0f, 0f, 0f, 0f);
@@ -454,8 +456,8 @@ namespace Minimap
             var mouse = UnityEngine.InputSystem.Mouse.current;
             var pad = UnityEngine.InputSystem.Gamepad.current;
             bool typing = TypingCheck.Typing;
-            float notches = mouse != null ? FullMapZoom.Notches(TypingGate.Zoom(mouse.scroll.ReadValue().y, typing)) : 0f;
-            float stick = pad != null ? TypingGate.Zoom(pad.rightStick.ReadValue().y, typing) : 0f;
+            float notches = mouse != null && seen ? FullMapZoom.Notches(TypingGate.Zoom(mouse.scroll.ReadValue().y, typing)) : 0f;
+            float stick = pad != null && seen ? TypingGate.Zoom(pad.rightStick.ReadValue().y, typing) : 0f;
             _fullMapZoom.Update(true, notches, stick, Time.unscaledDeltaTime, _fullMap.MetresAcross);
             _view.FullMap = FullMap.Zoomed(_fullMap, _fullMapZoom.Zoom, _view.State.FollowedWorld);
             _view.SetLayout(FullMap.PanelRect(_fullMap.PanelSize, canvas, Settings.FullMapPosition.Value));

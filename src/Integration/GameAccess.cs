@@ -44,6 +44,7 @@ namespace Minimap
         internal const string ViewFeature = "minimap view";
         internal const string LayoutFeature = "layout editing";
         internal const string HudFadeFeature = "fading with the game HUD";
+        internal const string ScoreboardFeature = "hiding while the scoreboard or the loading screen is up";
         internal const string MenuInputFeature = "pausing game input with the game's menu input mode while editing the layout";
         internal const string InputBlockFeature = "skipping the game's player input while editing the layout (used when the menu input mode can't be)";
         internal const string PoolsFeature = "pools of water and lava on the map";
@@ -104,6 +105,9 @@ namespace Minimap
             new Need("Checkpoint", "isVisuallyActive", Kind.Field, PlacesFeature, "System.Boolean"),
             new Need("JumpPad", "playerJump", Kind.Field, JumpPadsFeature, "Brimstone.Level.JumpPadSpawner/JumpSettings"),
             new Need("PauseMenu", "IsPaused", Kind.Property, HudFadeFeature),
+            new Need("Scoreboard", "IsVisible", Kind.Property, ScoreboardFeature),
+            new Need("LoadingScreen", "IsVisible", Kind.Property, ScoreboardFeature),
+            new Need("LoadingScreen", "IsFadingScreenOut", Kind.Property, ScoreboardFeature),
             new Need("WindInfoUi", "windSpeedLabel", Kind.Field, HudStyleFeature, "TMPro.TextMeshProUGUI"),
             new Need("WindInfoUi", "background", Kind.Field, HudStyleFeature, "UnityEngine.UI.Image"),
             new Need("WindInfoUi", "arrow", Kind.Field, HudStyleFeature, "UnityEngine.UI.Image"),
@@ -182,6 +186,8 @@ namespace Minimap
         private static AccessTools.FieldRef<NativeReference<float>> _flagSpeed;
         private static AccessTools.FieldRef<HudManager, CanvasGroup> _hudGroup;
         private static Func<bool> _isPaused;
+        /// <summary>What can be up over the whole HUD, or null when that can't be read.</summary>
+        private static Func<bool>[] _covers;
         private static AccessTools.FieldRef<ItemSpawner, ItemSpawnerVisuals> _spawnerVisuals;
         private static AccessTools.FieldRef<ItemSpawnerVisuals, ItemSpawnerVisualType> _visualType;
         private static AccessTools.FieldRef<Checkpoint, bool> _checkpointLit;
@@ -216,13 +222,15 @@ namespace Minimap
             {
                 try { _hudGroup = AccessTools.FieldRefAccess<HudManager, CanvasGroup>("canvasGroup"); }
                 catch (Exception e) { _missing.Add($"HudManager.canvasGroup could not be read ({e.GetType().Name})"); }
-                try
-                {
-                    MethodInfo getter = AccessTools.PropertyGetter(AccessTools.TypeByName("PauseMenu"), "IsPaused");
-                    if (getter != null)
-                        _isPaused = (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), getter);
-                }
+                try { _isPaused = StaticGetter("PauseMenu", "IsPaused"); }
                 catch (Exception e) { _missing.Add($"PauseMenu.IsPaused could not be read ({e.GetType().Name})"); }
+            }
+
+            _covers = null;
+            if (FeatureWorks(ScoreboardFeature))
+            {
+                try { _covers = new[] { StaticGetter("Scoreboard", "IsVisible"), StaticGetter("LoadingScreen", "IsVisible"), StaticGetter("LoadingScreen", "IsFadingScreenOut") }; }
+                catch (Exception e) { _missing.Add($"whether the scoreboard is up could not be read ({e.GetType().Name})"); }
             }
 
             if (FeatureWorks(PlacesFeature))
@@ -291,6 +299,9 @@ namespace Minimap
                     return m;
             return null;
         }
+
+        private static Func<bool> StaticGetter(string type, string property) =>
+            (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), AccessTools.PropertyGetter(AccessTools.TypeByName(type), property));
 
         private static AccessTools.FieldRef<T> StaticRef<T>(string field)
         {
@@ -368,6 +379,24 @@ namespace Minimap
                 _isPaused = null; // stop asking a member that throws
                 return false;
             }
+        }
+
+        /// <summary>Whether the game's scoreboard or its loading screen is up; false when it can't be read.</summary>
+        internal static bool ScreenCovered()
+        {
+            if (_covers == null)
+                return false;
+            try
+            {
+                foreach (Func<bool> up in _covers)
+                    if (up())
+                        return true;
+            }
+            catch (Exception)
+            {
+                _covers = null; // stop asking members that throw
+            }
+            return false;
         }
 
         /// <summary>How visible the game's HUD is (0 to 1); 1 when it can't be read.</summary>

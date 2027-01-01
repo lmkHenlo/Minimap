@@ -82,7 +82,7 @@ ShowShotLine = true
 - **Hold C** (`FullMapKey`), or **L3** on a gamepad (`FullMapButton`), for a full map of the whole hole on the left of the screen (`FullMapPosition` can put it in the middle or on the right), turned so the tee is straight below the pin. Let go to return to the minimap. Set `FullMapMode = Toggle` to tap once to open and again to close instead. While it is up, the mouse wheel (or the right stick up and down) zooms toward you, down to 40 m across; it opens at the whole hole each time. The wheel does not change your swing pitch while the full map is up, and on a gamepad the right stick does not turn the camera.
 - **Spectating**: the map follows the player you watch (the arrow), with their ball. Watching the hole instead, it follows the camera. While they line up a shot, a dashed line runs from their ball the way they aim (direction only: the game does not share other players' shot distances). It shows when your shot line (`ShowShotLine`) is on.
 - Opponents hidden by a smoke bomb are never shown unless you are spectating them. Teammates stay on the map while smoke-bombed.
-- The minimap fades out with the game's HUD.
+- The minimap fades out with the game's HUD, and it and the full map hide while the scoreboard or the loading screen is up.
 
 ## Configuration
 
@@ -96,7 +96,7 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 1. General | ToggleKey | (none) | Key that hides or shows the minimap, for example `M`. |
 | 1. General | EditLayoutKey | F7 | Key for layout editing. (The game uses F1 and F2 for vote-kick votes.) |
 | 2. Full Map | FullMapKey | C | Key for the full map of the hole (tee below the pin). Empty means no key. |
-| 2. Full Map | FullMapButton | LeftStickPress | Gamepad button for the full map: LeftStickPress, RightStickPress, South, East, West, North, Select, Start, the shoulders, the triggers or a Dpad direction (`DpadUp`...). Empty means no button. |
+| 2. Full Map | FullMapButton | LeftStickPress | Gamepad button for the full map: LeftStickPress, RightStickPress, South, East, West, North, Select, Start, the shoulders, the triggers or a Dpad direction (`DpadUp`...). Empty means no button. Select also opens the game's scoreboard, which hides the map. |
 | 2. Full Map | FullMapMode | Hold | Hold: shown while held. Toggle: one press opens, the next closes. |
 | 2. Full Map | FullMapPosition | Left | Where the full map sits: `Left` (clear of your golfer in the middle of the screen), `Centre` or `Right`. |
 | 3. Layout | AnchorX, AnchorY | 0.02, 0.32 | Bottom-left corner, as fractions of the screen (default: middle of the left edge, clear of the game's HUD). Easier to set by dragging in layout editing. |

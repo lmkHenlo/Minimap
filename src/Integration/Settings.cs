@@ -113,7 +113,7 @@ namespace Minimap
             FullMapButton = BindOne(SectionFullMap, "FullMapButton", "LeftStickPress",
                 "Gamepad button for the full map: LeftStickPress, RightStickPress, South, East, West, North, Select, Start, LeftShoulder, RightShoulder, " +
                 "LeftTrigger, RightTrigger or a Dpad direction (DpadUp and so on). Empty means no button. " +
-                "The game uses most buttons; LeftStickPress is free on foot but honks the horn in a golf cart.");
+                "The game uses most buttons: LeftStickPress is free on foot but honks the horn in a golf cart, and Select opens the scoreboard, which hides the map.");
             FullMapMode = BindOne(SectionFullMap, "FullMapMode", Minimap.FullMapMode.Hold,
                 "Hold: the full map shows while the key or button is held. Toggle: one press opens it and the next closes it.");
             FullMapPosition = BindOne(SectionFullMap, "FullMapPosition", Minimap.FullMapPosition.Left,

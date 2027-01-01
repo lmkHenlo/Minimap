@@ -158,11 +158,19 @@ namespace Minimap
         /// other players' markers at their place in that order.
         /// </summary>
         /// <summary>
-        /// Whether the minimap shows: turned on, not hidden with the toggle key, something to show, and the game
-        /// not paused (the game hides its own HUD then without fading it, so fading with the HUD isn't enough).
+        /// Whether the minimap shows: turned on, not hidden with the toggle key, something to show, the game
+        /// not paused (the game hides its own HUD then without fading it, so fading with the HUD isn't enough), and
+        /// not faded out for the scoreboard (<paramref name="share"/>, see <see cref="EaseCover"/>).
         /// </summary>
-        internal static bool Shows(bool enabled, bool hiddenByKey, bool hasView, bool gamePaused) =>
-            enabled && !hiddenByKey && hasView && !gamePaused;
+        internal static bool Shows(bool enabled, bool hiddenByKey, bool hasView, bool gamePaused, float share) =>
+            enabled && !hiddenByKey && hasView && !gamePaused && share > 0f;
+
+        /// <summary>As long as the scoreboard's own fade.</summary>
+        private const float CoverFadeSeconds = 0.075f;
+
+        /// <summary>How much of the minimap is left (1 to 0) while the scoreboard or the loading screen comes up, and how much is back once it goes.</summary>
+        internal static float EaseCover(float share, bool covered, float dt) =>
+            Mathf.MoveTowards(share, covered ? 0f : 1f, dt / CoverFadeSeconds);
 
         /// <summary>
         /// Metres from where the map is centred (you, or the spectator camera when spectating) to the cup, on the
