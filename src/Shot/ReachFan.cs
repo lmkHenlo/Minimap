@@ -102,7 +102,7 @@ namespace Minimap
                 for (int d = 0; d < _scheduledDirections; d++)
                 {
                     Copy(_results[d], _copy);
-                    Model.SetDirection(d, _yaws[d], _copy, HoleContext.Polygons);
+                    Model.SetDirection(d, _yaws[d], _copy, HoleContext.InBounds);
                 }
                 if (Settings.DebugDumpKey.Value.Length > 0)
                     Plugin.Log.LogInfo($"Reach area: {_scheduledDirections} directions in {_timer.Elapsed.TotalMilliseconds:0.00} ms.");

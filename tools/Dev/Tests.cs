@@ -73,6 +73,7 @@ namespace Minimap.Dev
             FinalFixTests();
             AuditFixTests();
             RoofTests();
+            OutlineTests();
             MovingLavaTests();
 
             Console.WriteLine($"{_passed} passed, {_failed} failed");
