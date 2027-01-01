@@ -91,6 +91,26 @@ little points at the game; a slow step names the part of the mod to look at.
 - Icons: drawing the icon set took about 174 ms in one go on the main thread (measured in tools/Dev, .NET 8). They
   are now drawn on a worker thread and uploaded a few frames later; the minimap's markers appear a moment after it.
 
+## Overhead renders (map styles)
+
+Fill in from the log line `Rendered the overhead view in N ms (main thread M ms; Scene, WxH).`, written once per hole
+(`LogTimings` on is not needed). N is request to readback (mostly waiting on the GPU); M is the main thread's time
+copying the renders out when their readbacks land (five for a hole, three more for each height its roofs or giant trees are cut at; three in all, not five, where giant trees are cut). Also note the worst frame around it, and how long zoomed-in tiles
+take to fill in.
+
+| Course | Hole | Map size (px) | Rendered the overhead view (ms) | Main thread (ms) | Worst frame (ms) |
+|---|---|---|---|---|---|
+| Driving range | — | 2554 x 2479 | 75 (request to readback, RTX 5080) | not measured yet | no long frame from the minimap; style switches upload in at most 0.6 ms per frame |
+
+## Sampled trees and structures pass (ShowTreeShapes / ShowStructureShapes on; first visit, MapBudgetMs = 2)
+
+Fill in from the log line `Added trees and structures in N s (Scene).` on a hole's first visit (`LogTimings` on). The
+ground map shows first; this is the extra time until the saved map is complete. Also note the worst frame while it runs.
+
+| Course | Hole | Map size (px) | Added trees and structures (s) | Worst frame (ms) |
+|---|---|---|---|---|
+| | | | | |
+
 ## First spawn (Dec 11)
 
 Logs showed about 9 ms of one-off minimap work in the frame you first spawn in: `drawing the minimap` about 4 ms and
@@ -108,3 +128,17 @@ They were found with three scene-wide `FindObjectsByType` searches on each new h
 read-only postfixes on each type's `Awake` and `OnDestroy` keep lists, and the tracker rebuilds its copies only when
 those lists change. The search remains only as a fallback if the hooks can't be installed.
 
+## Rising and falling lava (Dec 21)
+
+Following the lava by patching the map on the CPU was smooth on small maps and bad on large ones: every step on a
+gentle slope changed thousands of small blocks, each its own `Graphics.CopyTexture` for each of six mip levels, and
+its lists and job objects set off a garbage collection every few seconds (29-39 ms each on this game's heap). Zoomed in
+close, every tile in view was also rendered again each time the lava came to rest.
+
+Now the map is kept without lava, with a second picture of the lava and a texture of how deep the ground is
+(`LavaFollow`, `LavaPicture`). The compositor draws the lava where that depth plus the level is above zero
+(`LavaPainter`: the UI shader's alpha clip writes a stencil, and the lava is drawn through it). Moving lava costs two
+quads a frame and one number, no garbage and no uploads; tiles are made once, without lava, for every level.
+Getting it ready happens once per hole on workers: on a map the size of Arena's, offline in a debug build, 0.2 s for the
+depth, 0.3 s for Satellite's pictures and 13 s for the two drawn maps Drawn and Plain need. The depth texture goes up in one
+frame (about 11 MB there). In-game frame times: still to be measured.

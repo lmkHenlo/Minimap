@@ -16,6 +16,10 @@ namespace Minimap
         /// <summary>Shade the ground just inside the playable area's edge.</summary>
         internal bool Boundary;
         internal bool Night;
+        /// <summary>Draw trees, bushes and plants.</summary>
+        internal bool Foliage;
+        /// <summary>Draw structures, trunks, poles and raised pieces.</summary>
+        internal bool Structures;
     }
 
     /// <summary>
@@ -25,7 +29,7 @@ namespace Minimap
     /// The look is set in metres, not pixels, so the whole-hole map and the sharper detail tiles match: ground types
     /// and shorelines blend over about <see cref="BlendMetres"/>, hill shading measures slopes over
     /// <see cref="ShadeSpanMetres"/> either side, and the playable edge gets a soft shadow
-    /// <see cref="ShadowMetres"/> wide. There are no outlines.
+    /// <see cref="ShadowMetres"/> wide, and canopies are softened over <see cref="CanopySoftMetres"/>. There are no outlines.
     /// </para>
     /// </summary>
     internal sealed class MapRaster
@@ -39,7 +43,29 @@ namespace Minimap
         /// <summary>Width (metres) of the shadow just inside the playable edge.</summary>
         internal const float ShadowMetres = 2f;
         private const float ShadowStrength = 0.25f;
-        /// <summary>The furthest (metres) composing a pixel looks at its neighbours' samples.</summary>
+        /// <summary>
+        /// Width (metres) over which a canopy's outline is softened (two box blurs of about this radius, re-thresholded), so
+        /// corners round off and trees closer than about this merge into one patch.
+        /// </summary>
+        internal const float CanopySoftMetres = 1.5f;
+        /// <summary>How strongly a full canopy tints its ground.</summary>
+        private const float CanopyStrength = 0.6f;
+        /// <summary>A canopy's lit rim is this much lighter, its shaded rim this much darker.</summary>
+        private const float CanopyShading = 0.12f;
+        // Structures: the ground half desaturated, then this much darker; shading from the tops; edge darker again.
+        private const float StructureDesaturate = 0.5f, StructureDarken = 0.62f, StructureShading = 0.15f, StructureEdgeDarken = 0.7f;
+        /// <summary>Trunk dots are drawn only at this many metres per pixel or finer (zoomed in close), unless leaves are off.</summary>
+        internal const float TrunkDetailMetresPerPixel = 0.3f;
+
+        /// <summary>Trunks and thin poles drawn as themselves: the ground this much darker.</summary>
+        private const float TrunkDarken = 0.45f;
+        /// <summary>What a canopy multiplies its ground's red, green and blue by: darker and a little greener.</summary>
+        private const float CanopyTintR = 0.62f, CanopyTintG = 0.74f, CanopyTintB = 0.62f;
+        /// <summary>
+        /// The furthest (metres) composing a pixel looks at its neighbours' ground samples (blends and shading). With
+        /// leaves shown the canopy's softening reaches further: 2R + 1 pixels, R being <see cref="CanopySoftMetres"/>
+        /// rounded to whole pixels, so about twice <see cref="CanopySoftMetres"/>; <see cref="ReachPixels"/> has both.
+        /// </summary>
         internal const float ReachMetres = ShadeSpanMetres > BlendMetres / 2f ? ShadeSpanMetres : BlendMetres / 2f;
 
         internal readonly int Width;
@@ -55,14 +81,66 @@ namespace Minimap
         private byte[] _layer;
         private float[] _height;
         private bool[] _sampled;
+
+        /// <summary>What stands on each pixel's ground, as (byte)<see cref="CoverKind"/>; null until <see cref="EnsureCover"/>.</summary>
+        internal byte[] Cover => _cover;
+        /// <summary>How far the cover's top stands above the ground per pixel (<see cref="CoverRules.EncodeTop"/>); null until <see cref="EnsureCover"/>.</summary>
+        internal byte[] CoverTop => _coverTop;
+        internal bool HasCover => _cover != null;
+        private byte[] _cover;
+        private byte[] _coverTop;
+        // How the last drawing showed each pixel's cover or canopy (CoverHidden, CoverDrawn, CoverAsCanopy or CoverOverCanopy); made by composing.
+        private byte[] _coverUp;
+        /// <summary>Not drawn: its setting is off, its top is under the water, or there is none.</summary>
+        private const byte CoverHidden = 0;
+        /// <summary>Drawn as itself: its setting is on and its top is above the water.</summary>
+        private const byte CoverDrawn = 1;
+        /// <summary>
+        /// Drawn as the soft canopy there (leaves shown, the canopy's top above the water): leaves, the soft rim round
+        /// them, a trunk or pole well under them, or other cover under the rim that is not drawn itself.
+        /// </summary>
+        private const byte CoverAsCanopy = 2;
+        /// <summary>A raised piece drawn as itself under the canopy's soft rim: its light tint over the canopy colour.</summary>
+        private const byte CoverOverCanopy = 3;
+
+        // The soft canopy, rebuilt by composing when the cover changed since (_canopyStale). Only foliage counts.
+        private bool _canopyStale = true;
+        // Small structures are dropped (CoverFilter) once per cover change, before the canopy is built.
+        private bool _filterStale = true;
+        /// <summary>Whether the last build found any leaves (otherwise the canopy arrays are not used).</summary>
+        private bool _hasCanopy;
+        /// <summary>The leaves' coverage blurred twice over the canopy radius (0..<see cref="FieldOne"/>); shading reads its slope.</summary>
+        private ushort[] _canopyField;
+        /// <summary>How much canopy each pixel shows (0..255): the blurred coverage, re-thresholded.</summary>
+        private byte[] _canopy;
+        /// <summary>
+        /// The highest leaves' top (as <see cref="CoverRules.EncodeTop"/>) within twice the canopy radius (as far as the
+        /// blur reaches, so every pixel with canopy has leaves to go by): the canopy goes under with it.
+        /// </summary>
+        private byte[] _canopyTop;
+        // Scratch for the canopy passes: a strip of lines in and out, and one padded line for the max filter.
+        private int[] _stripIn, _stripOut, _lineMax, _lineFrom, _lineTo;
+        /// <summary>Columns the canopy passes take at a time.</summary>
+        private const int CanopyStrip = 32;
+        private const int FieldOne = 65535;
+        /// <summary>The canopy radius in pixels.</summary>
+        private readonly int _canopyRadius;
         private int _busy;
         // What the last full composition drew, so a later level change can patch it in place (RecolourInPlace).
         private bool _composed;
         private Color32[] _composedInto;
-        private bool _composedHillshade, _composedBoundary, _composedNight;
+        private byte[] _edgeShadeBuffer;
+        private bool _composedHillshade, _composedBoundary, _composedNight, _composedFoliage, _composedStructures;
         private byte[] _dirty;
         private bool[] _dirtyRows;
         private readonly List<int> _changed = new List<int>();
+
+        /// <summary>
+        /// The darkening the drawn picture applies in its soft shadow just inside the playable area, as a factor x 255
+        /// (255 = none), one byte per pixel (Width x Rows); null when the last composition drew no boundary shadow.
+        /// Kept equal to the picture by both a full composition and an in-place recolour.
+        /// </summary>
+        internal byte[] EdgeShade { get; private set; }
 
         /// <summary>The 32 px blocks the last in-place recolour changed (for patching mipmaps); cleared by the patch.</summary>
         internal bool[] DirtyBlocks { get; private set; }
@@ -84,6 +162,8 @@ namespace Minimap
 
         // Light from the north-west, 45 degrees up (x = east, y = up, z = north).
         private const float LightX = -0.5f, LightY = 0.70710678f, LightZ = 0.5f;
+        /// <summary>The length of the light's direction across the ground (its x and z).</summary>
+        private const float LightFlat = 0.70710678f;
         private const float FarFromLine = 1e6f;
 
         /// <summary>Blend half-width in pixels (never under one pixel, so edges are always anti-aliased).</summary>
@@ -94,19 +174,32 @@ namespace Minimap
         private readonly float[] _blendWeight;
 
         internal MapRaster(int width, int rows, float metresPerPixel, Vector2 originWorld)
-            : this(width, rows, metresPerPixel, originWorld, null, null)
+            : this(width, rows, metresPerPixel, originWorld, null, null, null, null)
         {
         }
 
         /// <summary>A raster over samples taken earlier (for redrawing them at a new water level).</summary>
         internal MapRaster(int width, int rows, float metresPerPixel, Vector2 originWorld, byte[] layer, float[] height)
+            : this(width, rows, metresPerPixel, originWorld, layer, height, null, null)
         {
+        }
+
+        /// <summary>A raster over samples and cover taken earlier (no cover when <paramref name="cover"/> is null).</summary>
+        internal MapRaster(int width, int rows, float metresPerPixel, Vector2 originWorld, byte[] layer, float[] height,
+            byte[] cover, byte[] coverTop)
+        {
+            if ((cover == null) != (coverTop == null))
+                throw new ArgumentException("cover and coverTop must both be given or both be null");
+            if (cover != null && (cover.Length != width * rows || coverTop.Length != width * rows))
+                throw new ArgumentException("cover and coverTop must hold one byte per pixel");
             Width = width;
             Rows = rows;
             MetresPerPixel = metresPerPixel;
             OriginWorld = originWorld;
             _layer = layer;
             _height = height;
+            _cover = cover;
+            _coverTop = coverTop;
             // Every big array is made later (EnsureSamples, EnsureComposeBuffers), on a worker in game.
 
             _blendRadius = BlendRadiusPixels(metresPerPixel);
@@ -114,10 +207,14 @@ namespace Minimap
             _blendWeight = new float[_blendReach + 1];
             for (int d = 0; d <= _blendReach; d++)
                 _blendWeight[d] = Mathf.Clamp01(_blendRadius + 0.5f - d);
+            _canopyRadius = CanopyRadiusPixels(metresPerPixel);
         }
 
         /// <summary>Whether the sample arrays exist yet (a new raster makes them on first use).</summary>
         internal bool SamplesReady => _sampled != null;
+
+        /// <summary>Whether it has samples at all: its own, or ones taken earlier (see <see cref="SamplesReady"/>, which those only have once used).</summary>
+        internal bool HasSamples => _layer != null && _height != null;
 
         /// <summary>A worker is composing with this raster: don't start another job on it until it lets go.</summary>
         internal bool Busy => Volatile.Read(ref _busy) != 0;
@@ -136,6 +233,282 @@ namespace Minimap
             for (int i = 0; i < n; i++)
                 sampled[i] = _layer[i] != NoTerrain;
             _sampled = sampled;
+        }
+
+        /// <summary>Makes the cover arrays (all <see cref="CoverKind.None"/>) if not done yet.</summary>
+        internal void EnsureCover()
+        {
+            if (_cover != null)
+                return;
+            int n = Width * Rows;
+            _coverTop = new byte[n];
+            _cover = new byte[n];
+            CoverChanged();
+        }
+
+        /// <summary>
+        /// Marks every pixel whose centre is within <paramref name="radiusMetres"/> (never under one pixel, so a stamp
+        /// always marks at least one pixel) of <paramref name="centreWorld"/> as this cover with this top. A pole
+        /// marks only pixels it shows over (<see cref="CoverRules.PoleShowsOver"/>).
+        /// </summary>
+        internal void StampCover(Vector2 centreWorld, float radiusMetres, CoverKind kind, byte top)
+        {
+            EnsureCover();
+            float r = Mathf.Max(radiusMetres, MetresPerPixel) / MetresPerPixel;
+            Vector2 c = (centreWorld - OriginWorld) / MetresPerPixel;
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(c.x - r)), x1 = Mathf.Min(Width - 1, Mathf.CeilToInt(c.x + r));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt(c.y - r)), y1 = Mathf.Min(Rows - 1, Mathf.CeilToInt(c.y + r));
+            float r2 = r * r;
+            for (int y = y0; y <= y1; y++)
+            {
+                float dy = y + 0.5f - c.y;
+                for (int x = x0; x <= x1; x++)
+                {
+                    float dx = x + 0.5f - c.x;
+                    if (dx * dx + dy * dy >= r2)
+                        continue;
+                    int i = y * Width + x;
+                    if (kind == CoverKind.Pole && !CoverRules.PoleShowsOver((CoverKind)_cover[i], _coverTop[i], top))
+                        continue;
+                    _cover[i] = (byte)kind;
+                    _coverTop[i] = top;
+                }
+            }
+            CoverChanged();
+        }
+
+        /// <summary>Marks the pixel at <paramref name="index"/> (y x Width + x) as this cover with this top.</summary>
+        internal void SetCover(int index, CoverKind kind, byte top)
+        {
+            EnsureCover();
+            _cover[index] = (byte)kind;
+            _coverTop[index] = top;
+            CoverChanged();
+        }
+
+        /// <summary>
+        /// Removes the cover from every pixel whose centre lies in <paramref name="world"/> (world x/z) and whose cover
+        /// top (ground plus stored top, world height) lies between <paramref name="minY"/> and <paramref name="maxY"/>.
+        /// </summary>
+        internal void ClearCover(Rect world, float minY, float maxY)
+        {
+            if (_cover == null)
+                return;
+            int x0 = Mathf.Max(0, Mathf.FloorToInt((world.xMin - OriginWorld.x) / MetresPerPixel - 0.5f));
+            int x1 = Mathf.Min(Width - 1, Mathf.CeilToInt((world.xMax - OriginWorld.x) / MetresPerPixel - 0.5f));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt((world.yMin - OriginWorld.y) / MetresPerPixel - 0.5f));
+            int y1 = Mathf.Min(Rows - 1, Mathf.CeilToInt((world.yMax - OriginWorld.y) / MetresPerPixel - 0.5f));
+            float[] heights = Height;
+            for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                if (!world.Contains(PixelCentreWorld(x, y)))
+                    continue;
+                int i = y * Width + x;
+                if (_cover[i] == 0)
+                    continue;
+                float top = heights[i] + CoverRules.DecodeTop(_coverTop[i]);
+                if (!(top >= minY && top <= maxY))
+                    continue;
+                _cover[i] = (byte)CoverKind.None;
+                _coverTop[i] = 0;
+            }
+            CoverChanged();
+        }
+
+        /// <summary>The shown picture and the canopy no longer match the cover, and the block height ranges may have grown.</summary>
+        private void CoverChanged()
+        {
+            _composed = false;
+            _blockStatsValid = false;
+            _canopyStale = true;
+            _filterStale = true;
+        }
+
+        /// <summary>
+        /// Drops small structures from the cover (pebbles, rubble, short posts) when the cover changed since last time.
+        /// Runs on the compose worker; marks the block ranges and canopy stale like any cover change (the picture is already unset by the compose prologue), but not
+        /// itself, so it doesn't run again until the cover is next changed.
+        /// </summary>
+        private void FilterCover()
+        {
+            _filterStale = false;
+            if (_cover == null)
+                return;
+            if (CoverFilter.DropSmallStructures(_cover, _coverTop, Width, Rows, MetresPerPixel) == 0)
+                return;
+            _blockStatsValid = false;
+            _canopyStale = true;
+        }
+
+        /// <summary>How much soft canopy pixel <paramref name="i"/> showed when last composed with cover on (0..255).</summary>
+        internal byte CanopyAlphaAt(int i) => _hasCanopy ? _canopy[i] : (byte)0;
+
+        /// <summary>Whether pixel <paramref name="i"/> has canopy (built for the current cover, and not nothing there).</summary>
+        private bool CanopyHere(int i) => _hasCanopy && !_canopyStale && _canopy[i] != 0;
+
+        /// <summary>The canopy radius in pixels: <see cref="CanopySoftMetres"/>, never under one pixel.</summary>
+        private static int CanopyRadiusPixels(float mpp) => Mathf.Max(1, Mathf.RoundToInt(CanopySoftMetres / mpp));
+
+        /// <summary>
+        /// Works out the soft canopy from the leaves: their coverage blurred by two box passes of the canopy radius and
+        /// re-thresholded (smoothstep 0.3..0.7), and the highest leaves' top within twice the radius. Whole-raster passes,
+        /// run only when leaves are shown and the cover changed; the arrays are kept for the next time.
+        /// </summary>
+        private void BuildCanopy()
+        {
+            _canopyStale = false;
+            _blockStatsValid = false; // the block height ranges include the canopy's top
+            int n = Width * Rows;
+            _hasCanopy = false;
+            for (int i = 0; i < n; i++)
+                if (_cover[i] == (byte)CoverKind.Foliage && _layer[i] != NoTerrain)
+                {
+                    _hasCanopy = true;
+                    break;
+                }
+            if (!_hasCanopy)
+                return;
+            if (_canopy == null || _canopy.Length != n)
+            {
+                _canopy = new byte[n];
+                _canopyTop = new byte[n];
+                _canopyField = new ushort[n];
+            }
+            int line = Mathf.Max(Width, Rows), padded = line + 4 * _canopyRadius;
+            if (_stripIn == null || _stripIn.Length < CanopyStrip * line || _lineMax.Length < padded)
+            {
+                _stripIn = new int[CanopyStrip * line];
+                _stripOut = new int[CanopyStrip * line];
+                _lineMax = new int[padded];
+                _lineFrom = new int[padded];
+                _lineTo = new int[padded];
+            }
+            for (int i = 0; i < n; i++)
+            {
+                bool leaves = _cover[i] == (byte)CoverKind.Foliage && _layer[i] != NoTerrain;
+                _canopyField[i] = leaves ? (ushort)FieldOne : (ushort)0;
+                _canopyTop[i] = leaves ? _coverTop[i] : (byte)0;
+            }
+            for (int pass = 0; pass < 2; pass++)
+            {
+                CanopyPass(true, false);
+                CanopyPass(false, false);
+            }
+            CanopyPass(true, true);
+            CanopyPass(false, true);
+            byte[] alpha = CanopyAlpha;
+            for (int i = 0; i < n; i++)
+                _canopy[i] = alpha[_canopyField[i]];
+        }
+
+        /// <summary>Canopy strength (0..255) by blurred coverage (0..<see cref="FieldOne"/>): smoothstep from 0.3 to 0.7.</summary>
+        private static readonly byte[] CanopyAlpha = MakeCanopyAlpha();
+
+        private static byte[] MakeCanopyAlpha()
+        {
+            var table = new byte[FieldOne + 1];
+            for (int v = 0; v <= FieldOne; v++)
+            {
+                float t = Mathf.Clamp01((v / (float)FieldOne - 0.3f) / 0.4f);
+                table[v] = ToByte(t * t * (3f - 2f * t) * 255f);
+            }
+            return table;
+        }
+
+        /// <summary>
+        /// One pass along every row (or column) of the canopy field (a box blur) or of the canopy tops (a max filter).
+        /// Columns are done a strip of <see cref="CanopyStrip"/> at a time, read and written a row at a time, so a big
+        /// raster is walked in memory order.
+        /// </summary>
+        private void CanopyPass(bool alongRows, bool max)
+        {
+            int len = alongRows ? Width : Rows, lines = alongRows ? Rows : Width, strip = alongRows ? 1 : CanopyStrip;
+            int[] src = _stripIn, dst = _stripOut;
+            ushort[] field = _canopyField;
+            byte[] top = _canopyTop;
+            for (int k0 = 0; k0 < lines; k0 += strip)
+            {
+                int count = Math.Min(strip, lines - k0);
+                if (alongRows)
+                {
+                    int row = k0 * Width;
+                    for (int x = 0; x < len; x++)
+                        src[x] = max ? top[row + x] : field[row + x];
+                }
+                else
+                    for (int y = 0; y < len; y++)
+                    {
+                        int at = y * Width + k0;
+                        for (int j = 0; j < count; j++)
+                            src[j * len + y] = max ? top[at + j] : field[at + j];
+                    }
+                for (int j = 0; j < count; j++)
+                {
+                    if (max)
+                        MaxLine(src, dst, j * len, len, 2 * _canopyRadius);
+                    else
+                        BlurLine(src, dst, j * len, len);
+                }
+                if (alongRows)
+                {
+                    int row = k0 * Width;
+                    for (int x = 0; x < len; x++)
+                    {
+                        if (max) top[row + x] = (byte)dst[x];
+                        else field[row + x] = (ushort)dst[x];
+                    }
+                }
+                else
+                    for (int y = 0; y < len; y++)
+                    {
+                        int at = y * Width + k0;
+                        for (int j = 0; j < count; j++)
+                        {
+                            if (max) top[at + j] = (byte)dst[j * len + y];
+                            else field[at + j] = (ushort)dst[j * len + y];
+                        }
+                    }
+            }
+        }
+
+        /// <summary>A box blur of the canopy radius along one line, its end values repeated beyond it.</summary>
+        private void BlurLine(int[] src, int[] dst, int off, int len)
+        {
+            int r = _canopyRadius, w = 2 * r + 1, half = w / 2, last = len - 1;
+            // Dividing by w as a multiply (sums stay under w x 2^16): exact while w is under 256, a radius under 128 px.
+            long inverse = ((1L << 32) + w - 1) / w;
+            int sum = 0;
+            for (int d = -r; d <= r; d++)
+                sum += src[off + (d < 0 ? 0 : d > last ? last : d)];
+            for (int x = 0; x < len; x++)
+            {
+                dst[off + x] = (int)((sum + half) * inverse >> 32);
+                int add = x + r + 1, drop = x - r;
+                sum += src[off + (add > last ? last : add)] - src[off + (drop < 0 ? 0 : drop)];
+            }
+        }
+
+        /// <summary>
+        /// The highest value within <paramref name="r"/> pixels along one line, in time independent of the radius (van
+        /// Herk / Gil-Werman: running maxima within blocks of the window's width).
+        /// </summary>
+        private void MaxLine(int[] src, int[] dst, int off, int len, int r)
+        {
+            int w = 2 * r + 1, padded = len + 2 * r;
+            int[] buf = _lineMax, from = _lineFrom, to = _lineTo;
+            // Tops are never negative, so zeros beyond the ends leave the maxima alone.
+            for (int p = 0; p < padded; p++)
+                buf[p] = p >= r && p < r + len ? src[off + p - r] : 0;
+            for (int p = 0, k = 0; p < padded; p++, k = k == w - 1 ? 0 : k + 1)
+                to[p] = k == 0 || buf[p] > to[p - 1] ? buf[p] : to[p - 1];
+            for (int p = padded - 1, k = (padded - 1) % w; p >= 0; p--, k = k == 0 ? w - 1 : k - 1)
+                from[p] = p == padded - 1 || k == w - 1 || buf[p] > from[p + 1] ? buf[p] : from[p + 1];
+            for (int x = 0; x < len; x++)
+            {
+                int a = from[x], b = to[x + 2 * r];
+                dst[off + x] = a > b ? a : b;
+            }
         }
 
         /// <summary>
@@ -171,27 +544,80 @@ namespace Minimap
         /// <summary>Makes the arrays only composing needs, if not done yet.</summary>
         private void EnsureComposeBuffers()
         {
+            EnsureLineDist();
             if (_rowSame != null)
                 return;
             int n = Width * Rows;
-            _lineDist = new float[n];
-            for (int i = 0; i < n; i++) _lineDist[i] = FarFromLine;
             _clean = new byte[n];
             _class = new short[n];
             _rowSame = new byte[n];
         }
 
+        /// <summary>Makes the boundary line distances, if not done yet (all the boundary needs on its own).</summary>
+        private void EnsureLineDist()
+        {
+            if (_lineDist != null)
+                return;
+            int n = Width * Rows;
+            _lineDist = new float[n];
+            for (int i = 0; i < n; i++) _lineDist[i] = FarFromLine;
+        }
+
+        /// <summary>
+        /// The boundary shade a composition with <see cref="MapStyle.Boundary"/> gives (as <see cref="EdgeShade"/>), worked
+        /// out from the boundary polygons alone, without samples: for a saved map read without its samples. Only the
+        /// line distances are made on the way (4 bytes a pixel, dropped after).
+        /// </summary>
+        internal static byte[] BoundaryShadeFor(int width, int rows, float metresPerPixel, Vector2 originWorld,
+            IReadOnlyList<IReadOnlyList<Vector2>> polygons)
+        {
+            var shade = new byte[width * rows];
+            for (int i = 0; i < shade.Length; i++) shade[i] = 255;
+            var r = new MapRaster(width, rows, metresPerPixel, originWorld);
+            if (polygons != null)
+                foreach (IReadOnlyList<Vector2> polygon in polygons)
+                    r.DrawBoundary(polygon);
+            if (r._polygons.Count == 0)
+                return shade;
+            var inside = new bool[width];
+            for (int y = 0; y < rows; y++)
+            {
+                r.FillInside(y, inside);
+                for (int x = 0; x < width; x++)
+                {
+                    int i = y * width + x;
+                    float lineMetres = r._lineDist[i] * metresPerPixel;
+                    if (inside[x] && lineMetres < ShadowMetres)
+                        shade[i] = ToByte(EdgeShadowFactor(lineMetres) * 255f);
+                }
+            }
+            return shade;
+        }
+
+        /// <summary>How much the soft shadow just inside the boundary keeps of a colour, this far inside it.</summary>
+        private static float EdgeShadowFactor(float lineMetres)
+        {
+            float t = lineMetres / ShadowMetres;
+            float fade = t * t * (3f - 2f * t);
+            return 1f - ShadowStrength * (1f - fade);
+        }
+
         private static float BlendRadiusPixels(float mpp) => Mathf.Max(BlendMetres / 2f / mpp, 1f);
 
         /// <summary>
-        /// Pixels round an area that composing it reads (speckle clean-up, blending, shading): a tile built with
-        /// this much border comes out exactly as the same area of one big map.
+        /// Pixels round an area that composing it reads (speckle clean-up, blending, shading and, with
+        /// <paramref name="canopy"/> for leaves shown, canopy softening): a tile built with this much border comes out
+        /// exactly as the same area of one big map.
         /// </summary>
-        internal static int ReachPixels(float mpp)
+        internal static int ReachPixels(float mpp, bool canopy)
         {
             int blend = Mathf.CeilToInt(BlendRadiusPixels(mpp) + 0.5f) - 1 + 1; // + the clean-up's own neighbour
             int shade = Mathf.CeilToInt(ShadeSpanMetres / mpp) + 1;               // + bilinear's next sample
-            return Mathf.Max(blend, shade) + 1;
+            int reach = Mathf.Max(blend, shade);
+            // Two blur passes (and the tops' filter) reach 2R; the canopy shading reads the next pixel.
+            if (canopy)
+                reach = Mathf.Max(reach, 2 * CanopyRadiusPixels(mpp) + 1);
+            return reach + 1;
         }
 
         /// <summary>The world x/z at the centre of pixel (x, y).</summary>
@@ -206,7 +632,7 @@ namespace Minimap
         {
             if (polylineWorld == null || polylineWorld.Count < 2)
                 return;
-            EnsureComposeBuffers();
+            EnsureLineDist();
             var px = new Vector2[polylineWorld.Count];
             for (int i = 0; i < px.Length; i++)
                 px[i] = (polylineWorld[i] - OriginWorld) / MetresPerPixel;
@@ -221,7 +647,7 @@ namespace Minimap
         /// <summary>Forgets the boundary polygons, so they can be drawn again for a new composition.</summary>
         internal void ClearBoundary()
         {
-            EnsureComposeBuffers();
+            EnsureLineDist();
             _polygons.Clear();
             for (int i = 0; i < _lineDist.Length; i++) _lineDist[i] = FarFromLine;
         }
@@ -270,6 +696,21 @@ namespace Minimap
             RepairHeights();
             PreparePools(style.Pools);
             _composed = false;
+            if (style.Boundary)
+            {
+                if (_edgeShadeBuffer == null || _edgeShadeBuffer.Length != Width * Rows)
+                    _edgeShadeBuffer = new byte[Width * Rows];
+                EdgeShade = _edgeShadeBuffer;
+            }
+            else
+                EdgeShade = null;
+            bool coverOn = CoverOn(style);
+            if (_filterStale && coverOn)
+                FilterCover(); // before the canopy and the block ranges, so they see the filtered cover
+            if (coverOn && (_coverUp == null || _coverUp.Length != Width * Rows))
+                _coverUp = new byte[Width * Rows];
+            if (coverOn && style.Foliage && _canopyStale)
+                BuildCanopy(); // whole-raster passes, on the worker, only after the cover changed
             int done = 0;
             for (int y = 0; y < Rows; y++)
             {
@@ -279,6 +720,8 @@ namespace Minimap
                     byte l = Majority(x, y);
                     _clean[i] = l;
                     _class[i] = l == NoTerrain ? l : WaterAt(x, y, _height[i], style, l);
+                    if (coverOn)
+                        _coverUp[i] = l == NoTerrain || (_cover[i] == 0 && !CanopyHere(i)) ? (byte)0 : CoverUpAt(x, y, i, style);
                 }
                 if (++done == rowsPerStep)
                 {
@@ -298,7 +741,7 @@ namespace Minimap
             }
 
             var inside = new bool[Width];
-            var ctx = new Context(style);
+            var ctx = new Context(style, coverOn);
             for (int y = 0; y < Rows; y++)
             {
                 FillInside(y, inside);
@@ -316,6 +759,8 @@ namespace Minimap
             _composedHillshade = style.Hillshade;
             _composedBoundary = style.Boundary;
             _composedNight = style.Night;
+            _composedFoliage = style.Foliage;
+            _composedStructures = style.Structures;
             if (done > 0)
                 yield return true;
         }
@@ -328,10 +773,15 @@ namespace Minimap
             internal readonly Color32[] Waters;
             /// <summary>Colour per ground type (night applied), looked up once.</summary>
             internal readonly Color32[] Layers;
+            /// <summary>Whether any cover is drawn (the raster has cover and a cover setting is on).</summary>
+            internal readonly bool Cover;
+            internal readonly Color32 Raised;
 
-            internal Context(MapStyle style)
+            internal Context(MapStyle style, bool cover)
             {
                 Style = style;
+                Cover = cover;
+                Raised = Palette.Raised(style.Night);
                 Waters = new Color32[3];
                 for (int t = 0; t < Waters.Length; t++)
                     Waters[t] = Palette.Water((OutOfBoundsHazard)t, style.Night);
@@ -420,7 +870,8 @@ namespace Minimap
         private int _drawnPoolCount;
         private float[] _drawnPoolLevel = new float[0];
         private short[] _drawnPoolClass = new short[0];
-        // Lowest and highest ground per 32 x 32 block, for pixels outside any pool (main level) and inside one.
+        // Lowest ground and highest ground or cover top per 32 x 32 block, for pixels outside any pool (main level)
+        // and inside one.
         private float[] _blockMainMin, _blockMainMax, _blockPoolMin, _blockPoolMax;
         private bool _blockStatsValid;
 
@@ -445,7 +896,10 @@ namespace Minimap
             }
         }
 
-        /// <summary>Each block's ground height range (heights never change; pool membership only with the outlines).</summary>
+        /// <summary>
+        /// Each block's height range, from its lowest ground to its highest ground or cover top (heights never change;
+        /// pool membership only with the outlines, cover only before composing).
+        /// </summary>
         private void EnsureBlockStats()
         {
             int w = Width, h = Rows, across = BlocksAcross(w), down = BlocksAcross(h), n = across * down;
@@ -458,6 +912,7 @@ namespace Minimap
                 _blockPoolMin = new float[n];
                 _blockPoolMax = new float[n];
             }
+            bool canopy = _hasCanopy && !_canopyStale;
             for (int b = 0; b < n; b++)
             {
                 _blockMainMin[b] = _blockPoolMin[b] = float.MaxValue;
@@ -472,16 +927,21 @@ namespace Minimap
                     if (_clean[i] == NoTerrain)
                         continue;
                     float v = _height[i];
+                    // Cover can go under or come up when the water passes its top, so its top counts too, and so
+                    // does the top of the canopy over it.
+                    float top = _cover != null && _cover[i] != 0 ? v + CoverRules.DecodeTop(_coverTop[i]) : v;
+                    if (canopy && _canopy[i] != 0)
+                        top = Mathf.Max(top, v + CoverRules.DecodeTop(_canopyTop[i]));
                     int b = brow + (x >> BlockShift);
                     if (_poolOf != null && _poolOf[i] != 0)
                     {
                         if (v < _blockPoolMin[b]) _blockPoolMin[b] = v;
-                        if (v > _blockPoolMax[b]) _blockPoolMax[b] = v;
+                        if (top > _blockPoolMax[b]) _blockPoolMax[b] = top;
                     }
                     else
                     {
                         if (v < _blockMainMin[b]) _blockMainMin[b] = v;
-                        if (v > _blockMainMax[b]) _blockMainMax[b] = v;
+                        if (top > _blockMainMax[b]) _blockMainMax[b] = top;
                     }
                 }
             }
@@ -520,6 +980,56 @@ namespace Minimap
                         return height <= pools[k].Height ? (short)(WaterClass + (int)pools[k].Type) : layer;
             }
             return height < style.WaterHeight ? (short)(WaterClass + (int)style.WaterType) : layer;
+        }
+
+        /// <summary>The water level over a pixel, found as in <see cref="WaterAt"/>: its pool's, else the main level.</summary>
+        private float WaterLevelAt(int x, int y, float height, MapStyle style)
+        {
+            if (_poolOf != null)
+            {
+                int k = _poolOf[y * Width + x];
+                return k > 0 ? _poolLevel[k - 1] : style.WaterHeight;
+            }
+            IReadOnlyList<WaterPool> pools = style.Pools;
+            if (pools != null && pools.Count > 0)
+            {
+                Vector2 w = PixelCentreWorld(x, y);
+                var p = new Vector3(w.x, height, w.y);
+                for (int k = 0; k < pools.Count; k++)
+                    if (pools[k].Contains(p))
+                        return pools[k].Height;
+            }
+            return style.WaterHeight;
+        }
+
+        /// <summary>Whether any cover is drawn in this style: the raster has cover and one of its settings is on.</summary>
+        private bool CoverOn(MapStyle style) => _cover != null && (style.Foliage || style.Structures);
+
+        /// <summary>
+        /// How a pixel with cover or canopy is drawn. The canopy shows when leaves are on and the highest leaves'
+        /// top within the canopy radius is above the water; leaves are only ever drawn as the canopy, and a trunk or
+        /// pole well under it (canopy over half strength) is too, so trees show no trunk dots. With leaves on, a
+        /// trunk is otherwise drawn only when zoomed in close (<see cref="TrunkDetailMetresPerPixel"/>); farther out
+        /// it is ground or canopy. Other cover is drawn as itself when its setting is on and its top is above the
+        /// water (a raised piece's light tint then goes over the canopy there, if any), else the canopy over it
+        /// (if any) shows.
+        /// Depends on nothing but the pixel itself, so an in-place recolour need not look at neighbours.
+        /// </summary>
+        private byte CoverUpAt(int x, int y, int i, MapStyle style)
+        {
+            var kind = (CoverKind)_cover[i];
+            float ground = _height[i];
+            float level = WaterLevelAt(x, y, ground, style);
+            bool canopy = style.Foliage && CanopyHere(i) && !CoverRules.Submerged(ground, _canopyTop[i], level);
+            if (kind == CoverKind.Foliage)
+                return canopy ? CoverAsCanopy : CoverHidden;
+            if (canopy && (kind == CoverKind.Trunk || kind == CoverKind.Pole) && _canopy[i] > 127)
+                return CoverAsCanopy;
+            bool farTrunk = kind == CoverKind.Trunk && style.Foliage && MetresPerPixel > TrunkDetailMetresPerPixel;
+            if (!farTrunk && kind != CoverKind.None && CoverRules.Shown(kind, style.Foliage, style.Structures) &&
+                !CoverRules.Submerged(ground, _coverTop[i], level))
+                return canopy && kind == CoverKind.Raised ? CoverOverCanopy : CoverDrawn;
+            return canopy ? CoverAsCanopy : CoverHidden;
         }
 
         /// <summary>The most common ground type in the 3 x 3 around a pixel; a tie keeps the pixel's own.</summary>
@@ -578,22 +1088,26 @@ namespace Minimap
 
         /// <summary>
         /// Whether a new water level can be drawn by patching <paramref name="output"/>: it is the picture this raster
-        /// last composed in full, with the same look (shading, edge shadow, night).
+        /// last composed in full, with the same look (shading, edge shadow, night, cover settings).
         /// </summary>
         internal bool CanRecolourInPlace(MapStyle style, Color32[] output) =>
             _composed && output != null && ReferenceEquals(output, _composedInto) && style.Hillshade == _composedHillshade &&
-            style.Boundary == _composedBoundary && style.Night == _composedNight;
+            style.Boundary == _composedBoundary && style.Night == _composedNight &&
+            style.Foliage == _composedFoliage && style.Structures == _composedStructures;
 
         /// <summary>
-        /// Draws a new water level by patching the shown picture: only pixels that turn to or from water change, and
-        /// the pixels within the blend reach of them (a pixel's colour depends on nothing further; hill shading only
-        /// on heights). Marks the changed 32 px blocks in <see cref="DirtyBlocks"/>. Returns how many pixels turned,
-        /// or -1 if cancelled (then the next recolour must be a full one).
+        /// Draws a new water level by patching the shown picture: only pixels that turn to or from water, or whose cover
+        /// or canopy goes under or comes up, change, and the pixels within the blend reach of them (a pixel's colour
+        /// depends on nothing further; hill shading only on heights; the canopy's softness and shading only on the
+        /// cover; a structure's edge on its four neighbours). Marks the changed
+        /// 32 px blocks in <see cref="DirtyBlocks"/>. Returns how many pixels turned, or -1 if cancelled (then the next
+        /// recolour must be a full one).
         /// </summary>
         internal int RecolourInPlace(MapStyle style, Color32[] output, Func<bool> cancelled)
         {
             int w = Width, h = Rows, r = _blendReach;
             _composed = false; // until this finishes, the picture and the raster don't agree
+            bool coverOn = CoverOn(style); // the same as when composed (CanRecolourInPlace), so _coverUp is current
             PreparePools(style.Pools);
             _changed.Clear();
             EnsureBlockStats();
@@ -644,16 +1158,24 @@ namespace Minimap
                             if (l == NoTerrain)
                                 continue;
                             short c = WaterAt(x, y, _height[i], style, l);
-                            if (c != _class[i])
-                            {
+                            bool turned = c != _class[i];
+                            if (turned)
                                 _class[i] = c;
-                                _changed.Add(i);
+                            if (coverOn && (_cover[i] != 0 || CanopyHere(i)))
+                            {
+                                byte up = CoverUpAt(x, y, i, style);
+                                if (up != _coverUp[i])
+                                {
+                                    _coverUp[i] = up;
+                                    turned = true;
+                                }
                             }
+                            if (turned)
+                                _changed.Add(i);
                         }
                     }
                 }
             }
-
             if (_dirty == null || _dirty.Length != w * h)
             {
                 _dirty = new byte[w * h];
@@ -683,7 +1205,7 @@ namespace Minimap
             }
 
             var inside = new bool[w];
-            var ctx = new Context(style);
+            var ctx = new Context(style, coverOn);
             for (int y = 0; y < h; y++)
             {
                 if (!_dirtyRows[y])
@@ -725,6 +1247,9 @@ namespace Minimap
             float lineMetres = _lineDist[i] * MetresPerPixel;
             bool bounded = _polygons.Count > 0;
             float edgeHalf = Mathf.Max(BlendMetres / 2f, MetresPerPixel);
+            byte[] edgeShade = EdgeShade;
+            if (edgeShade != null)
+                edgeShade[i] = 255;
             Color32 colour;
             if (bounded && !centreInside && lineMetres >= edgeHalf)
                 colour = c.Oob; // wholly outside: no need to work out the ground
@@ -737,6 +1262,9 @@ namespace Minimap
                 {
                     float shade = c.Style.Hillshade ? Shade(x, y) : 1f;
                     colour = Uniform(x, y) ? Solid(i, shade, ref c) : Blended(x, y, shade, ref c);
+                    // What stands on the ground, only inside the playable area and above the water.
+                    if (c.Cover && centreInside && _coverUp[i] != CoverHidden)
+                        colour = CoverColour(x, y, i, colour, shade != 1f ? Scale(c.Layers[_clean[i]], shade) : c.Layers[_clean[i]], ref c);
                 }
                 // The edge of the playable area: out of bounds blends in over the same width as ground types.
                 if (bounded && lineMetres < edgeHalf)
@@ -744,12 +1272,104 @@ namespace Minimap
                 // A soft shadow just inside it, instead of a line.
                 if (bounded && c.Style.Boundary && centreInside && lineMetres < ShadowMetres)
                 {
-                    float t = lineMetres / ShadowMetres;
-                    float fade = t * t * (3f - 2f * t);
-                    colour = Scale(colour, 1f - ShadowStrength * (1f - fade));
+                    float factor = EdgeShadowFactor(lineMetres);
+                    colour = Scale(colour, factor);
+                    if (edgeShade != null)
+                        edgeShade[i] = ToByte(factor * 255f);
                 }
             }
             return colour;
+        }
+
+        /// <summary>
+        /// A drawn cover pixel over its ground colour: the canopy darkens and greens the ground (<see cref="CanopyColour"/>),
+        /// structures and trunks take the pixel's own dry ground type (shaded, never blended or water), structures with a dark edge where they end, trunks and poles are solid, raised pieces tint the
+        /// shaded ground lightly.
+        /// </summary>
+        private Color32 CoverColour(int x, int y, int i, Color32 ground, Color32 dry, ref Context c)
+        {
+            if (_coverUp[i] == CoverAsCanopy)
+                return CanopyColour(x, y, i, ground);
+            if (_coverUp[i] == CoverOverCanopy)
+                return Blend(CanopyColour(x, y, i, ground), c.Raised, 0.35f);
+            switch ((CoverKind)_cover[i])
+            {
+                case CoverKind.Structure:
+                    // The raster's own edge counts as more structure, so tiles cut through one draw no edge there.
+                    bool inner = (x == 0 || SolidAt(i - 1)) && (x == Width - 1 || SolidAt(i + 1)) &&
+                                 (y == 0 || SolidAt(i - Width)) && (y == Rows - 1 || SolidAt(i + Width));
+                    return StructureColour(x, y, i, dry, inner);
+                case CoverKind.Trunk:
+                case CoverKind.Pole:
+                    return Scale(dry, TrunkDarken);
+                case CoverKind.Raised:
+                    return Blend(ground, c.Raised, 0.35f);
+                default:
+                    return ground;
+            }
+        }
+
+        /// <summary>
+        /// The soft canopy over a ground colour: the ground darkened and greened, shaded from the blurred canopy's own
+        /// slope against the north-west light (lit rim north-west, shaded rim south-east), blended in by the canopy's
+        /// strength there.
+        /// </summary>
+        private Color32 CanopyColour(int x, int y, int i, Color32 ground)
+        {
+            ushort[] f = _canopyField;
+            int west = x > 0 ? i - 1 : i, east = x < Width - 1 ? i + 1 : i;
+            int south = y > 0 ? i - Width : i, north = y < Rows - 1 ? i + Width : i;
+            // Slope per pixel (0..1 coverage); the canopy is a low bump, so its surface faces against the slope.
+            float gx = (f[east] - f[west]) * (0.5f / FieldOne), gy = (f[north] - f[south]) * (0.5f / FieldOne);
+            // The light's direction across the map (x east, y north), as in Shade.
+            float lx = LightX / LightFlat, ly = LightZ / LightFlat;
+            // The steepest slope of the softened edge is about one over the blur's width: scale it to -1..1.
+            float facing = Mathf.Clamp(-(gx * lx + gy * ly) * (2 * _canopyRadius + 1), -1f, 1f);
+            float shade = 1f + CanopyShading * facing;
+            var tint = new Color32(ToByte(ground.r * CanopyTintR * shade), ToByte(ground.g * CanopyTintG * shade),
+                ToByte(ground.b * CanopyTintB * shade), ground.a);
+            return Blend(ground, tint, CanopyStrength * _canopy[i] / 255f);
+        }
+
+        /// <summary>
+        /// A structure pixel from the ground it stands on: the ground half desaturated and darkened, shaded from the
+        /// slope of the structure's tops against the north-west light (as the canopy is), and darker again at its edge.
+        /// A neighbour that is not structure counts as the pixel's own height, so an edge shows no false slope.
+        /// </summary>
+        private Color32 StructureColour(int x, int y, int i, Color32 ground, bool inner)
+        {
+            float own = _height[i] + CoverRules.DecodeTop(_coverTop[i]);
+            int west = x > 0 ? i - 1 : i, east = x < Width - 1 ? i + 1 : i;
+            int south = y > 0 ? i - Width : i, north = y < Rows - 1 ? i + Width : i;
+            float hw = StructureTop(west, own), he = StructureTop(east, own);
+            float hs = StructureTop(south, own), hn = StructureTop(north, own);
+            // Slope in metres per metre; a surface rising towards the south-east faces the north-west light.
+            float gx = (he - hw) * (0.5f / MetresPerPixel), gy = (hn - hs) * (0.5f / MetresPerPixel);
+            float lx = LightX / LightFlat, ly = LightZ / LightFlat;
+            float facing = Mathf.Clamp(-(gx * lx + gy * ly), -1f, 1f);
+            if (float.IsNaN(facing))
+                facing = 0f;
+            float lum = 0.299f * ground.r + 0.587f * ground.g + 0.114f * ground.b;
+            float k = StructureDarken * (1f + StructureShading * facing) * (inner ? 1f : StructureEdgeDarken);
+            float keep = 1f - StructureDesaturate;
+            return new Color32(ToByte((ground.r * keep + lum * StructureDesaturate) * k),
+                ToByte((ground.g * keep + lum * StructureDesaturate) * k),
+                ToByte((ground.b * keep + lum * StructureDesaturate) * k), ground.a);
+        }
+
+        /// <summary>A neighbour's roof height (ground plus top) if it shows a structure, else <paramref name="own"/>.</summary>
+        private float StructureTop(int j, float own) =>
+            _coverUp[j] == CoverDrawn && (CoverKind)_cover[j] == CoverKind.Structure
+                ? _height[j] + CoverRules.DecodeTop(_coverTop[j])
+                : own;
+
+        /// <summary>Whether a pixel shows a structure, trunk or pole (drawn as itself: setting on, above the water).</summary>
+        private bool SolidAt(int j)
+        {
+            if (_coverUp[j] != CoverDrawn)
+                return false;
+            var k = (CoverKind)_cover[j];
+            return k == CoverKind.Structure || k == CoverKind.Trunk || k == CoverKind.Pole;
         }
 
         private Color32 Solid(int i, float shade, ref Context c)

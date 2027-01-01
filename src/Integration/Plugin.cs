@@ -11,7 +11,7 @@ namespace Minimap
         public const string Guid = "com.lmkhenlo.minimap";
         public const string Name = "Minimap";
         /// <summary>The only place the version is written; AssemblyInfo.cs uses it.</summary>
-        public const string Version = "0.1.1";
+        public const string Version = "0.2.0";
 
         internal static ManualLogSource Log;
         internal static Harmony Harmony;
@@ -27,6 +27,7 @@ namespace Minimap
         private Vector2 _lastSize;
         private FullMapView _fullMap;
         private readonly FullMapInput _fullMapInput = new FullMapInput();
+        private readonly CacheNotice _cacheNotice = new CacheNotice();
         private readonly FullMapZoom _fullMapZoom = new FullMapZoom();
         private static bool _gamepadLookGate;
         private (int, bool, Vector2, Vector2?, Vector2, Rect) _fullMapKey;
@@ -184,16 +185,21 @@ namespace Minimap
         /// <summary>The per-frame steps, each turned off on its own if it fails (GuardedStep). Made once.</summary>
         private void MakeSteps()
         {
+            System.Func<bool> map = () => GameAccess.FeatureWorks(GameAccess.MapFeature);
             _updateSteps = new[]
             {
                 // First, so editing can always be left (and the game get its input back) whatever fails later.
                 new GuardedStep("layout editing keys", EditKeys, ReleaseEditing),
-                new GuardedStep("following the hole", HoleContext.Tick),
-                new GuardedStep("building or loading the hole map", MapBuilder.Tick),
-                new GuardedStep("detail tiles", DetailTiles.Tick),
-                new GuardedStep("map dump key", DumpKey),
-                new GuardedStep("reading the shot estimate", EstimateReader.Sync),
-                new GuardedStep("reach area", _fan.Update),
+                new GuardedStep("following the hole", HoleContext.Tick).When(map),
+                new GuardedStep("building or loading the hole map", MapBuilder.Tick).When(map),
+                DetailTiles.MakeStep().When(map),
+                new GuardedStep("map dump key", DumpKey).When(map),
+                new GuardedStep("overhead renders", SceneRender.Tick, SceneRender.TurnOff).When(map),
+                new GuardedStep("map style key", StyleKey).When(map),
+                new GuardedStep("saving every hole", HoleCaching.Tick, HoleCaching.TurnOff).When(map),
+                new GuardedStep("notice about saving every hole", _cacheNotice.Tick, _cacheNotice.Destroy),
+                new GuardedStep("reading the shot estimate", EstimateReader.Sync).When(() => GameAccess.ShotEstimateReady),
+                new GuardedStep("reach area", _fan.Update).When(() => GameAccess.ReachFanReady),
                 new GuardedStep("minimap toggle key", ToggleKey),
             };
             _createStep = new GuardedStep("creating the minimap", CreateView, TurnViewOff);
@@ -213,20 +219,7 @@ namespace Minimap
             Hitches.FrameStart(Time.frameCount, Time.unscaledDeltaTime * 1000f);
             if (_updateSteps == null)
                 MakeSteps();
-            bool map = GameAccess.FeatureWorks(GameAccess.MapFeature);
-            _updateSteps[0].Run(Report);
-            if (map)
-            {
-                _updateSteps[1].Run(Report);
-                _updateSteps[2].Run(Report);
-                _updateSteps[3].Run(Report);
-                _updateSteps[4].Run(Report);
-            }
-            if (GameAccess.ShotEstimateReady)
-                _updateSteps[5].Run(Report);
-            if (GameAccess.ReachFanReady)
-                _updateSteps[6].Run(Report);
-            _updateSteps[7].Run(Report);
+            GuardedStep.RunAll(_updateSteps, Report);
         }
 
         private void EditKeys()
@@ -255,6 +248,13 @@ namespace Minimap
                 return;
             MapBuilder.Dump();
             _fan.ParityCheck();
+        }
+
+        /// <summary>Steps the map style (its own step, so it works whether or not the layout editor does).</summary>
+        private static void StyleKey()
+        {
+            if (Keys.Pressed(Settings.MapStyleKey.Value))
+                Settings.MapStyleChoice.Value = MapViews.Next(Settings.MapStyleChoice.Value);
         }
 
         private void ToggleKey()
@@ -341,8 +341,7 @@ namespace Minimap
             if (_view != null && _view.FullMap.HasValue)
             {
                 _view.FullMap = null;
-                _lastSize = Vector2.zero;
-                ApplyLayout();
+                _lastSize = Vector2.zero; // DrawView puts the minimap back where it was
             }
         }
 
@@ -358,6 +357,10 @@ namespace Minimap
 
         private void DrawView()
         {
+            // The minimap's place and size are applied here, every frame the full map isn't showing, so a failed
+            // full-map step can't stop layout changes (moving, resizing, a new resolution) from applying.
+            if (!_view.FullMap.HasValue)
+                ApplyLayout();
             if (_addOthers == null)
                 _addOthers = AddOthers;
             _view.Tick(Time.unscaledDeltaTime, _addOthers);
@@ -417,9 +420,8 @@ namespace Minimap
                 if (_view.FullMap.HasValue)
                 {
                     _view.FullMap = null;
-                    _lastSize = Vector2.zero; // put the minimap back where it was
+                    _lastSize = Vector2.zero; // DrawView puts the minimap back where it was
                 }
-                ApplyLayout();
                 return;
             }
             Vector2 canvas = _view.CanvasSize;
@@ -461,6 +463,10 @@ namespace Minimap
             _fan.Dispose();
             DetailTiles.Shutdown();
             MapBuilder.Shutdown();
+            SceneRender.Shutdown();
+            LavaPainter.Shutdown();
+            _cacheNotice.Destroy();
+            Settings.ClearListeners();
             _view?.Destroy();
             Harmony?.UnpatchSelf();
         }

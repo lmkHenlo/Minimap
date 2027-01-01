@@ -27,6 +27,9 @@ namespace Minimap
             return Night(c, night);
         }
 
+        /// <summary>Low raised pieces (kerbs, steps, platforms), blended lightly over the ground.</summary>
+        internal static Color32 Raised(bool night) => Night(new Color32(196, 190, 176, 255), night);
+
         private static Color32 Night(Color32 c, bool night)
         {
             if (!night)

@@ -25,8 +25,8 @@ namespace Minimap.Dev
             layer[5] = MapRaster.NoTerrain;
             height[5] = 9999f; // unsampled pixels carry no height worth keeping
 
-            byte[] file = SampleFile.Encode(layer, height, w, h, 3.25f, 1234);
-            Check(SampleFile.TryDecode(file, w, h, out byte[] l2, out float[] h2, out float water, out int pools),
+            byte[] file = SampleFile.Encode(layer, height, null, null, w, h, 3.25f, 1234);
+            Check(SampleFile.TryDecode(file, w, h, out byte[] l2, out float[] h2, out byte[] c2, out byte[] t2, out float water, out int pools),
                   "saved samples read back");
             bool layersSame = l2 != null;
             float worst = 0f;
@@ -39,10 +39,40 @@ namespace Minimap.Dev
             Check(worst <= 0.011f, $"heights come back within a centimetre (worst {worst * 100f:0.00} cm)");
             Check(Mathf.Approximately(water, 3.25f) && pools == 1234, "with the water level and pools the saved picture shows");
             Check(file.Length < w * h * 5 / 2, $"compressed well below the raw 5 bytes a pixel ({file.Length} bytes for {w * h} px)");
-            Check(!SampleFile.TryDecode(file, w + 1, h, out _, out _, out _, out _), "samples for another size are refused");
+            Check(!SampleFile.TryDecode(file, w + 1, h, out _, out _, out _, out _, out _, out _), "samples for another size are refused");
             byte[] cut = new byte[file.Length - 10];
             System.Array.Copy(file, cut, cut.Length);
-            Check(!SampleFile.TryDecode(cut, w, h, out _, out _, out _, out _), "a cut-off file is refused");
+            Check(!SampleFile.TryDecode(cut, w, h, out _, out _, out _, out _, out _, out _), "a cut-off file is refused");
+
+            Check(c2 == null && t2 == null, "a file saved without cover decodes with none");
+
+            // Cover and its tops ride along in the same file.
+            var cover = new byte[w * h];
+            var coverTop = new byte[w * h];
+            for (int i = 0; i < cover.Length; i++) { cover[i] = (byte)(i % 5); coverTop[i] = (byte)(i * 7 % 251); }
+            byte[] withCover = SampleFile.Encode(layer, height, cover, coverTop, w, h, 3.25f, 1234);
+            bool coverBack = SampleFile.TryDecode(withCover, w, h, out byte[] l3, out _, out byte[] c3, out byte[] t3, out _, out _)
+                             && c3 != null && t3 != null && c3.Length == cover.Length && t3.Length == coverTop.Length && l3[7] == layer[7];
+            for (int i = 0; coverBack && i < cover.Length; i++)
+                coverBack = c3[i] == cover[i] && t3[i] == coverTop[i];
+            Check(coverBack, "cover and tops survive saving");
+            byte[] cutCover = new byte[withCover.Length - 10];
+            System.Array.Copy(withCover, cutCover, cutCover.Length);
+            Check(!SampleFile.TryDecode(cutCover, w, h, out _, out _, out _, out _, out _, out _), "a cut-off file with cover is refused");
+
+            // A 0.1.x file ("HMS1", no flags field) is stale and not used.
+            var old = new byte[file.Length];
+            System.Array.Copy(file, old, old.Length);
+            old[0] = 0x31; old[1] = 0x53; old[2] = 0x4D; old[3] = 0x48;
+            Check(!SampleFile.TryDecode(old, w, h, out _, out _, out _, out _, out _, out _), "0.1.x sample files are not used");
+
+            // A raster refuses cover that does not fit (a corrupt or mismatched file fails at load, not on the worker).
+            bool threw1 = false, threw2 = false, threw3 = false;
+            try { new MapRaster(w, h, 1f, Vector2.zero, layer, height, cover, null); } catch (System.ArgumentException) { threw1 = true; }
+            try { new MapRaster(w, h, 1f, Vector2.zero, layer, height, null, coverTop); } catch (System.ArgumentException) { threw2 = true; }
+            try { new MapRaster(w, h, 1f, Vector2.zero, layer, height, cover, new byte[3]); } catch (System.ArgumentException) { threw3 = true; }
+            Check(threw1 && threw2 && threw3, "a raster needs cover and tops together, each one byte a pixel");
+            Check(new MapRaster(w, h, 1f, Vector2.zero, layer, height, cover, coverTop).HasCover, "matching cover is accepted");
 
             // Loading a saved map brings its samples (as a raster ready to recolour) when they were saved.
             string dir = Path.Combine(Path.GetTempPath(), "hm_samples_test");
@@ -60,6 +90,14 @@ namespace Minimap.Dev
                   "a saved map with samples loads with a raster for recolouring");
             Check(withSamples.SavedWater.HasValue && Mathf.Approximately(withSamples.SavedWater.Value, 3.25f) && withSamples.SavedPoolsKey == 1234,
                   "and knows which water level its picture shows");
+            File.WriteAllBytes(SampleFile.PathFor(png), withCover);
+            MapLoad coverLoad = MapLoad.Start(png, w, h, 0.5f, Vector2.zero);
+            wait.Restart();
+            while (!coverLoad.Done && wait.ElapsedMilliseconds < 5000) System.Threading.Thread.Sleep(1);
+            bool coverLoaded = coverLoad.Pixels != null && coverLoad.Raster != null && coverLoad.Raster.HasCover;
+            for (int i = 0; coverLoaded && i < cover.Length; i++)
+                coverLoaded = coverLoad.Raster.Cover[i] == cover[i] && coverLoad.Raster.CoverTop[i] == coverTop[i];
+            Check(coverLoaded, "a saved map whose samples carry cover loads with that cover (through the worker load)");
             File.Delete(SampleFile.PathFor(png));
             MapLoad plain = MapLoad.Start(png, w, h, 0.5f, Vector2.zero);
             wait.Restart();

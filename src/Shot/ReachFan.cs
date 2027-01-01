@@ -28,7 +28,7 @@ namespace Minimap
         private bool _disabled;
         private readonly Stopwatch _timer = new Stopwatch();
 
-        /// <summary>Shown when switched on, complete, for this hole, and the shot line is not.</summary>
+        /// <summary>Shown when switched on, complete, for this hole, the shot line is not, and you are not lined up.</summary>
         internal bool Visible
         {
             get
@@ -42,7 +42,7 @@ namespace Minimap
                 if (ball == null)
                     return false;
                 Vector3 p = ball.transform.position;
-                return Model.ShowsFor(new Vector2(p.x, p.z), ball.IsStationary);
+                return Model.ShowsFor(new Vector2(p.x, p.z), ball.IsStationary, golfer.IsAimingSwing);
             }
         }
 
@@ -54,7 +54,8 @@ namespace Minimap
                 return;
             PlayerGolfer golfer = GameManager.LocalPlayerAsGolfer;
             GolfBall ball = golfer != null ? golfer.OwnBall : null;
-            if (ball == null || !ball.IsStationary || HoleContext.Hole == null || TerrainManager.TerrainSize == Vector2.zero)
+            // Not while lined up: the area is hidden then, so changing the pitch while aiming does no work.
+            if (ball == null || !ball.IsStationary || golfer.IsAimingSwing || HoleContext.Hole == null || TerrainManager.TerrainSize == Vector2.zero)
                 return;
 
             try
@@ -101,7 +102,7 @@ namespace Minimap
                 for (int d = 0; d < _scheduledDirections; d++)
                 {
                     Copy(_results[d], _copy);
-                    Model.SetDirection(d, _yaws[d], _copy, HoleContext.Polygons);
+                    Model.SetDirection(d, _yaws[d], _copy, HoleContext.InBounds);
                 }
                 if (Settings.DebugDumpKey.Value.Length > 0)
                     Plugin.Log.LogInfo($"Reach area: {_scheduledDirections} directions in {_timer.Elapsed.TotalMilliseconds:0.00} ms.");

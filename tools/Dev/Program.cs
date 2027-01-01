@@ -18,6 +18,9 @@ namespace Minimap.Dev
             string task = args.Length > 0 ? args[0].ToLowerInvariant() : "test";
             switch (task)
             {
+                case "lava":
+                    Tests.LavaTiming();
+                    return 0;
                 case "test":
                     return Tests.Run();
                 case "check":

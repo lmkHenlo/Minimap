@@ -119,6 +119,7 @@ namespace Minimap
         {
             if (_compositor == null)
                 _compositor = new MapCompositor();
+            _ = LavaPainter.Works; // tried out now for the same reason
         }
 
         internal void Destroy()
@@ -295,7 +296,7 @@ namespace Minimap
 
             if (_compositor == null)
                 _compositor = new MapCompositor();
-            _compositor.Render(f, size, scale, tex, world, _tilesShown ? DetailTiles.Shown : null, Time.unscaledTime);
+            _compositor.Render(f, size, scale, tex, world, MapBuilder.Lava, HoleContext.LiveWaterHeight, _tilesShown ? DetailTiles.Shown : null, Time.unscaledTime);
             _map.texture = _compositor.Texture;
             _map.uvRect = _compositor.UvRect;
             _map.enabled = true;

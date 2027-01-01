@@ -7,7 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.1] - 2026-12-18
+## [0.2.0] - 2026-12-31
+
+### Added
+
+- Three map styles, switched with **F6** (`MapStyleKey`, empty turns the key off) or `MapStyle` in `4. Map`: **Drawn** (the default) lays the game's own trees and structures, seen from above with their shadows, over the drawn map; **Satellite** shows the hole as seen from above, scenery, water and the land beyond the playable area included; **Plain** is the drawn map alone, as in 0.1.0.
+- The overhead views use a fixed light, so the map looks the same at any time of day and in any weather; on bright snow it is turned down so the snow keeps its detail. On night holes Drawn darkens trees and structures to match the map; Satellite stays daylit. Players, balls, carts, item boxes, effects and the hole's beam are left out.
+- Inside the playable area, roofs, ceilings and high overhangs are cut away in the overhead views, so the ground below them shows; everything in the open stays as it is, shadows included. Bridges and platforms you can walk onto stay, and so do domes, towers and anything else that covers little ground. Where giant trees hide much of a hole (Timber, Tree House), they are cut off below their leaves over the playable area, and a soft shade shows how far they reach.
+- Rising and falling lava moves smoothly in every style, and zoomed in close: the graphics card draws it at its real level every frame, so nothing is rendered, recoloured or uploaded again while it moves.
+- Satellite shows a few seconds after a hole first loads (longer on the biggest holes, at once when it is saved), without waiting for the drawn map, and no style shows another one while it gets ready.
+- Overhead renders are saved with the maps (whole-hole renders for a hole's first water level, kept under 1 GB, tile renders with the tiles) and cleared by `ClearMapCache`. Zoomed in close, sharp tiles are rendered too. The render time is logged once per hole.
+- `CacheAllHoles` in `8. Map Building` saves every hole's map ahead of time: host a lobby by yourself, and the game goes through the holes that aren't saved yet, one by one, and comes back to the driving range. Backspace stops it.
+- If rendering isn't available, the map falls back to the plain drawn map and the log says so once.
+- Optional simpler drawing of trees, bushes and plants (`ShowTreeShapes`) and of structures, trunks, poles and raised pieces (`ShowStructureShapes`) from sampled shapes, both off by default. On a hole's first visit the ground map appears first and these are added a moment later. Saved maps from 0.1.0 are rebuilt once, and changing either setting applies from the next hole.
 
 ### Changed
 
@@ -15,9 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Some settings have clearer names: `ShowRibbon` is now `ShowShotLine`, `ShowReachFan` is `ShowReachArea`, `FanDirections` is `ReachAreaDirections` and `ZoomMeters` is `ZoomMetres`.
 - Team colours (`RedTeamColour`, `BlueTeamColour`) are colour settings with the usual red and blue as defaults, so config editors that support it show a colour picker.
 - Settings from 0.1.0 are carried over to their new sections and names the first time the game starts; the old file is kept as `com.lmkhenlo.minimap.cfg.bak`.
+- **License:** relicensed from MIT to MIT No Attribution (`MIT-0`).
 
 ### Fixed
 
+- Detour and No Man's Land were drawn small on the full map, to fit in a long thin strip of their playable area that reaches hundreds of metres from the hole. The map now leaves that strip out.
 - `TeammatesOnly` hid every other player in matches without teams (and while spectating); it now only applies in team matches.
 - The minimap's keys and gamepad buttons (layout editing, full map, hide, dump) and its zoom no longer act while you type in the text chat, the dev console or any text box. Typing a word with a C in it no longer opens the full map.
 
@@ -39,6 +53,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Layout editing on F7: move, resize, zoom with the mouse wheel, and reset. Your golfer stops and the game's controls are paused while editing, as in the game's own menus.
 - Settings in `BepInEx/config/com.lmkhenlo.minimap.cfg`, editable in-game with any BepInEx config editor. `Advanced > LogTimings` writes timing lines to the log for troubleshooting stutter.
 
-[Unreleased]: https://github.com/lmkHenlo/Minimap/compare/v0.1.1...HEAD
-[0.1.1]: https://github.com/lmkHenlo/Minimap/compare/v0.1.0...v0.1.1
+[Unreleased]: https://github.com/lmkHenlo/Minimap/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/lmkHenlo/Minimap/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/lmkHenlo/Minimap/releases/tag/v0.1.0

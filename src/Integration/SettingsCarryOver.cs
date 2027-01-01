@@ -8,7 +8,7 @@ using BepInEx.Configuration;
 namespace Minimap
 {
     /// <summary>
-    /// Moves settings saved by 0.1.0 to the sections and names 0.1.1 uses, so nobody loses them on updating.
+    /// Moves settings saved by 0.1.0 to the sections and names 0.2.0 uses, so nobody loses them on updating.
     /// BepInEx keeps lines it doesn't recognise in a private list (its "orphaned entries"); this renames them there
     /// before the settings are bound, so BepInEx reads them as if they had always had the new names.
     /// </summary>
@@ -76,6 +76,17 @@ namespace Minimap
             M("Advanced", "LogTimings", Settings.SectionTroubleshooting),
         };
 
+        /// <summary>
+        /// Settings saved by 0.2.0 test builds, before their final names and sections. These are moved the same way as
+        /// <see cref="Moves"/> but are not 0.1.0 settings, so they leave no old section behind.
+        /// </summary>
+        internal static readonly Move[] TestBuildMoves =
+        {
+            M(Settings.SectionGeneral, "MapStyleKey", Settings.SectionMap),
+            M(Settings.SectionMap, "ShowFoliage", Settings.SectionMap, "ShowTreeShapes"),
+            M(Settings.SectionMap, "ShowStructures", Settings.SectionMap, "ShowStructureShapes"),
+        };
+
         /// <summary>The section names 0.1.0 used.</summary>
         internal static readonly HashSet<string> OldSections = new HashSet<string>(Moves.Select(m => m.OldSection));
 
@@ -88,7 +99,7 @@ namespace Minimap
         internal static int Apply(Dictionary<ConfigDefinition, string> orphans, List<string> warnings)
         {
             int moved = 0;
-            foreach (Move m in Moves)
+            foreach (Move m in Moves.Concat(TestBuildMoves))
             {
                 var oldDef = new ConfigDefinition(m.OldSection, m.OldKey);
                 if (!orphans.TryGetValue(oldDef, out string value))
@@ -127,9 +138,9 @@ namespace Minimap
             return null;
         }
 
-        /// <summary>Whether BepInEx found any 0.1.0 setting under its old name.</summary>
+        /// <summary>Whether BepInEx found any 0.1.0 (or test build) setting under its old name.</summary>
         internal static bool HasOldSettings(Dictionary<ConfigDefinition, string> orphans) =>
-            Moves.Any(m => orphans.ContainsKey(new ConfigDefinition(m.OldSection, m.OldKey)));
+            Moves.Concat(TestBuildMoves).Any(m => orphans.ContainsKey(new ConfigDefinition(m.OldSection, m.OldKey)));
 
         /// <summary>Whether a settings file still has any of 0.1.0's section headers.</summary>
         internal static bool HasOldSections(string text)
@@ -179,7 +190,7 @@ namespace Minimap
             int moved = Apply(orphans, warnings);
             foreach (string w in warnings)
                 Plugin.Log?.LogWarning(w);
-            Plugin.Log?.LogInfo($"Moved {moved} {(moved == 1 ? "setting" : "settings")} from Minimap 0.1.0 to their new sections and names. The old settings are {where}.");
+            Plugin.Log?.LogInfo($"Moved {moved} {(moved == 1 ? "setting" : "settings")} from an earlier Minimap version to their new sections and names. The old settings are {where}.");
             return true;
         }
 

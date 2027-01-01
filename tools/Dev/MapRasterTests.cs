@@ -28,6 +28,13 @@ namespace Minimap.Dev
             return output;
         }
 
+        private static bool SameBytes(byte[] a, byte[] b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+
         private static int Brightness(Color32 c) => c.r + c.g + c.b;
         private static bool Same(Color32 a, Color32 b) => a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 
@@ -128,6 +135,41 @@ namespace Minimap.Dev
             Color32 plainFairway = Palette.ForLayer(TerrainLayer.Fairway, false);
             Check(Brightness(boundedOut[6 * 20 + 10]) < Brightness(plainFairway) && Brightness(boundedOut[5 * 20 + 10]) <= Brightness(plainFairway) + 1f,
                 "no white line at the edge: just inside it the ground is shaded darker");
+
+            // EdgeShade: the band's darkening factor (x255), 255 elsewhere, null without the boundary shadow
+            Color32[] offOut = Compose(bounded, Plain);
+            Check(bounded.EdgeShade == null, "no boundary shadow: EdgeShade is null");
+            Compose(bounded, withBoundary);
+            byte[] shade = (byte[])bounded.EdgeShade.Clone();
+            Check(shade.Length == 20 * 20 && shade[10 * 20 + 10] == 255 && shade[0] == 255, "EdgeShade is Width x Rows and 255 away from the edge");
+            int banded = 0, wrong = 0;
+            for (int i = 0; i < boundedOut.Length; i++)
+            {
+                if (shade[i] < 255) banded++;
+                // inside the band the drawn picture is the boundary-off picture times the shade
+                if (shade[i] < 255 && Math.Abs(boundedOut[i].g - offOut[i].g * shade[i] / 255f) > 1.5f) wrong++;
+                if (shade[i] == 255 && Math.Abs(boundedOut[i].g - offOut[i].g) > 1) wrong++;
+            }
+            Check(banded > 0 && wrong == 0, $"EdgeShade matches the darkening the drawn map applies (band pixels {banded}, mismatches {wrong})");
+            Check(shade[6 * 20 + 10] < 255 && shade[5 * 20 + 10] <= shade[6 * 20 + 10], "the band is darkest at the edge");
+
+            // in-place recolour keeps EdgeShade equal to a full compose
+            MapRaster Wavy()
+            {
+                MapRaster m = Flat(30, 30, TerrainLayer.Fairway);
+                for (int j = 0; j < m.Height.Length; j++) m.Height[j] = (j % 30) * 0.2f;
+                m.DrawBoundary(new List<Vector2> { new Vector2(3, 3), new Vector2(27, 3), new Vector2(27, 27), new Vector2(3, 27), new Vector2(3, 3) });
+                return m;
+            }
+            MapStyle low = Plain; low.Boundary = true; low.WaterHeight = 1f;
+            MapStyle high = low; high.WaterHeight = 3f;
+            MapRaster patched = Wavy();
+            Color32[] patchedOut = Compose(patched, low);
+            bool canPatch = patched.CanRecolourInPlace(high, patchedOut);
+            int turned = canPatch ? patched.RecolourInPlace(high, patchedOut, null) : -1;
+            MapRaster fullRaster = Wavy();
+            Compose(fullRaster, high);
+            Check(canPatch && turned > 0 && SameBytes(patched.EdgeShade, fullRaster.EdgeShade), $"in-place recolour keeps EdgeShade equal to a full compose (in place {canPatch}, turned {turned})");
 
             // Unsampled pixels (no terrain) are out of bounds.
             MapRaster holey = Flat(4, 4, TerrainLayer.Fairway);

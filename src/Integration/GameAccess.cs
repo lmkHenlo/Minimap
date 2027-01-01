@@ -53,7 +53,12 @@ namespace Minimap
         internal const string HudHookFeature = "finding the game's wind readout without searching the scene";
         internal const string AimLineFeature = "the watched player's aim line";
         internal const string TypingFeature = "check that ignores the minimap's keys while the chat or dev console is open";
+        internal const string CoverFeature = "trees and structures on the map";
         internal const string FullMapZoomFeature = "pausing swing pitch and gamepad look while the full map is up";
+        internal const string SceneRenderFeature = "real trees and structures, and the satellite style";
+        internal const string MovingLavaFeature = "smooth rising and falling lava in the Drawn and Satellite styles";
+
+        internal const string CacheRunFeature = "saving every hole's map ahead of time";
 
         /// <summary>The game's pitch check, a compiler-named local function of PlayerInput.Update (its number changes between builds).</summary>
         internal const string CanChangePitchPrefix = "<Update>g__CanChangePitch|";
@@ -120,6 +125,41 @@ namespace Minimap
             new Need("Checkpoint", "OnDestroy", Kind.Method, PlaceHooksFeature),
             new Need("JumpPad", "Awake", Kind.Method, PlaceHooksFeature),
             new Need("JumpPad", "OnDestroy", Kind.Method, PlaceHooksFeature),
+            new Need("GameManager", "LayerSettings", Kind.Property, CoverFeature),
+            new Need("LayerSettings", "FoliageMask", Kind.Property, CoverFeature),
+            new Need("LayerSettings", "ExplosionOccludersMask", Kind.Property, CoverFeature),
+            new Need("LayerSettings", "TerrainMask", Kind.Property, CoverFeature),
+            new Need("LayerSettings", "TerrainAdditionLayer", Kind.Property, CoverFeature),
+            new Need("Foliage", null, Kind.Type, CoverFeature),
+            new Need("GameManager", "LayerSettings", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "StationaryBallLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "DynamicBallLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "HittablesLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "GolfCartPassengersLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "ElectromagnetShieldLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "PlayerLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "GolfCartLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "VfxLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "ItemsLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "IceBlockLayer", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "TrafficVehiclesMask", Kind.Property, SceneRenderFeature),
+            new Need("LayerSettings", "TerrainMask", Kind.Property, SceneRenderFeature),
+            new Need("LevelHazardHeightController", null, Kind.Type, MovingLavaFeature),
+            new Need("LevelHazardHeightController", "HazardType", Kind.Property, MovingLavaFeature),
+            new Need("LevelHazardHeightController", "TargetHeight", Kind.Property, MovingLavaFeature),
+            new Need("LevelHazardHeightController", "TryGetMaxHeight", Kind.Method, MovingLavaFeature),
+            new Need("CourseManager", "ServerSetCourse", Kind.Method, CacheRunFeature),
+            new Need("CourseManager", "StartCourse", Kind.Method, CacheRunFeature),
+            new Need("CourseManager", "SkipHole", Kind.Method, CacheRunFeature),
+            new Need("CourseManager", "EndCourse", Kind.Method, CacheRunFeature),
+            new Need("CourseManager", "CurrentHoleCourseIndex", Kind.Property, CacheRunFeature),
+            new Need("CourseManager", "CurrentHoleGlobalIndex", Kind.Property, CacheRunFeature),
+            new Need("MatchSetupMenu", "RandomCourseData", Kind.Property, CacheRunFeature),
+            new Need("CourseData", "OverrideHoles", Kind.Method, CacheRunFeature),
+            new Need("HoleData", "Difficulty", Kind.Property, CacheRunFeature),
+            new Need("HoleData", "GlobalIndex", Kind.Property, CacheRunFeature),
+            new Need("BNetworkManager", "IsChangingSceneOrShuttingDown", Kind.Property, CacheRunFeature),
+            new Need("PauseMenu", "IsPaused", Kind.Property, CacheRunFeature),
         };
 
         private static readonly List<string> _missing = new List<string>();

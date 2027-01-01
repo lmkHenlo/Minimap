@@ -22,6 +22,16 @@ namespace Minimap.Dev
             Check(!bad.Run(report) && runs == before && reports == 1 && resets == 1, "an off step never runs or reports again");
             Check(good.Run(report) && good.Run(report) && !good.Off, "a step that works keeps running");
 
+            // A list runs every step it holds, in order (Dec 21: steps picked by number left new ones out).
+            string order = "";
+            bool ready = false;
+            var list = new[] { new GuardedStep("a", () => order += "a"), new GuardedStep("b", () => order += "b").When(() => ready),
+                               new GuardedStep("c", () => { order += "c"; throw new Exception("c"); }), new GuardedStep("d", () => order += "d") };
+            GuardedStep.RunAll(list, _ => { });
+            ready = true;
+            GuardedStep.RunAll(list, _ => { });
+            Check(order == "acdabd", "steps: all of a list run, those with a condition while it holds, a failed one no more");
+
             var badReset = new GuardedStep("layout editing", () => throw new Exception("a"), () => throw new Exception("b"));
             Check(!badReset.Run(report) && badReset.Off && reports == 3, "a clean-up that also throws is reported, not thrown");
         }

@@ -49,13 +49,14 @@ namespace Minimap
         private int ByDistance(TileKey a, TileKey b) =>
             (TileRect(a).center - _sortCentre).sqrMagnitude.CompareTo((TileRect(b).center - _sortCentre).sqrMagnitude);
 
-        internal TileGrid(Rect extent, float metresPerPixel, int tilePx = DefaultTilePx)
+        /// <param name="canopy">Leaves are shown: the apron also covers the canopy's softening.</param>
+        internal TileGrid(Rect extent, float metresPerPixel, bool canopy, int tilePx = DefaultTilePx)
         {
             Extent = extent;
             MetresPerPixel = metresPerPixel;
             TilePx = tilePx;
             TileMetres = tilePx * metresPerPixel;
-            Apron = MapRaster.ReachPixels(metresPerPixel) + 1;
+            Apron = MapRaster.ReachPixels(metresPerPixel, canopy) + 1;
             Columns = Mathf.Max(1, Mathf.CeilToInt(extent.width / TileMetres - 1e-4f));
             Rows = Mathf.Max(1, Mathf.CeilToInt(extent.height / TileMetres - 1e-4f));
         }
@@ -72,6 +73,12 @@ namespace Minimap
             float level = Mathf.Pow(2f, Mathf.Round(Mathf.Log(closestMetres / viewPx / MapDetail.Supersample, 2f)));
             return Mathf.Max(level, FinestLevel);
         }
+
+        /// <summary>
+        /// While the whole-hole map is being built, tiles keep showing only if the grid belongs to the hole being
+        /// built (rising water); a new hole's build shows none of the last hole's tiles.
+        /// </summary>
+        internal static bool ShowWhileBuilding(int gridGeneration, int holeGeneration) => gridGeneration == holeGeneration;
 
         /// <summary>
         /// The full map's tiles are built at its closest zoom's detail. They are worth building only once the view
@@ -114,10 +121,13 @@ namespace Minimap
         }
 
         /// <summary>A raster over samples kept from an earlier build of the same tile.</summary>
-        internal MapRaster NewRaster(TileKey key, byte[] layer, float[] height)
+        internal MapRaster NewRaster(TileKey key, byte[] layer, float[] height) => NewRaster(key, layer, height, null, null);
+
+        /// <summary>A raster over samples and cover (trees and structures; null if none) kept from an earlier build of the same tile.</summary>
+        internal MapRaster NewRaster(TileKey key, byte[] layer, float[] height, byte[] cover, byte[] coverTop)
         {
             int size = TilePx + 2 * Apron;
-            return new MapRaster(size, size, MetresPerPixel, RasterOrigin(key), layer, height);
+            return new MapRaster(size, size, MetresPerPixel, RasterOrigin(key), layer, height, cover, coverTop);
         }
 
         private Vector2 RasterOrigin(TileKey key) => TileRect(key).min - new Vector2(Apron, Apron) * MetresPerPixel;

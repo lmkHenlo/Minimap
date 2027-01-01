@@ -1,11 +1,11 @@
 # Minimap
 
+[![license](https://img.shields.io/badge/license-MIT--0-blue.svg?style=flat-square)](https://github.com/lmkHenlo/Minimap/blob/main/LICENSE)
 [![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](https://github.com/lmkHenlo/Minimap/blob/main/LICENSE)
 
 See the whole hole at a glance: a Super Battle Golf minimap with every player, your ball and where your shot lands.
 
-Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.0-850. It runs only on your own game. It sends nothing over the network, and it works in any lobby, whether or not anyone else has it. Drag it anywhere, resize it, or hold a key for a full map of the hole.
+Minimap is a BepInEx 5 mod for Super Battle Golf 1.5.1-868. It runs only on your own game. It sends nothing over the network, and it works in any lobby, whether or not anyone else has it. (One optional feature, saving every hole's map ahead of time, uses the game's own host controls, and only in a lobby with nobody else in it.) Drag it anywhere, resize it, or hold a key for a full map of the hole.
 
 ## Table of Contents
 
@@ -27,12 +27,18 @@ It is a [BepInEx 5](https://github.com/BepInEx/BepInEx) plugin and patches the g
 The minimap shows:
 
 - **The hole.** A flat, stylised map of the current hole: fairway, green, rough, sand, paths, roads, ice and snow, plus water or lava at its current level, with hill shading and the edge of the playable area. Each hole's map is built from the game's own terrain data the first time you play it, a little each frame, and saved so it loads at once next time.
+- **Three map styles.** Press **F6** (`MapStyleKey`) to step through them, or set `MapStyle` in `4. Map`:
+  - **Drawn** (the default): the drawn map with the game's own trees and structures seen from above, with their shadows, laid over it.
+  - **Satellite**: the hole as it looks from above, scenery, water and the land beyond the playable area included.
+  - **Plain**: the drawn map alone, as in 0.1.0.
+
+  The overhead views are rendered with the game's own models under a fixed light (turned down a little on bright snow), so the map looks the same whatever the time of day or weather. On a night hole Drawn darkens the trees and structures to match the map, and Satellite stays daylit. Players, balls, carts, item boxes, effects and the hole's beam are left out. If rendering isn't available, the map falls back to the plain drawn map and the log says so once. `ShowTreeShapes` and `ShowStructureShapes` add a simpler drawing of trees and structures from sampled shapes; they are off by default, and the map styles are the usual way to see them. Inside the playable area, roofs, ceilings and high overhangs are cut away so you see the ground below them; bridges and platforms you can walk onto stay, and so do domes, towers and anything else that covers little ground. Where giant trees hide much of a hole, they are cut off below their leaves over the playable area, and a soft shade shows how far they reach. Rising and falling lava is drawn at its real level every frame, in every style and zoomed in close.
 - **You.** A white notched arrow that points where you are looking.
 - **Other players.** Teammates appear as red or blue triangles and stay on the map's edge when far away. Opponents appear as smaller grey triangles that fade with distance. Other players' balls can be switched on.
 - **Your ball.** A ring that pulses while the ball is moving, and stays on the map's edge when it is off the map.
 - **The flag and tee.** The hole is a white disc with a flag on it; the tee is a tee peg.
 - **The shot line (optional, off by default: `ShowShotLine`).** While you are lined up at your ball, a line shows where the ball lands at every power from none to full, coloured by the ground it lands on. Water, lava and out of bounds have their own colours. The line comes from the same prediction the game uses for the coloured bands on its power bar, so it updates at once when you change club, pitch, aim or form. A tick marks the power that reaches the flag.
-- **The reach area (optional, off by default: `ShowReachArea`).** When you are away from your ball and it has stopped, a shaded area shows how far it can go at full power in every direction, tinted by where it would land.
+- **The reach area (optional, off by default: `ShowReachArea`).** Once your ball has stopped and you are not lined up at it, a shaded area shows how far it can go at full power in every direction, tinted by where it would land.
 - **An info strip.** It shows the distance to the pin, the wind's direction and speed, and the carry (or, for putts, the roll) of the shot you are lining up. It uses the game's own HUD font, and the wind is a small copy of the game's wind badge (same colours, turned to match the map).
 
 By default the map turns with the camera, so the way you look is always up. It can be switched to north-up. With the shot line switched on, the map zooms out while you are lined up so the whole line fits, then eases back.
@@ -98,11 +104,15 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 3. Layout | Aspect | 1.3333 | Width divided by height: 1.33 is 4:3, 1 is square, 0.75 is taller than wide. |
 | 3. Layout | Opacity | 0.9 | How solid the minimap is: 1 is fully solid, 0.2 is faint. |
 | 3. Layout | ResetLayout | false | Set to true to put the minimap back in its default place and height; it turns itself off. |
+| 4. Map | MapStyle | Drawn | `Drawn`: the drawn map (ground colours, water, hillshade) with the game's real trees and structures seen from above. `Satellite`: the hole as seen from above. `Plain`: the drawn map only. Changes at once. |
+| 4. Map | MapStyleKey | F6 | Key that steps the map style Drawn, Satellite, Plain. Empty means no key. |
 | 4. Map | RotateWithCamera | true | Turn the map with the camera; off keeps north up. |
 | 4. Map | ZoomMetres | 160 | Metres of the hole shown from top to bottom (60–600), whatever `Units` is set to. |
 | 4. Map | AutoZoomWhileAiming | true | Zoom out while lined up so the whole shot line fits. Needs `ShowShotLine`. |
-| 4. Map | Hillshade | true | Shade slopes. Applies from the next hole. |
-| 4. Map | ShowBoundary | true | Shade a narrow band (about 2 m) just inside the edge of the playable area. Applies from the next hole. |
+| 4. Map | Hillshade | true | Shade slopes so hills and dips show. Drawn and Plain only; Satellite ignores it. Applies from the next hole. |
+| 4. Map | ShowBoundary | true | Shade a narrow band (about 2 m) just inside the edge of the playable area. Shows in all three styles. Applies from the next hole. |
+| 4. Map | ShowTreeShapes | false | Simpler drawing of trees, bushes and plants from sampled shapes; MapStyle is the usual way to see them (Drawn already shows the real ones). Shows in Drawn and Plain. Applies from the next hole. |
+| 4. Map | ShowStructureShapes | false | Simpler drawing of buildings, rocks, tree trunks and bridges from sampled shapes; MapStyle is the usual way to see them (Drawn already shows the real ones). Shows in Drawn and Plain. Applies from the next hole. |
 | 5. Markers | ShowOwnBall | true | Show your ball. |
 | 5. Markers | ShowOtherPlayers | true | Show other players. Off also hides their balls. |
 | 5. Markers | TeammatesOnly | false | In team matches, show only teammates and their balls; other matches show everyone. Needs `ShowOtherPlayers`. |
@@ -115,14 +125,15 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 5. Markers | BlueTeamColour | 3E8EECFF | Colour of the blue team's markers and balls (RRGGBBAA; transparency is ignored). |
 | 6. Shot Line | ShowShotLine | false | Show the shot line while lined up. The carry readout under the map works either way. |
 | 6. Shot Line | ShowFlagTick | true | Mark the power that reaches the flag on the shot line. Needs `ShowShotLine`. |
-| 6. Shot Line | ShowReachArea | false | Show the reach area when you are away from your ball and it has stopped. |
+| 6. Shot Line | ShowReachArea | false | Show the reach area once your ball has stopped and you are not lined up at it. |
 | 6. Shot Line | ReachAreaDirections | 32 | Directions the reach area is worked out in (8–64). More is smoother but takes more work. |
 | 7. Info Strip | ShowDistanceToPin, ShowWind, ShowCarry | true | What the strip under the map shows. |
 | 7. Info Strip | Units | Metres | `Metres` (wind in km/h) or `Yards` (wind in mph). |
 | 8. Map Building | MapDetailOverride | 0 | Map sharpness in metres of ground per map pixel. 0 = automatic (matched to the screen height; changing the zoom or minimap size never rebuilds saved maps). 0.1–2 fixes it. Applies from the next hole. |
 | 8. Map Building | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map. Higher builds it sooner but can stutter. Detail tiles use at most a quarter of each frame, up to this. |
-| 8. Map Building | WaterStepMetres | 0.05 | How far water and lava move before the map is recoloured (0.01–1 m). Smaller follows the shoreline more closely. |
-| 9. Troubleshooting | ClearMapCache | false | Set to true to delete the saved maps; it turns itself off. |
+| 8. Map Building | CacheAllHoles | false | Set to true to save every hole's map ahead of time (see [Saving every hole ahead of time](#saving-every-hole-ahead-of-time)). It turns itself off again. |
+| 8. Map Building | WaterStepMetres | 0.05 | How far water and lava move before the map is recoloured (0.01–1 m), on holes where they can't be drawn live. Smaller follows the shoreline more closely. |
+| 9. Troubleshooting | ClearMapCache | false | Set to true to delete the saved maps and overhead renders; it turns itself off. |
 | 9. Troubleshooting | DebugDumpKey | (none) | Key that saves the current map as a PNG and logs a shot-line check. |
 | 9. Troubleshooting | LogTimings | false | Write timing lines to the log (slow steps, long frames, map uploads, following the water), for troubleshooting stutter. |
 
@@ -130,12 +141,25 @@ Saved maps are kept in `BepInEx/cache/lmkHenlo-Minimap/`. When the minimap is la
 tiles are built for the area in view over the whole-hole map (nearest first, after the whole-hole map is done); they are
 saved in `BepInEx/cache/lmkHenlo-Minimap/tiles/`, which is kept under 256 MB by deleting the least recently used tiles.
 
+The overhead renders for Drawn and Satellite are saved too, so a hole you have played loads at once: whole-hole renders (for the first water level the hole gets renders at) in `BepInEx/cache/lmkHenlo-Minimap/renders/` (kept under 1 GB) and tile renders with the tiles. `ClearMapCache` deletes them with the saved maps.
+
+### Saving every hole ahead of time
+
+Each hole's map is built and saved the first time you play it. To have them all ready instead:
+
+1. Set `CacheAllHoles` to true.
+2. Host a lobby by yourself and stay on the driving range.
+
+After a 10-second countdown the game goes through every hole that isn't saved yet, moves on as soon as each is saved, and comes back to the driving range. A line at the top of the screen shows how far it is and about how long is left. No hole is finished, so nothing is scored or won, and your course choices stay as they were.
+
+**Backspace** stops it, and so does going back to the driving range from the menu. If someone joins the lobby it stops and brings everyone back to the range. Holes saved so far are kept, and the next run skips them. Saved maps belong to one game version, map detail and set of map settings; after a change to any of those, run it again. All the holes together take roughly 350 MB (at 1440p).
+
 ## Limitations
 
 - **Wind is not included.** The shot line and the reach area use the game's own prediction, which, like the power bar, leaves out wind. Use the wind badge to judge it.
 - **Full swings show where the ball first lands, not where it stops.** Bounces and roll after landing are not predicted. Putts show where the ball stops.
 - **Only the ground is tested along the flight.** Trees, props and buildings in the ball's path are not, so a shot can clip something the line passes over.
-- **Free-standing props and trees are not on the map.** The map is built from terrain data. Roads, paths and building footprints the terrain marks are shown; other objects are not.
+- **Some objects are not on the map.** Trees and solid structures are drawn (see above), but networked or moving things (traffic, carts, item boxes, jump pads, checkpoints, swinging hazards) are not part of the overhead view; item boxes, jump pads and checkpoints have their own markers.
 - **The reach area goes beyond what the base game shows.** The game itself never shows how far your ball can go in every direction. It is off by default; switch it on with `ShowReachArea`.
 - Not supported: VR, dragging with a gamepad (set the position in the config instead), and the effect of items on shots.
 
@@ -145,7 +169,7 @@ saved in `BepInEx/cache/lmkHenlo-Minimap/tiles/`, which is kept under 256 MB by 
 
 ## Contributing
 
-Ask questions and report bugs in [GitHub Issues](https://github.com/lmkHenlo/Minimap/issues). Pull requests are welcome. Before opening one, make sure the unit tests pass and the member check below finds everything. The mod must stay client-only: it may never send anything over the network.
+Ask questions and report bugs in [GitHub Issues](https://github.com/lmkHenlo/Minimap/issues). Pull requests are welcome. Before opening one, make sure the unit tests pass and the member check below finds everything. The mod must stay client-only: it may never send anything over the network. The one exception is `CacheAllHoles`, which uses the game's own host controls and only with nobody else in the lobby.
 
 ### Building
 
@@ -164,4 +188,4 @@ Ask questions and report bugs in [GitHub Issues](https://github.com/lmkHenlo/Min
 
 ## License
 
-[MIT](https://github.com/lmkHenlo/Minimap/blob/main/LICENSE) © 2026 lmkHenlo
+[MIT-0](https://github.com/lmkHenlo/Minimap/blob/main/LICENSE) © 2026 lmkHenlo

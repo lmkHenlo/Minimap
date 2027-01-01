@@ -1,3 +1,4 @@
+using System;
 using BepInEx.Configuration;
 using UnityEngine;
 
@@ -25,6 +26,14 @@ namespace Minimap
         internal static ConfigEntry<bool> Enabled;
         internal static ConfigEntry<string> ToggleKey;
         internal static ConfigEntry<string> EditLayoutKey;
+        internal static ConfigEntry<string> MapStyleKey;
+        /// <summary>How the map is drawn (config key "MapStyle"; the name avoids the <see cref="MapStyle"/> struct).</summary>
+        internal static ConfigEntry<MapView> MapStyleChoice;
+        /// <summary>Raised when the map style changes, from the style key or a config editor.</summary>
+        internal static event Action MapStyleChanged;
+
+        /// <summary>Drops every <see cref="MapStyleChanged"/> listener (when the plugin is unloaded).</summary>
+        internal static void ClearListeners() => MapStyleChanged = null;
 
         internal static ConfigEntry<string> FullMapKey;
         internal static ConfigEntry<string> FullMapButton;
@@ -43,6 +52,8 @@ namespace Minimap
         internal static ConfigEntry<bool> AutoZoomWhileAiming;
         internal static ConfigEntry<bool> Hillshade;
         internal static ConfigEntry<bool> ShowBoundary;
+        internal static ConfigEntry<bool> ShowTreeShapes;
+        internal static ConfigEntry<bool> ShowStructureShapes;
 
         internal static ConfigEntry<bool> ShowOwnBall;
         internal static ConfigEntry<bool> ShowOtherPlayers;
@@ -66,6 +77,7 @@ namespace Minimap
         internal static ConfigEntry<DistanceUnit> Units;
 
         internal static ConfigEntry<float> MapDetailOverride;
+        internal static ConfigEntry<bool> CacheAllHoles;
         internal static ConfigEntry<float> MapBudgetMs;
         internal static ConfigEntry<float> WaterStepMetres;
 
@@ -125,6 +137,12 @@ namespace Minimap
             ResetLayout = BindOne(SectionLayout, "ResetLayout", false,
                 "Set to true to put the minimap back in its default place and height. It turns itself off again.");
 
+            MapStyleChoice = BindOne(SectionMap, "MapStyle", MapView.Drawn,
+                "How the map is drawn, and it changes at once. Drawn: the drawn map (ground colours, water, hillshade) with the real trees and structures seen from above. " +
+                "Satellite: the hole as seen from above. Plain: the drawn map only. MapStyleKey steps through them.");
+            MapStyleChoice.SettingChanged += (_, __) => MapStyleChanged?.Invoke();
+            MapStyleKey = BindOne(SectionMap, "MapStyleKey", "F6",
+                "Key that steps through the map styles (Drawn, Satellite, Plain). Empty turns it off. " + KeyNames);
             RotateWithCamera = BindOne(SectionMap, "RotateWithCamera", true,
                 "Turn the map with the camera so the way you look is always up. Off keeps north up.");
             ZoomMetres = BindOne(SectionMap, "ZoomMetres", 160f,
@@ -133,9 +151,13 @@ namespace Minimap
             AutoZoomWhileAiming = BindOne(SectionMap, "AutoZoomWhileAiming", true,
                 "Zoom out while you are lined up at your ball so the whole shot line fits. Needs ShowShotLine.");
             Hillshade = BindOne(SectionMap, "Hillshade", true,
-                "Shade slopes so hills and dips show on the map. Applies from the next hole.");
+                "Shade slopes so hills and dips show on the map. Shows in Drawn and Plain only; Satellite ignores it. Applies from the next hole.");
             ShowBoundary = BindOne(SectionMap, "ShowBoundary", true,
-                "Shade a narrow band (about 2 m) just inside the edge of the playable area. Applies from the next hole.");
+                "Shade a narrow band (about 2 m) just inside the edge of the playable area. Shows in all three styles. Applies from the next hole.");
+            ShowTreeShapes = BindOne(SectionMap, "ShowTreeShapes", false,
+                "Simpler drawing of trees, bushes and plants from sampled shapes; MapStyle is the usual way to see them (Drawn already shows the real ones). Shows in Drawn and Plain. Applies from the next hole.");
+            ShowStructureShapes = BindOne(SectionMap, "ShowStructureShapes", false,
+                "Simpler drawing of buildings, rocks, tree trunks and bridges from sampled shapes; MapStyle is the usual way to see them (Drawn already shows the real ones). Shows in Drawn and Plain. Applies from the next hole.");
 
             ShowOwnBall = BindOne(SectionMarkers, "ShowOwnBall", true,
                 "Show your own ball.");
@@ -163,7 +185,7 @@ namespace Minimap
             ShowFlagTick = BindOne(SectionShotLine, "ShowFlagTick", true,
                 "Mark the power that reaches the flag on the shot line. Needs ShowShotLine.");
             ShowReachArea = BindOne(SectionShotLine, "ShowReachArea", false,
-                "While you are away from your ball and it has stopped, show how far it can go at full power in every direction.");
+                "Once your ball has stopped and you are not lined up at it, show how far it can go at full power in every direction.");
             ReachAreaDirections = BindOne(SectionShotLine, "ReachAreaDirections", 32,
                 "How many directions the reach area is worked out in. More gives a smoother outline but takes more work.",
                 new AcceptableValueRange<int>(8, 64));
@@ -173,7 +195,7 @@ namespace Minimap
             ShowWind = BindOne(SectionInfoStrip, "ShowWind", true,
                 "Show the wind direction and speed under the map.");
             ShowCarry = BindOne(SectionInfoStrip, "ShowCarry", true,
-                "While you are lined up, show under the map how far your shot will carry at full power, or at the power you are charging (ROLL for putts).");
+                "While you are lined up, show under the map how far your shot will carry at full power, or at the power you are charging. On the putter it shows ROLL: how far the ball rolls.");
             Units = BindOne(SectionInfoStrip, "Units", DistanceUnit.Metres,
                 "Units for the distances and wind under the map: Metres shows wind in km/h, Yards in mph.");
 
@@ -184,13 +206,17 @@ namespace Minimap
             MapBudgetMs = BindOne(SectionMapBuilding, "MapBudgetMs", 2f,
                 "Milliseconds per frame spent building a new hole's map. Higher builds it sooner but can cause stutter.",
                 new AcceptableValueRange<float>(0.5f, 8f));
+            CacheAllHoles = BindOne(SectionMapBuilding, "CacheAllHoles", false,
+                "Set to true to save every hole's map ahead of time, so none has to be built while you play. Host a lobby by yourself and stay on the driving range: " +
+                "after a 10-second countdown the game goes through every hole that isn't saved yet and comes back. Backspace stops it, and so does anyone joining. " +
+                "It turns itself off again.");
             WaterStepMetres = BindOne(SectionMapBuilding, "WaterStepMetres", 0.05f,
-                "How far rising or falling water and lava move, in metres, before the map is recoloured. " +
+                "How far rising or falling water and lava move, in metres, before the map is recoloured, on holes where they can't be drawn live. " +
                 "Smaller follows the shoreline more closely but recolours more often.",
                 new AcceptableValueRange<float>(0.01f, 1f));
 
             ClearMapCache = BindOne(SectionTroubleshooting, "ClearMapCache", false,
-                "Set to true to delete the saved hole maps, so each hole's map is built again. It turns itself off again.");
+                "Set to true to delete the saved hole maps and overhead renders, so each hole's map is built again. It turns itself off again.");
             DebugDumpKey = BindOne(SectionTroubleshooting, "DebugDumpKey", "",
                 "Key that saves the current map to a PNG and writes shot checks to the log. " + KeyNames);
             LogTimings = BindOne(SectionTroubleshooting, "LogTimings", false,

@@ -21,7 +21,10 @@ namespace Minimap
         internal static Vector3 Cup { get; private set; }
         internal static Vector3? Tee { get; private set; }
         internal static Rect BoundsWorld { get; private set; }
-        internal static IReadOnlyList<IReadOnlyList<Vector2>> Polygons => _polygons;
+        /// <summary>The playable outline as the map shows it: without the long thin tails a few holes have.</summary>
+        internal static IReadOnlyList<IReadOnlyList<Vector2>> Polygons => _shown;
+        /// <summary>The playable outline exactly as the game has it, for telling what is in bounds.</summary>
+        internal static IReadOnlyList<IReadOnlyList<Vector2>> InBounds => _polygons;
         internal static float WaterHeight { get; private set; }
         internal static OutOfBoundsHazard WaterType { get; private set; }
         /// <summary>Separate pools of water or lava with their own levels (the game's secondary hazards).</summary>
@@ -39,6 +42,7 @@ namespace Minimap
         internal static event Action WaterChanged;
 
         private static readonly List<IReadOnlyList<Vector2>> _polygons = new List<IReadOnlyList<Vector2>>();
+        private static readonly List<IReadOnlyList<Vector2>> _shown = new List<IReadOnlyList<Vector2>>();
         private static readonly List<WaterPool> _pools = new List<WaterPool>();
         private static float _nextWaterCheck;
         private static float _holeSince;
@@ -99,6 +103,7 @@ namespace Minimap
         private static void Refresh()
         {
             _polygons.Clear();
+            _shown.Clear();
             _pools.Clear();
             BoundsReady = false;
             Tee = null;
@@ -138,6 +143,29 @@ namespace Minimap
                 if (LevelMoved(_pools[i].Height, list[i].worldHeight, step))
                     return true;
             return false;
+        }
+
+        /// <summary>The main level right now.</summary>
+        internal static float LiveWaterHeight => MainOutOfBoundsHazard.Height;
+
+        /// <summary>The levels right now, not as last checked (cheap enough for every frame).</summary>
+        internal static void ReadLevels(LavaLevels into)
+        {
+            into.Main = MainOutOfBoundsHazard.Height;
+            for (int i = 0; i < into.Pools.Length && i < _pools.Count; i++)
+                into.Pools[i] = _pools[i].Height;
+            if (into.Pools.Length > 0 && GameAccess.FeatureWorks(GameAccess.PoolsFeature))
+                ReadPoolHeights(into.Pools);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void ReadPoolHeights(float[] into)
+        {
+            NativeList<BoundsManager.SecondaryOutOfBoundsHazardInstance> list = BoundsManager.SecondaryOutOfBoundsHazardInstances;
+            if (!list.IsCreated || list.Length != into.Length)
+                return;
+            for (int i = 0; i < into.Length; i++)
+                into[i] = list[i].worldHeight;
         }
 
         private static int PoolCount()
@@ -202,6 +230,10 @@ namespace Minimap
             if (!curves.IsCreated || !starts.IsCreated || curves.Length == 0 || starts.Length == 0)
                 return false;
             _polygons.Clear();
+            _shown.Clear();
+            var keep = new List<Vector2> { new Vector2(Cup.x, Cup.z) };
+            if (Tee.HasValue)
+                keep.Add(new Vector2(Tee.Value.x, Tee.Value.z));
             for (int g = 0; g < starts.Length; g++)
             {
                 int from = starts[g];
@@ -219,6 +251,7 @@ namespace Minimap
                 {
                     points.Add(points[0]);
                     _polygons.Add(points);
+                    _shown.Add(HoleOutline.WithoutTails(points, keep));
                 }
             }
             return _polygons.Count > 0;
@@ -229,7 +262,7 @@ namespace Minimap
             if (_polygons.Count == 0)
                 return new Rect(Cup.x - FallbackHalfSize, Cup.z - FallbackHalfSize, 2f * FallbackHalfSize, 2f * FallbackHalfSize);
             float minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue;
-            foreach (IReadOnlyList<Vector2> polygon in _polygons)
+            foreach (IReadOnlyList<Vector2> polygon in _shown)
             foreach (Vector2 p in polygon)
             {
                 minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x);

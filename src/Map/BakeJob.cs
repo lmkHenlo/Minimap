@@ -24,6 +24,8 @@ namespace Minimap
         private readonly Func<bool> _stillValid;
         private readonly bool _buildMips;
         private readonly BakeBuffers _buffers;
+        private readonly ICoverPass _cover;
+        private readonly bool _fullCompose;
 
         private volatile bool _cancelled;
         private volatile bool _workerDone;
@@ -55,8 +57,11 @@ namespace Minimap
         /// <param name="buffers">Arrays from a finished job of the same size to fill again, instead of allocating.</param>
         internal BakeJob(int generation, MapRaster raster, Func<int, int, (byte layer, float height)> sample,
                          MapStyle style, IReadOnlyList<IReadOnlyList<Vector2>> polygons, Func<bool> stillValid = null,
-                         bool buildMips = false, BakeBuffers buffers = null)
+                         bool buildMips = false, BakeBuffers buffers = null,
+                         ICoverPass cover = null, bool fullCompose = false)
         {
+            _cover = cover;
+            _fullCompose = fullCompose;
             _stillValid = stillValid;
             Generation = generation;
             Raster = raster;
@@ -81,7 +86,11 @@ namespace Minimap
             }
         }
 
-        internal void Cancel() => _cancelled = true;
+        internal void Cancel()
+        {
+            _cancelled = true;
+            _cover?.Cancel();
+        }
 
         /// <summary>Cancels when the hole or its terrain has gone (checked on the main thread, each step).</summary>
         private bool Gone()
@@ -126,6 +135,30 @@ namespace Minimap
             }
 
             if (Gone()) yield break;
+            if (_cover != null)
+            {
+                // The foreach disposes the pass's steps if this enumerator is disposed early.
+                foreach (bool _ in _cover.Steps(budget, budgetMs))
+                {
+                    if (Gone())
+                    {
+                        _cover.Cancel();
+                        yield break;
+                    }
+                    yield return true;
+                }
+                if (_cover.Error != null)
+                {
+                    Error = _cover.Error;
+                    yield break;
+                }
+                if (Gone())
+                {
+                    _cover.Cancel();
+                    yield break;
+                }
+            }
+
             foreach (bool _ in RunOnWorker(Compose))
                 yield return true;
             if (Gone() || Error != null) yield break;
@@ -204,7 +237,7 @@ namespace Minimap
         {
             int n = Raster.Width * Raster.Rows;
             Color32[] shown = _buffers?.Output;
-            if (_sample == null && shown != null && shown.Length == n && Raster.CanRecolourInPlace(_style, shown))
+            if (_sample == null && !_fullCompose && shown != null && shown.Length == n && Raster.CanRecolourInPlace(_style, shown))
             {
                 int changed = Raster.RecolourInPlace(_style, shown, () => _cancelled);
                 if (changed < 0)
@@ -264,6 +297,7 @@ namespace Minimap
     internal static class MipChain
     {
         private const int BlockShift = 5; // 32 px blocks
+        internal const int BlockSize = 1 << BlockShift;
 
         internal static int BlocksAcross(int size) => (size + (1 << BlockShift) - 1) >> BlockShift;
 

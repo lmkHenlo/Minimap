@@ -8,7 +8,7 @@ Install for testing: build with `pwsh ./build.ps1 -BepInExCore "<r2modman profil
 
 ## Task 1: Loads
 
-- [ ] `LogOutput.log` shows `Minimap 0.1.1 loaded.` and no `Not found in this version of the game` lines.
+- [ ] `LogOutput.log` shows `Minimap 0.2.0 loaded.` and no `Not found in this version of the game` lines.
 - [ ] `BepInEx/config/com.lmkhenlo.minimap.cfg` exists with the defaults (EditLayoutKey = F7, Units = Metres, ShowShotLine = false, ShowReachArea = false).
 - [ ] With the defaults, no shot line or reach area appears, the map does not zoom out while lined up, and CARRY (or ROLL) still shows under the map while lined up. Switch `ShowShotLine` and `ShowReachArea` on for the shot line and reach area checks below.
 
@@ -35,7 +35,7 @@ Set `9. Troubleshooting > DebugDumpKey` (for example `F9`) before the session.
 - [ ] Full map, zoomed in a few ticks (not all the way): no `Detail tiles` building and no frame-rate drop; the whole-hole map shows. Zoomed all the way in: sharp tiles come in over a few seconds with only a small frame-rate dip (about a fifth at high frame rates).
 - [ ] With the large, close-zoomed minimap, open and close the full map and zoom it in several times: each `Detail tiles ... at N m/px` line shows once per level on a hole (not on every switch), and switching back shows the tiles at once without a hitch.
 - [ ] Moving across the hole: new tiles appear ahead without hitches; frame time stays steady while tiles are built (record in `docs/perf.md`).
-- [ ] On a lava or rising-water hole, tiles keep showing while the level rises and are replaced with the new level shortly after.
+- [ ] On a lava or rising-water hole, tiles keep showing while the level rises, with the lava at its real level over them.
 - [ ] Revisiting a hole: tiles in view appear almost at once (loaded from `BepInEx/cache/lmkHenlo-Minimap/tiles/`).
 - [ ] The log's `Building the map ... at N m/px` matches about (ZoomMetres / minimap height in screen pixels / 2), rounded to 0.05, unless the hole is too big for 4096 px. Record first-visit build times in `docs/perf.md`: about 4x the old ones is expected.
 - [ ] At the default zoom, the map looks crisper than before (thin paths and shorelines clean, no shimmer when turning), and no detail tiles are needed unless you zoom in past the setting.
@@ -90,6 +90,7 @@ With `DebugDumpKey` set:
 
 - [ ] Line up at your ball and press the debug key: the log's `Shot check: largest difference` is 0.05 m or less, for a full swing and for a putt, on 3 holes.
 - [ ] Walk away from your ball once it has stopped: the reach area appears around it, tinted by where full power lands.
+- [ ] With `ShowShotLine` and `ShowCarry` both off, line up at the resting ball: the reach area hides, and comes back when you let go of aim.
 - [ ] The log shows one `Reach area: 32 directions in N ms` line per change (new ball spot, pitch, club), not every frame, and N is under 2 ms. If it is not, set the `ReachAreaDirections` default to 16 and note it in the CHANGELOG.
 - [ ] Frame time with the reach area showing and hidden differs by less than 0.1 ms.
 
@@ -108,10 +109,10 @@ With `DebugDumpKey` set:
 - [ ] The wind reads like the game's own (`29 km/h`); with Units = Yards it reads in mph.
 - [ ] While spectating after finishing a hole, PIN shows the distance from the player being watched (not a huge number).
 - [ ] The strip under the map shows PIN, the wind badge and speed, and CARRY (or ROLL for putts) while lined up; at the bottom edge of the screen it moves above the map.
-- [ ] On a lava or rising-water hole (Gatehouse): the map recolours as the level rises with no `Slow step` over 8 ms and no visible hitch; the map's water stays in step with the game's.
-- [ ] Rising lava: the map's lava edge creeps smoothly (no jumps of several pixels) and keeps up with the game within a fraction of a second. When you leave the hole, the log says `Followed the water on ...: N recolours; upload X ms on average, Y ms at most`; note X and Y in `docs/perf.md` (under about 5 ms expected for 1-3 MP maps).
+- [ ] On a lava or rising-water hole (Gatehouse): the map follows the level as it rises with no `Slow step` over 8 ms and no visible hitch; the map's water stays in step with the game's.
+- [ ] (Only where the lava is not drawn live, so not in the usual case.) Rising lava: the map's lava edge creeps smoothly (no jumps of several pixels) and keeps up with the game within a fraction of a second. When you leave the hole, the log says `Followed the water on ...: N recolours; upload X ms on average, Y ms at most`; note X and Y in `docs/perf.md` (under about 5 ms expected for 1-3 MP maps).
 - [ ] Lava hole (Gatehouse), first visit: once the lava rises, the log says `Saved the terrain samples for Gatehouse...` once. Second visit: `map from cache (Gatehouse, ..., with samples)`, and the map follows the lava as it rises, with no `Slow step`.
-- [ ] Rising lava, shoreline-only: when you leave the hole, the log says `Followed the water on ...: N recolours (M shoreline-only)` with M = N - 1 or close to it, and the colouring average far below the earlier 374 ms (Zig Zag) and 655 ms (No Man's Land). The lava edge looks the same as before (soft shoreline, hill shading intact), with no blocky patches or seams where it has crept.
+- [ ] (Only where the lava is not drawn live, so not in the usual case.) Rising lava, shoreline-only: when you leave the hole, the log says `Followed the water on ...: N recolours (M shoreline-only)` with M = N - 1 or close to it, and the colouring average far below the earlier 374 ms (Zig Zag) and 655 ms (No Man's Land). The lava edge looks the same as before (soft shoreline, hill shading intact), with no blocky patches or seams where it has crept.
 - [ ] A hole saved before this build (no samples): when its level first moves, the log says `The water level moved on ...: rebuilding its saved map to follow it.`; the old map stays on screen until the new one replaces it.
 - [ ] Second visit to a hole: the log says `map from cache (...)` without "read on the main thread", the map is the right way up and matches the first visit, and no `Slow step` over about 15 ms comes from loading it. If the log says `Saved maps will be read on the main thread`, send the reason it gives.
 - [ ] Loading into a match: no freeze when the minimap first appears (its icons may pop in a moment later). Send the log lines starting `Slow step:` or `Long frame:` from the first minute.
@@ -129,8 +130,8 @@ With `DebugDumpKey` set:
 - [ ] Spectate a player: the minimap centres on them (the white arrow, pointing the way they face), their ball is shown, PIN is their distance, and they aren't drawn a second time. Switch to another player: the map jumps to them. Watching the hole overview: the map follows the camera, no arrow.
 - [ ] An opponent uses a smoke bomb: their marker disappears while they are invisible and comes back after. A teammate who uses one in a team game stays on the map. Spectating a smoke-bombed player still shows them.
 - [ ] Load into a match: the log says `Slow step: creating the minimap: ...` (if any part is over 8 ms) at start-up, not when you spawn into the first hole. Any `Long frame` line where the minimap used over 8 ms lists its parts; send those lines.
-- [ ] Pool holes (Jacuzzi, Courtyard, Brimstone): the `Followed the water on ...` line's colouring average is far below the earlier 691-972 ms, and the pools still fill and drain correctly on the map.
-- [ ] Any lava hole: the colouring average is far below 180 ms (No Man's Land at 0.25 m/px), and the lava edge looks the same as before.
+- [ ] (Only where the lava is not drawn live, so not in the usual case.) Pool holes (Jacuzzi, Courtyard, Brimstone): the `Followed the water on ...` line's colouring average is far below the earlier 691-972 ms, and the pools still fill and drain correctly on the map.
+- [ ] (Only where the lava is not drawn live.) Any lava hole: the colouring average is far below 180 ms (No Man's Land at 0.25 m/px), and the lava edge looks the same as before.
 - [ ] Zoom in and out with the mouse wheel in edit mode (F7), or resize the minimap: on the next hole the log says `map from cache`, not `Building the map`.
 - [ ] Loading a hole: no `Slow step: building or loading the hole map` over 8 ms; the map appears a few frames after the hole loads. The log never says `Uploading the map in pieces failed`.
 - [ ] Rising lava: the edge still creeps smoothly, with no flicker, stale stripes or patches. Alt-tab out and back mid-hole: the map is still there (or the log says it was uploaded again).
@@ -158,7 +159,7 @@ With `DebugDumpKey` set:
 - [ ] Quit to the menu during a hole's overview (while its map is building). Later, play that hole again: the map is complete, with no grey band.
 - [ ] Hit a shot: the reach area hides while the ball flies and comes back around the ball where it stops.
 
-## Typing (0.1.1)
+## Typing (0.2.0)
 
 - [ ] Open the text chat and type a message with a C in it (and F7, if you can): the full map does not open, layout editing does not start, and the chat gets every letter. Send it: C opens the full map again.
 - [ ] With `FullMapMode = Toggle`, open the full map, then open the chat: the map stays open, and the mouse wheel does not zoom it while you type. Close the chat: the wheel zooms again.
@@ -168,7 +169,7 @@ With `DebugDumpKey` set:
 - [ ] After typing in a BepInEx config editor and closing it, press F7 to edit the layout, then F7 again: editing ends.
 - [ ] `LogOutput.log` has no `The minimap's keys can't check` lines.
 
-## Settings (0.1.1)
+## Settings (0.2.0)
 
 - [ ] Start the game with a 0.1.0 settings file that has some changed values (layout, `FullMapMode`, `ShowRibbon = true`, `ZoomMeters`). The log says `Moved N settings from Minimap 0.1.0 ...` (40 when the team colours were empty, 42 when both were set); every value is the same under its new section and name (`ShowShotLine`, `ZoomMetres`); `com.lmkhenlo.minimap.cfg.bak` holds the old file.
 - [ ] Restart: no `Moved` line, and the `.bak` file is unchanged.
@@ -176,3 +177,92 @@ With `DebugDumpKey` set:
 - [ ] `TeammatesOnly = true` in a match without teams: other players and their balls still show.
 - [ ] The file has sections `[1. General]` to `[9. Troubleshooting]` in that order, and no old sections (`[General]`, `[Advanced]` ...).
 - [ ] In an in-game config editor, the Minimap sections are in the same order as the file, and so are the settings inside each; the team colours show a colour picker.
+
+## Map styles (0.2.0)
+
+- [ ] F6 steps Drawn, Satellite, Plain and back to Drawn; the style you left it on is still there after a restart. With `MapStyleKey` empty, F6 does nothing; `MapStyle` in a config editor still switches it.
+- [ ] Drawn with the defaults: real trees and structures with shadows, and no sampled shapes (`ShowTreeShapes` / `ShowStructureShapes` are off).
+- [ ] Satellite matches the scenery, water and the land beyond the boundary included; the boundary band shows only with `ShowBoundary`.
+- [ ] Plain looks the same as 0.1.0.
+- [ ] The look is the same at any time of day, in any weather, and on a night hole (Drawn objects darkened to match the map; Satellite stays daylit).
+- [ ] Zoomed in on Drawn and Satellite, the tiles are sharp and match the whole-hole map.
+- [ ] Roofs: on Arena and Pendulum, Satellite and Drawn show the ground below the ceiling, lava included, with the floor drawn everywhere (no flat red or single-colour patches, no pieces of ceiling left inside the opening); on Brimstone, the ground below the castle spans and rock arches. The log says `Looking under the roofs on ...` once a hole, with how much of the map is covered.
+- [ ] Bridges and raised platforms you play on still show, on every course, and buildings, trees and rocks in the open look as before. No visible rim where a roof was cut; walls, towers and cliffs past the boundary are whole.
+- [ ] The log says `Rising and falling lava is drawn on the graphics card.` once a session. (If it says it can't be, the overhead styles wait until the lava rests, and Plain follows it in steps.)
+- [ ] Moving lava (Pendulum, the lava islands): in all three styles the shoreline moves smoothly up and down and matches the game; towers and rocks that stand above it stay. With `LogTimings`, no long frames when it starts, moves or stops, and no `Map uploaded` lines while it moves.
+- [ ] Moving lava zoomed in close: the sharp tiles stay while the lava moves over them, with no tile showing an old level, and none are made again when it stops.
+- [ ] Pendulum in Satellite: no speckled lava on the rock at the map's lower right, outside the playable area; on Brimstone, none on the tower roofs and cliffs past the boundary.
+- [ ] No Man's Land: the lava moves live in Satellite and Drawn, and the log has no `can't be followed` line (before Dec 21's fix its lava could not be rendered on its own).
+- [ ] F6 on a lava hole: each style replaces the last one whole (no strips of both), with its lava in place from its first frame.
+- [ ] First visit in Satellite: the overhead view shows a second or two after the hole loads, before `Map built in ...`, and the plain map is never seen on the way. First visit in Drawn: the first map seen already has its trees and structures.
+- [ ] Alt-tab out and back on a lava hole (or change the resolution): the map and its lava come back.
+- [ ] Satellite tile edges: no visible seams in shadows or detail at the closest zoom.
+- [ ] Zoomed in close on Drawn/Satellite: tiles fill in reasonably quickly; panning back over seen areas is quick.
+- [ ] The render comes out the right way up (north at the top, matches the drawn map).
+- [ ] Rising water or lava on a hole covers what it rises over, trees included, without another render.
+- [ ] Change hole while a render is in progress: the new hole never shows the old hole's trees.
+- [ ] No players, balls, carts, item boxes, effects or the hole beam in the renders.
+- [ ] The log has one `Rendered the overhead view in N ms (main thread M ms; ...)` line per hole; record both numbers in `docs/perf.md`.
+- [ ] The renders' readback colours match the spike's images.
+- [ ] After a restart, a hole played with Drawn or Satellite loads its saved render at once (no new `Rendered the overhead view` line), and a file in `renders/` was written for it (the mod's own PNG writer; check no `Could not save the map render` warning).
+- [ ] With `DetailTiles` off, the `renders/` folder still stays under 1 GB (a `Deleted N old saved map files from renders.` line once it is full).
+- [ ] Rising water on a hole adds no new file to `renders/` (only the hole's first level is saved).
+- [ ] If a render for a new water level fails, the map falls back to the drawn picture rather than showing the old water.
+
+
+## Overhead views after the saved-map audit (0.2.0)
+
+- [ ] Drawn on desert and snow holes: trees, rocks and buildings are solid, with nothing of the drawn map showing through them, and their shadows are an even, soft darkening of the drawn ground with no mowing stripes in them.
+- [ ] Drawn, rocks standing in water: no blue speckles around them.
+- [ ] Magmaw, Archway, Uptown: where a roof is cut, the ground keeps its colour right up to the edge, which follows the roof and has no steps. Under it there are no shadows, and on holes mostly in the open it is a little darker.
+- [ ] Downhill, Snow 4, Snow 15: no pale or shadowless patches in the open.
+- [ ] Domes, towers, pillars, mushrooms, desert trees, huts and hollow rocks are whole, not cut open.
+- [ ] Arena in Satellite: the lava around the platform is whole, with no straight-edged patch of bare ground or paler lava. The same on Chain Reaction, around the platforms. On holes whose lava moves, the `Looking under the roofs on ...` line says how high it gets, and every cut is at least 4 m above that.
+- [ ] Sky Lane: the office building beside the road keeps its roof (there is no ground under it to show).
+- [ ] Timber and Tree House: the whole hole shows, green and fairway included, with the lower trunks standing and a soft shade where the leaves are; the trees outside the playable area are whole. The log says `Giant trees on ...: the view is opened under them.` for these two holes only.
+- [ ] No loose dark spots on the water away from what casts a shadow.
+- [ ] Snow 4 in Satellite: slopes and tracks show in the snow, and the log says `... is bright: its overhead view is lit at N%.`
+- [ ] Detour and No Man's Land fill the full map, with the cup and tee in view and nothing playable left out.
+- [ ] A ball in the strip left off those two maps still counts as in bounds for the reach area.
+- [ ] After saving every hole, `renders/` has one file per hole, volcanic ones included.
+- [ ] No hitch when a hole's first overhead view is made (`LogTimings` on: no `Slow step` from the renders), and the memory used comes back down afterwards.
+
+## Saving every hole (0.2.0)
+
+- [ ] `CacheAllHoles = true` in the main menu: a line at the top says to host a lobby by yourself; it goes away after 15 seconds and nothing else happens.
+- [ ] Hosting alone on the driving range: a 10-second countdown shows. Opening the menu holds it, Backspace cancels it, and the setting is false again.
+- [ ] The run goes through the holes without a hitch between them: each shows its fly-over, its map is saved, and the next loads. The line counts up, names the hole and gives a time left. Note the time for all holes and the memory used in `docs/perf.md`.
+- [ ] Backspace partway (also while a hole loads): back on the driving range, `Saving every hole stopped. N holes saved.` in the log and on screen. Turning it on again starts with the holes that are left.
+- [ ] At the end: back on the driving range, `Done. N holes saved.`; turned on once more it says every hole is saved already.
+- [ ] Someone joins partway: everyone is brought back to the driving range, and matches can be started as usual.
+- [ ] After a run, no stats, wins, bonus or achievements were gained, and the match setup shows the course and custom holes it showed before.
+- [ ] Afterwards any hole loads its map at once (`map from cache (...)`), with no `Building the map for` or `Rendered the overhead view` lines.
+
+## Trees and structures (0.2.0)
+
+This section applies only with `ShowTreeShapes` / `ShowStructureShapes` turned on (both are off by default; the map styles above replace them).
+
+Switch `9. Troubleshooting > LogTimings` on for the timing checks. Delete a hole's saved map, or play a hole for the first time, to see the first-visit steps.
+
+- [ ] Copse: forests are soft darker-green patches with gentle shading (no hexagons or blocky edges) and no trunk dots under dense canopy. Trunks outside dense canopy show as dots only in a close-up, and never look enlarged.
+- [ ] Beaches and rocky ground: no pebble confetti; big rocks stay as darker, desaturated ground colour with shaded edges.
+- [ ] Compare against the first playtest screenshot: trees and structures look like part of the painted map.
+- [ ] Crosswalk: barriers and sidewalks are tinted light stone across their whole surface (not just a thin ring at their edges), lampposts and poles are dots at any zoom (none showing through roofs or bridges above them), benches and short posts are gone, cranes and parked cars are a darker, desaturated version of the ground with shaded edges, and traffic is not drawn.
+- [ ] A lava hole: structures vanish exactly as the lava rises past their top; a structure standing in the lava or water but taller than it is still drawn.
+- [ ] A night hole: trees and structures use the night colours, like the ground.
+- [ ] Zoom in on a low wall or fence crossing a tile edge: it isn't cut off at the edge.
+- [ ] Small bushes and thin hedges soften away: decide whether that's the look you want.
+- [ ] Thin straight fences: do they look the same at every zoom? (Decide whether they should.)
+- [ ] `ShowTreeShapes = false`: after the next hole, canopies are gone and structures remain. `ShowStructureShapes = false`: after the next hole, structures, trunks, poles and raised pieces are gone and canopies remain. Each change rebuilds that hole's saved map once. With `ShowStructureShapes = false`, tree trunks and poles under a canopy show as canopy, not as bare-ground holes in it.
+- [ ] First visit to a hole: the ground map appears first, then trees and structures. The log says `Added trees and structures in N s (Scene).`, followed by `Map built in N s (Scene).` (or check that the saved map's file in `BepInEx/cache/lmkHenlo-Minimap/` is newer than the `Added trees and structures` line).
+- [ ] Second visit to the same hole: the map loads complete, with no `Added trees and structures` line.
+- [ ] A saved map from 0.1.0 is rebuilt once (first visit shows ground, then cover), then loads complete.
+- [ ] Item boxes, jump pads, checkpoints, the tee and the hole are not drawn as structures (non-networked markers need checking: no darker structure fill or dot under them). Traffic and carts are not drawn as structures either. An item box or cart under a tree leaves no square hole in the canopy.
+- [ ] Objects under a networked parent are not drawn as structures, and nothing is cleared wrongly around the tee or hole.
+- [ ] A ray that misses never shows a stale structure from elsewhere: on a big map, spot-check open ground next to structures.
+- [ ] A paused zoomed-in tile scan (zoom out mid-scan, or open the full map then close it) gives no job-safety or physics warnings in the log.
+- [ ] Change hole, or quit the game, during a scan: the log has no "leak" or "NativeArray" warnings.
+- [ ] A rebuild (moving water on a hole whose saved map has no samples) keeps trees and structures on screen until the new map is ready.
+- [ ] A fresh hole with moving water logs `Saved the terrain samples`, and the next visit recolours instead of rebuilding.
+- [ ] If the game's layers can't be read or the scan fails, the map is built without trees and structures and the log says so once (for missing layers: `Trees and structures are off: the game's layers couldn't be found.`).
+- [ ] No stutter while the cover pass runs: with `LogTimings` on, note `Added trees and structures` seconds per hole and check no frame goes over the budget while it runs. Record the numbers in `docs/perf.md`.

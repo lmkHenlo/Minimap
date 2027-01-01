@@ -11,9 +11,12 @@ namespace Minimap.Dev
         internal static int Run()
         {
             SettingsTests();
+            MapViewTests();
+            SceneImageTests();
             CarryOverTests();
             CoreTests();
             MapRasterTests();
+            MapCoverTests();
             SmoothMapTests();
             MapDetailTests();
             PinDistanceTests();
@@ -28,11 +31,14 @@ namespace Minimap.Dev
             ShotDisplayTests();
             BakeThreadTests();
             PngLoadTests();
+            RenderCacheTests();
+            CacheRunTests();
             SampleFileTests();
             WaterStepTests();
             ShorelineTests();
             SpectateTests();
             TeamColourTests();
+            CoverTests();
             FullMapTests();
             FullMapInputTests();
             FullMapZoomTests();
@@ -54,10 +60,21 @@ namespace Minimap.Dev
             FrameGateTests();
             GuardedStepTests();
             BakeFailureTests();
+            BakeCoverTests();
+            CoverLayersTests();
+            CoverSamplerTests();
+            CoverFilterTests();
             SaveFileTests();
             LevelSlotsTests();
             BadHeightTests();
             TileGateTests();
+            SceneRenderTests();
+            ComposeJobTests();
+            FinalFixTests();
+            AuditFixTests();
+            RoofTests();
+            OutlineTests();
+            MovingLavaTests();
 
             Console.WriteLine($"{_passed} passed, {_failed} failed");
             return _failed == 0 ? 0 : 1;
