@@ -43,6 +43,7 @@ namespace Minimap
         /// <summary>Readback errors in a session that turn the renders off; fewer only drop their pairs.</summary>
         internal const int MaxReadbackErrors = 3;
         /// <summary>Shade on the ground narrower than this (metres) is no shadow, nor are loose pieces smaller than this (square metres).</summary>
+        private const float ScanShare = 0.12f;
         private const float ThinnestShadow = 1.25f, LeastShadow = 6f;
 
         /// <summary>
@@ -276,8 +277,12 @@ namespace Minimap
             return true;
         }
 
-        /// <summary>Time per frame for the roof search: a little, since it comes on top of whatever else the map needs then.</summary>
-        internal static float ScanBudgetMs(float settingMs, bool hurrying) => Mathf.Max(0.5f, hurrying ? settingMs : settingMs * 0.25f);
+        /// <summary>
+        /// Time per frame for the roof search: a little, since it comes on top of whatever else the map needs then. The same
+        /// share of a frame at any frame rate, or the search would take four times as long at 60 fps as at 240.
+        /// </summary>
+        internal static float ScanBudgetMs(float settingMs, float frameMs, bool hurrying) =>
+            hurrying ? settingMs : Mathf.Clamp(frameMs * ScanShare, Mathf.Max(0.5f, settingMs * 0.25f), Mathf.Max(0.5f, settingMs));
 
         /// <summary>Whether this hole's roofs and light are known; steps the search for them until they are.</summary>
         private static bool HoleKnown()
@@ -303,7 +308,7 @@ namespace Minimap
             }
             if (!_roofs.Done)
             {
-                using (Hitches.Measure(Hitches.LookingUnderRoofs)) _roofs.Step(ScanBudgetMs(HoleCaching.BudgetMs, HoleCaching.Hurrying));
+                using (Hitches.Measure(Hitches.LookingUnderRoofs)) _roofs.Step(ScanBudgetMs(HoleCaching.BudgetMs, Time.unscaledDeltaTime * 1000f, HoleCaching.Hurrying));
                 if (!_roofs.Done)
                     return false;
                 if (_roofs.Error != null)

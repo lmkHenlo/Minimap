@@ -122,6 +122,23 @@ take to fill in.
 |---|---|---|---|---|---|
 | Driving range | — | 2554 x 2479 | 75 (request to readback, RTX 5080) | not measured yet | no long frame from the minimap; style switches upload in at most 0.6 ms per frame |
 
+### First visits at 60 fps (log Jan 1)
+
+Arena (3415 x 2847, Satellite, `MapBudgetMs` = 2), first visit, same PC:
+
+| | 240 fps | 60 fps |
+|---|---|---|
+| Looking under the roofs | 3.9 s | 9.8 s |
+| Overhead view rendered | 5.7 s | 12.4 s |
+| Drawn map built | 6.0 s | 5.4 s |
+| Minimap on the main thread, per frame | 0.17 ms | 0.81 ms |
+| Slowest 1% of frames | 5.9 ms | 18.7 ms |
+
+The roof search had 0.5 ms of every frame whatever the frame rate, so at 60 fps a quarter as much in a second. It now has
+12% of the frame, from a quarter of `MapBudgetMs` (0.5 ms, as before at 240 fps) up to all of it (2 ms at 60 fps). The
+search also waits for about 200 frames' worth of rays, which this doesn't change. Expected: about 8 s in all; not
+measured yet.
+
 ## Sampled trees and structures pass (ShowTreeShapes / ShowStructureShapes on; first visit, MapBudgetMs = 2)
 
 Fill in from the log line `Added trees and structures in N s (Scene).` on a hole's first visit (`LogTimings` on). The
