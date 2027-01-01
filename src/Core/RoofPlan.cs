@@ -161,7 +161,7 @@ namespace Minimap
         /// <paramref name="world"/>, bottom row first. The render shows just the picture's <paramref name="area"/>. Its ground
         /// (<see cref="SceneImage.Nothing"/> where there is none: left as it was) has no shadows, so it is shown a little darker where only parts of the hole are covered (<see cref="DimOf"/>).
         /// </summary>
-        internal void Blend(int index, Rect world, int w, int h, RectInt area, Color32[] cut, Color32[] into)
+        internal void Blend(int index, Rect world, int w, int h, RectInt area, BigArray<Color32> cut, BigArray<Color32> into)
         {
             if (cut.Length < area.width * area.height || into.Length != w * h || area.xMin < 0 || area.yMin < 0 || area.xMax > w || area.yMax > h)
                 throw new ArgumentException("The renders must fit together.");
@@ -489,7 +489,7 @@ namespace Minimap
         /// <paramref name="ends"/> (the tee, the cup) is under it. Nor is a roof with no ground to show under it, but for in
         /// a cave. Null when nothing is left to cut.
         /// </summary>
-        internal static RoofMap Refine(RoofMap plan, int w, int h, float pixel, Color32[][] over, IReadOnlyList<Vector2> ends = null, float leastArea = LeastOpening)
+        internal static RoofMap Refine(RoofMap plan, int w, int h, float pixel, BigArray<Color32>[] over, IReadOnlyList<Vector2> ends = null, float leastArea = LeastOpening)
         {
             int n = w * h;
             var cut = new BigArray<byte>(n);
@@ -702,7 +702,7 @@ namespace Minimap
         /// Makes each pixel's alpha say whether something broad is over it: not <see cref="SceneImage.Nothing"/>, and not only
         /// a cable or a pole. A pixel wider than what was seen, so that no rim is left.
         /// </summary>
-        private static void KeepBroad(Color32[] over, int n, int w)
+        private static void KeepBroad(BigArray<Color32> over, int n, int w)
         {
             for (int i = 0; i < n; i++)
             {

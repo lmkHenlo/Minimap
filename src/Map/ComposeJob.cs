@@ -16,11 +16,11 @@ namespace Minimap
         internal readonly MapView View;
         internal readonly int Width, Height;
 
-        private readonly Color32[] _drawn, _cutout, _satellite;
+        private readonly BigArray<Color32> _drawn, _cutout, _satellite;
         private readonly bool _night;
         private readonly BoundaryShape _shadeFrom;
-        private readonly Color32[] _reuseOutput;
-        private readonly Color32[][] _reuseMips;
+        private readonly BigArray<Color32> _reuseOutput;
+        private readonly BigArray<Color32>[] _reuseMips;
         private readonly bool _buildMips;
         private volatile bool _done;
         private volatile bool _cancelled;
@@ -31,14 +31,14 @@ namespace Minimap
         /// <summary>Why it failed (for example layers of different sizes), or null.</summary>
         internal Exception Error { get; private set; }
         /// <summary>The composed picture (Width x Height, bottom row first), or null if it failed or was cancelled.</summary>
-        internal Color32[] Output { get; private set; }
+        internal BigArray<Color32> Output { get; private set; }
         /// <summary>The smaller levels of <see cref="Output"/>, as <see cref="MipChain.Build"/> makes them (null when none were asked for).</summary>
-        internal Color32[][] Mips { get; private set; }
+        internal BigArray<Color32>[] Mips { get; private set; }
         /// <summary>The boundary shade the satellite picture used: the one given, or the one worked out from the boundary.</summary>
-        internal byte[] EdgeShade { get; private set; }
+        internal BigArray<byte> EdgeShade { get; private set; }
 
-        private ComposeJob(MapView view, int width, int height, Color32[] drawn, Color32[] cutout, bool night,
-                           Color32[] satellite, byte[] edgeShade, BoundaryShape shadeFrom, Color32[] reuseOutput, Color32[][] reuseMips,
+        private ComposeJob(MapView view, int width, int height, BigArray<Color32> drawn, BigArray<Color32> cutout, bool night,
+                           BigArray<Color32> satellite, BigArray<byte> edgeShade, BoundaryShape shadeFrom, BigArray<Color32> reuseOutput, BigArray<Color32>[] reuseMips,
                            bool buildMips)
         {
             _buildMips = buildMips;
@@ -63,9 +63,9 @@ namespace Minimap
         /// of the right sizes are filled instead of new ones. Without <paramref name="buildMips"/> no mipmaps are made
         /// (detail tiles: their texture makes its own).
         /// </summary>
-        internal static ComposeJob Start(MapView view, int width, int height, Color32[] drawn, Color32[] cutout, bool night,
-                                         Color32[] satellite, byte[] edgeShade, BoundaryShape shadeFrom = null,
-                                         Color32[] reuseOutput = null, Color32[][] reuseMips = null, bool buildMips = true)
+        internal static ComposeJob Start(MapView view, int width, int height, BigArray<Color32> drawn, BigArray<Color32> cutout, bool night,
+                                         BigArray<Color32> satellite, BigArray<byte> edgeShade, BoundaryShape shadeFrom = null,
+                                         BigArray<Color32> reuseOutput = null, BigArray<Color32>[] reuseMips = null, bool buildMips = true)
         {
             var job = new ComposeJob(view, width, height, drawn, cutout, night, satellite, edgeShade, shadeFrom, reuseOutput, reuseMips, buildMips);
             ThreadPool.QueueUserWorkItem(_ => job.Run());
@@ -81,7 +81,7 @@ namespace Minimap
             {
                 int n = Width * Height;
                 bool reuse = _reuseOutput != null && _reuseOutput.Length == n;
-                Color32[] output = reuse ? _reuseOutput : PictureArrays.Rent(n);
+                BigArray<Color32> output = reuse ? _reuseOutput : PictureArrays.Rent(n);
                 if (View == MapView.Satellite)
                 {
                     if (EdgeShade == null && _shadeFrom != null)
@@ -94,7 +94,7 @@ namespace Minimap
                     SceneImage.ComposeDrawn(_drawn, _cutout, _night, output);
                 if (_cancelled)
                     return;
-                Color32[][] mips = _buildMips ? MipChain.Build(output, Width, Height, _reuseMips) : null;
+                BigArray<Color32>[] mips = _buildMips ? MipChain.Build(output, Width, Height, _reuseMips) : null;
                 if (_cancelled)
                     return;
                 Mips = mips;
@@ -142,6 +142,6 @@ namespace Minimap
             }
         }
 
-        internal byte[] Shade() => MapRaster.BoundaryShadeFor(_width, _rows, _metresPerPixel, _origin, _polygons);
+        internal BigArray<byte> Shade() => MapRaster.BoundaryShadeFor(_width, _rows, _metresPerPixel, _origin, _polygons);
     }
 }

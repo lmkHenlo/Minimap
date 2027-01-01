@@ -22,17 +22,17 @@ namespace Minimap
         internal volatile bool Done, Failed;
         /// <summary>Its first render has been made.</summary>
         internal bool Begun;
-        internal Color32[] Picture;
+        internal BigArray<Color32> Picture;
         /// <summary>Asked for without the rising and falling lava (or water), which then comes alone in <see cref="Lava"/>.</summary>
         internal readonly bool Dry;
         /// <summary>A <see cref="Dry"/> pair that doesn't need the lava itself (detail tiles).</summary>
         internal readonly bool SkipLava;
         /// <summary>For a <see cref="Dry"/> pair: the lava's surface alone, seen through everything; alpha 0 where there is none.</summary>
-        internal Color32[] Lava;
+        internal BigArray<Color32> Lava;
         /// <summary>Pieces still to come (see <see cref="SceneRender"/>).</summary>
         internal int PartsLeft;
-        /// <summary>Main-thread time spent copying the renders out of their readbacks (ms), for the render time log line.</summary>
-        internal double ReadbackMs { get; private set; }
+        /// <summary>Main-thread time spent making the renders (ms), for the render time log line.</summary>
+        internal double MainMs { get; private set; }
 
         internal RenderPair(Rect world, int width, int height, int generation, int waterKey, bool dry = false, bool skipLava = false)
         {
@@ -47,13 +47,13 @@ namespace Minimap
 
         /// <summary>Why it failed, where that is worth telling; null otherwise.</summary>
         internal string Why { get; private set; }
-        private readonly List<(Color32[] picture, System.Action<Color32[]> put)> _underRoofs = new List<(Color32[], System.Action<Color32[]>)>();
+        private readonly List<(BigArray<Color32> picture, System.Action<BigArray<Color32>> put)> _underRoofs = new List<(BigArray<Color32>, System.Action<BigArray<Color32>>)>();
 
         /// <summary>
         /// Takes a finished piece, in any order and from any thread; the last one puts those under roofs into the whole
         /// (<paramref name="put"/>, with the piece's own picture then free again) and makes the pair done, unless it was dropped.
         /// </summary>
-        internal void Add(RenderPiece piece, Color32[] picture, System.Action<Color32[]> put)
+        internal void Add(RenderPiece piece, BigArray<Color32> picture, System.Action<BigArray<Color32>> put)
         {
             lock (_underRoofs)
             {
@@ -67,10 +67,10 @@ namespace Minimap
                     _underRoofs.Add((picture, put));
                 if (--PartsLeft > 0)
                     return;
-                Color32[] whole = Picture;
+                BigArray<Color32> whole = Picture;
                 if (whole == null)
                     return; // dropped this moment
-                foreach ((Color32[] under, System.Action<Color32[]> blend) in _underRoofs)
+                foreach ((BigArray<Color32> under, System.Action<BigArray<Color32>> blend) in _underRoofs)
                 {
                     blend(whole);
                     PictureArrays.Return(under);
@@ -91,7 +91,7 @@ namespace Minimap
             Lava = null;
         }
 
-        internal void AddReadbackMs(double ms) => ReadbackMs += ms;
+        internal void AddMainMs(double ms) => MainMs += ms;
 
         internal bool SameView(RenderPair other) =>
             Dry == other.Dry && World == other.World && Width == other.Width && Height == other.Height;

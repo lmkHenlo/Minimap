@@ -77,14 +77,14 @@ namespace Minimap
         /// Saves a hole's whole-map render on a worker, then prunes the render folder; the array must not change until it
         /// is done. Returns false (nothing saved) while an earlier save for the same hole is still running.
         /// </summary>
-        internal static bool SaveHole(string holeKey, string key, Color32[] picture, int width, int height) =>
+        internal static bool SaveHole(string holeKey, string key, BigArray<Color32> picture, int width, int height) =>
             SaveHoleTo(Folder, holeKey, key, picture, width, height, FolderLimitBytes);
 
         /// <summary>
         /// <see cref="SaveHole"/> into <paramref name="folder"/>: written as <see cref="PathIn"/>, then the folder is pruned to
         /// <paramref name="limitBytes"/> (skipped if a prune is already running; the next save tidies it).
         /// </summary>
-        internal static bool SaveHoleTo(string folder, string holeKey, string key, Color32[] picture, int width, int height, long limitBytes)
+        internal static bool SaveHoleTo(string folder, string holeKey, string key, BigArray<Color32> picture, int width, int height, long limitBytes)
         {
             lock (SavingHoles)
             {
@@ -103,10 +103,10 @@ namespace Minimap
         }
 
         /// <summary>Saves a render as one RGBA PNG, on a worker; the array must not change until it is done.</summary>
-        internal static void SaveTo(string path, Color32[] picture, int width, int height) =>
+        internal static void SaveTo(string path, BigArray<Color32> picture, int width, int height) =>
             Queue(path, picture, width, height, null);
 
-        private static bool Queue(string path, Color32[] picture, int width, int height, Action after)
+        private static bool Queue(string path, BigArray<Color32> picture, int width, int height, Action after)
         {
             if (picture == null || picture.Length != width * height)
             {
@@ -155,7 +155,7 @@ namespace Minimap
 
         internal bool Done => _done;
         internal bool Missing { get; private set; }
-        internal Color32[] Picture { get; private set; }
+        internal BigArray<Color32> Picture { get; private set; }
         /// <summary>Why it is <see cref="Missing"/> when the file was there but unusable; null for no file.</summary>
         internal string Error { get; private set; }
         internal readonly int Width, Height;
@@ -184,13 +184,16 @@ namespace Minimap
                     Missing = true;
                     return;
                 }
-                if (!PngDecoder.TryDecode(File.ReadAllBytes(_path), Width, Height, out Color32[] picture, out string why))
+                using (FileStream file = PngDecoder.Open(_path))
                 {
-                    Error = why;
-                    Missing = true;
-                    return;
+                    if (!PngDecoder.TryDecode(file, Width, Height, out BigArray<Color32> picture, out string why))
+                    {
+                        Error = why;
+                        Missing = true;
+                        return;
+                    }
+                    Picture = picture;
                 }
-                Picture = picture;
             }
             catch (Exception e)
             {

@@ -59,9 +59,9 @@ namespace Minimap.Dev
             Check(small.Mips != null && small.Mips.Length == 6, $"a 64 x 48 map has 6 smaller levels ({small.Mips?.Length})");
             Check(small.Mips != null && small.Mips[0].Length == 32 * 24 && small.Mips[4].Length == 2 * 1 && small.Mips[5].Length == 1,
                   "halving each time: 32 x 24 ... 2 x 1, 1 x 1");
-            Color32[] avg = MipChain.Build(new[] { new Color32(0, 0, 0, 255), new Color32(200, 100, 40, 255), new Color32(0, 0, 0, 255), new Color32(200, 100, 40, 255) }, 2, 2)[0];
+            BigArray<Color32> avg = MipChain.Build(new[] { new Color32(0, 0, 0, 255), new Color32(200, 100, 40, 255), new Color32(0, 0, 0, 255), new Color32(200, 100, 40, 255) }, 2, 2)[0];
             Check(avg.Length == 1 && avg[0].r == 100 && avg[0].g == 50 && avg[0].b == 20 && avg[0].a == 255, $"a level is the average of 2 x 2 pixels ({(avg.Length > 0 ? avg[0] : default)})");
-            Color32[][] odd = MipChain.Build(new Color32[3 * 1], 3, 1);
+            BigArray<Color32>[] odd = MipChain.Build(new Color32[3 * 1], 3, 1);
             Check(odd.Length == 1 && odd[0].Length == 1, "odd sizes round down (3 x 1 -> 1 x 1)");
 
             // Buffers from a finished recolour can be handed to the next one, so lava rising doesn't allocate.

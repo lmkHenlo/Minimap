@@ -49,7 +49,7 @@ namespace Minimap
         }
 
         /// <summary>Satellite: the render without lava, and the lava's own surface except where something stands out of it.</summary>
-        internal static void Satellite(Color32[] dry, bool[] stands, Color32[] lava, byte[] edgeShade, Color32[] ground, Color32[] over)
+        internal static void Satellite(BigArray<Color32> dry, BigArray<bool> stands, BigArray<Color32> lava, BigArray<byte> edgeShade, BigArray<Color32> ground, BigArray<Color32> over)
         {
             Check(dry.Length, stands.Length, lava.Length, edgeShade?.Length ?? dry.Length, ground.Length, over.Length);
             for (int i = 0; i < dry.Length; i++)
@@ -65,8 +65,8 @@ namespace Minimap
         /// Drawn: the drawn map without water and with water everywhere, each with the rendered objects over it, but not
         /// those under the lava. The lava is the rendered one when it is itself on one of the objects' layers.
         /// </summary>
-        internal static void Drawn(Color32[] drawnDry, Color32[] drawnWet, Color32[] dry, bool[] stands, Color32[] lava, bool lavaIsObject,
-                                   bool night, Color32[] ground, Color32[] over)
+        internal static void Drawn(BigArray<Color32> drawnDry, BigArray<Color32> drawnWet, BigArray<Color32> dry, BigArray<bool> stands, BigArray<Color32> lava, bool lavaIsObject,
+                                   bool night, BigArray<Color32> ground, BigArray<Color32> over)
         {
             Check(drawnDry.Length, drawnWet.Length, dry.Length, stands.Length, lava.Length, ground.Length, over.Length);
             for (int i = 0; i < dry.Length; i++)
@@ -103,15 +103,15 @@ namespace Minimap
         /// <paramref name="least"/> pixels are left out (specks where something dark hangs over dark ground), unless
         /// <paramref name="leastSure"/> of them are of the first kind.
         /// </summary>
-        internal static bool[] Standing(Color32[] dry, Color32[] atRest, bool[] under, int width, int least, int leastSure)
+        internal static BigArray<bool> Standing(BigArray<Color32> dry, BigArray<Color32> atRest, BigArray<bool> under, int width, int least, int leastSure)
         {
             Check(dry.Length, atRest.Length, under?.Length ?? dry.Length);
-            var stands = new bool[dry.Length];
+            var stands = BigArray<bool>.Unset(dry.Length);
             for (int i = 0; i < stands.Length; i++)
                 stands[i] = ((under != null && under[i]) || SceneImage.IsObject(dry[i])) && Difference(dry[i], atRest[i]) < SameLook;
-            var seen = new bool[stands.Length];
-            var open = new Stack<int>();
-            var small = new List<int>(); // the patch so far, while it may still prove too small
+            using var seen = new BigArray<bool>(stands.Length);
+            using var open = new BigList<int>();
+            using var small = new BigList<int>(); // the patch so far, while it may still prove too small
             for (int start = 0; start < stands.Length; start++)
             {
                 if (!stands[start] || seen[start])
@@ -132,8 +132,8 @@ namespace Minimap
                     if (i + width < stands.Length) Add(i + width);
                 }
                 if (count < least && sure < leastSure)
-                    foreach (int i in small)
-                        stands[i] = false;
+                    for (int k = 0; k < small.Count; k++)
+                        stands[small[k]] = false;
             }
             return stands;
 
@@ -141,7 +141,7 @@ namespace Minimap
             {
                 if (seen[j] || !stands[j]) return;
                 seen[j] = true;
-                open.Push(j);
+                open.Add(j);
             }
         }
 
@@ -168,9 +168,9 @@ namespace Minimap
         }
 
         /// <summary>Which pixels of a picture of <paramref name="world"/> have their ground below a level (none known counts as below).</summary>
-        internal bool[] Under(float level, Rect world, int width, int height)
+        internal BigArray<bool> Under(float level, Rect world, int width, int height)
         {
-            var under = new bool[width * height];
+            var under = BigArray<bool>.Unset(width * height);
             for (int y = 0; y < height; y++)
             {
                 int row = Mathf.Clamp(Mathf.FloorToInt((world.yMin + (y + 0.5f) * world.height / height - Origin.y) / Cell), 0, Rows - 1) * Columns;
@@ -188,8 +188,8 @@ namespace Minimap
         {
             int step = Math.Max(2, Mathf.CeilToInt(LeastCell / raster.MetresPerPixel - 0.01f));
             int w = raster.Width, h = raster.Rows, columns = (w + step - 1) / step, rows = (h + step - 1) / step;
-            byte[] layer = raster.Layer;
-            float[] height = raster.Height;
+            BigArray<byte> layer = raster.Layer;
+            BigArray<float> height = raster.Height;
             var cells = BigArray<float>.Unset(columns * rows);
             for (int y = 0; y < rows; y++)
             for (int x = 0; x < columns; x++)
@@ -222,9 +222,9 @@ namespace Minimap
         internal readonly Rect World;
         internal readonly float Reference;
         /// <summary>Each mip level's texels, four half floats each (only the last is used).</summary>
-        internal readonly ushort[][] Levels;
+        internal readonly BigArray<ushort>[] Levels;
 
-        private LavaDepth(int width, int height, Rect world, float reference, ushort[][] levels)
+        private LavaDepth(int width, int height, Rect world, float reference, BigArray<ushort>[] levels)
         {
             Width = width;
             Height = height;
@@ -237,7 +237,7 @@ namespace Minimap
         internal static LavaDepth Make(GroundGrid ground, float reference, IReadOnlyList<WaterPool> pools)
         {
             int w = ground.Columns, h = ground.Rows;
-            var depth = new float[w * h];
+            var depth = BigArray<float>.Unset(w * h);
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
@@ -256,24 +256,28 @@ namespace Minimap
                 depth[y * w + x] = d;
             }
 
-            var levels = new List<ushort[]>();
+            var levels = new List<BigArray<ushort>>();
             int lw = w, lh = h;
             while (true)
             {
-                var texels = new ushort[lw * lh * 4];
+                var texels = new BigArray<ushort>(lw * lh * 4);
                 for (int i = 0; i < lw * lh; i++)
                     texels[i * 4 + 3] = ToHalf(depth[i]);
                 levels.Add(texels);
                 if (lw == 1 && lh == 1)
+                {
+                    depth.Dispose();
                     break;
+                }
                 int nw = Math.Max(1, lw >> 1), nh = Math.Max(1, lh >> 1);
-                var next = new float[nw * nh];
+                var next = BigArray<float>.Unset(nw * nh);
                 for (int y = 0; y < nh; y++)
                 for (int x = 0; x < nw; x++)
                 {
                     int x0 = Math.Min(x * 2, lw - 1), x1 = Math.Min(x * 2 + 1, lw - 1), y0 = Math.Min(y * 2, lh - 1), y1 = Math.Min(y * 2 + 1, lh - 1);
                     next[y * nw + x] = (depth[y0 * lw + x0] + depth[y0 * lw + x1] + depth[y1 * lw + x0] + depth[y1 * lw + x1]) * 0.25f;
                 }
+                depth.Dispose();
                 depth = next;
                 lw = nw;
                 lh = nh;

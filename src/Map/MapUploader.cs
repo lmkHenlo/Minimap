@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -18,8 +20,8 @@ namespace Minimap
 
         private readonly Queue<UploadBand> _queue = new Queue<UploadBand>();
         private readonly List<Staging> _staging = new List<Staging>();
-        private Color32[] _pixels;
-        private Color32[][] _mips;
+        private BigArray<Color32> _pixels;
+        private BigArray<Color32>[] _mips;
         private int _width, _height;
         private RenderTexture _target;
         private bool _intoShown;
@@ -27,7 +29,6 @@ namespace Minimap
         private sealed class Staging
         {
             internal Texture2D Texture;
-            internal Color32[] Data;
             internal int LastFrame = -10;
         }
 
@@ -57,7 +58,7 @@ namespace Minimap
         /// Starts uploading a map. With <paramref name="into"/> (the shown texture, same size) and changed blocks,
         /// only those bands are copied into it; otherwise a new texture is filled with everything.
         /// </summary>
-        internal void Begin(Color32[] pixels, Color32[][] mips, int width, int height, RenderTexture into, bool[] dirty, bool quiet = false)
+        internal void Begin(BigArray<Color32> pixels, BigArray<Color32>[] mips, int width, int height, RenderTexture into, bool[] dirty, bool quiet = false)
         {
             Cancel();
             _pixels = pixels;
@@ -162,18 +163,38 @@ namespace Minimap
             if (pieces.Count == 0)
                 return;
             Staging s = AtlasFor(UploadPlan.AtlasRows(rows));
+            // Straight into the texture's own memory: nothing is made for it.
+            Span<Color32> atlas = PixelsOf<Color32>(s.Texture, 0);
             foreach (UploadPiece p in pieces)
             {
                 UploadBand b = p.Band;
-                Color32[] src = b.Level == 0 ? _pixels : _mips[b.Level - 1];
+                BigArray<Color32> src = b.Level == 0 ? _pixels : _mips[b.Level - 1];
                 int lw = UploadPlan.LevelSize(_width, b.Level);
                 for (int y = 0; y < b.Height; y++)
-                    Array.Copy(src, (b.Y + y) * lw + b.X, s.Data, (p.AtlasY + y) * AtlasWidth + p.AtlasX, b.Width);
+                    src.Span.Slice((b.Y + y) * lw + b.X, b.Width).CopyTo(atlas.Slice((p.AtlasY + y) * AtlasWidth + p.AtlasX, b.Width));
             }
-            s.Texture.SetPixelData(s.Data, 0);
+            GC.KeepAlive(_pixels);
+            GC.KeepAlive(_mips);
             s.Texture.Apply(false, false);
             foreach (UploadPiece p in pieces)
                 Graphics.CopyTexture(s.Texture, 0, 0, p.AtlasX, p.AtlasY, p.Band.Width, p.Band.Height, _target, 0, p.Band.Level, p.Band.X, p.Band.Y);
+        }
+
+        /// <summary>A texture's own memory for one of its levels.</summary>
+        private static unsafe Span<T> PixelsOf<T>(Texture2D texture, int level) where T : unmanaged
+        {
+            NativeArray<T> pixels = texture.GetPixelData<T>(level);
+            return new Span<T>(NativeArrayUnsafeUtility.GetUnsafePtr(pixels), pixels.Length);
+        }
+
+        /// <summary>Fills a level of a texture (the caller then applies it).</summary>
+        internal static void Put<T>(Texture2D texture, int level, BigArray<T> from) where T : unmanaged
+        {
+            Span<T> pixels = PixelsOf<T>(texture, level);
+            if (pixels.Length != from.Length)
+                throw new ArgumentException("The pixels must fill the level.");
+            from.Span.CopyTo(pixels);
+            GC.KeepAlive(from);
         }
 
         /// <summary>
@@ -192,7 +213,6 @@ namespace Minimap
             var made = new Staging
             {
                 Texture = new Texture2D(AtlasWidth, height, GraphicsFormat.R8G8B8A8_SRGB, TextureCreationFlags.None) { hideFlags = HideFlags.HideAndDontSave },
-                Data = new Color32[AtlasWidth * height],
                 LastFrame = frame,
             };
             _staging.Add(made);

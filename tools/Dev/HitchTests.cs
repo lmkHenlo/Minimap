@@ -11,7 +11,7 @@ namespace Minimap.Dev
             Check(!Hitches.ShouldLog(true, Hitches.MaxReports), "and never more than the session's limit");
 
             // The icons' pixels are a pure function, so they can be drawn on a worker thread.
-            Color32[] you = Sprites.IconPixels(Icon.You, 16);
+            BigArray<Color32> you = Sprites.IconPixels(Icon.You, 16);
             Check(you.Length == 256, $"16 px icon has 256 pixels ({you.Length})");
             Color32 middle = you[8 * 16 + 8], corner = you[0];
             Check(middle.a == 255 && middle.r > 240, $"the arrow's middle is solid white ({middle})");

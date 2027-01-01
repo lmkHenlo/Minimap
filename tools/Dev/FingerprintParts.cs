@@ -4,9 +4,9 @@ namespace Minimap.Dev
 {
     internal static partial class Tests
     {
-        private static Color32[] NewPicture(int n) => new Color32[n];
+        private static BigArray<Color32> NewPicture(int n) => new Color32[n];
 
-        private static void BigOrNot(string at, int w, int h, Color32[] made, Color32[] lit, Color32[] ground)
+        private static void BigOrNot(string at, int w, int h, BigArray<Color32> made, BigArray<Color32> lit, BigArray<Color32> ground)
         {
             int n = w * h;
             var output = NewPicture(n);
@@ -39,9 +39,9 @@ namespace Minimap.Dev
             }
         }
 
-        private static Color32[][] MadeUpOver(int count, int w, int h)
+        private static BigArray<Color32>[] MadeUpOver(int count, int w, int h)
         {
-            var over = new Color32[count][];
+            var over = new BigArray<Color32>[count];
             for (int k = 0; k < count; k++)
             {
                 int kk = k;

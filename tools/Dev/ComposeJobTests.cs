@@ -8,9 +8,9 @@ namespace Minimap.Dev
     /// <summary>The worker that composes a map style (and the one that makes the cut-out) gives what the pure functions give.</summary>
     internal static partial class Tests
     {
-        private static Color32[] Pattern(int n, int seed)
+        private static BigArray<Color32> Pattern(int n, int seed)
         {
-            var px = new Color32[n];
+            BigArray<Color32> px = new Color32[n];
             var rng = new System.Random(seed);
             for (int i = 0; i < n; i++)
                 px[i] = new Color32((byte)rng.Next(256), (byte)rng.Next(256), (byte)rng.Next(256), (byte)rng.Next(256));
@@ -24,7 +24,7 @@ namespace Minimap.Dev
             return done();
         }
 
-        private static bool SameImage(Color32[] a, Color32[] b)
+        private static bool SameImage(BigArray<Color32> a, BigArray<Color32> b)
         {
             if (a == null || b == null || a.Length != b.Length) return false;
             for (int i = 0; i < a.Length; i++)
@@ -32,7 +32,7 @@ namespace Minimap.Dev
             return true;
         }
 
-        private static bool SameMips(Color32[][] a, Color32[][] b)
+        private static bool SameMips(BigArray<Color32>[] a, BigArray<Color32>[] b)
         {
             if (a == null || b == null || a.Length != b.Length) return false;
             for (int k = 0; k < a.Length; k++)
@@ -43,7 +43,7 @@ namespace Minimap.Dev
         private static void ComposeJobTests()
         {
             const int w = 37, h = 21, n = w * h;
-            Color32[] drawn = Pattern(n, 1), cutout = Pattern(n, 2), satellite = Pattern(n, 3);
+            BigArray<Color32> drawn = Pattern(n, 1), cutout = Pattern(n, 2), satellite = Pattern(n, 3);
             var shade = new byte[n];
             var rng = new System.Random(4);
             for (int i = 0; i < n; i++) shade[i] = (byte)rng.Next(256);
@@ -51,7 +51,7 @@ namespace Minimap.Dev
             // DrawnStyle
             foreach (bool night in new[] { false, true })
             {
-                var expected = new Color32[n];
+                BigArray<Color32> expected = new Color32[n];
                 SceneImage.ComposeDrawn(drawn, cutout, night, expected);
                 ComposeJob job = ComposeJob.Start(MapView.Drawn, w, h, drawn, cutout, night, satellite, shade);
                 Check(Wait(() => job.Done) && job.Error == null, $"compose job (drawn, night {night}) finishes without error");
@@ -60,9 +60,9 @@ namespace Minimap.Dev
             }
 
             // SatelliteStyle, with and without the boundary shade
-            foreach (byte[] edge in new[] { shade, null })
+            foreach (BigArray<byte> edge in new BigArray<byte>[] { shade, null })
             {
-                var expected = new Color32[n];
+                BigArray<Color32> expected = new Color32[n];
                 SceneImage.ComposeSatellite(satellite, edge, expected);
                 ComposeJob job = ComposeJob.Start(MapView.Satellite, w, h, drawn, cutout, false, satellite, edge);
                 Check(Wait(() => job.Done) && job.Error == null, $"compose job (satellite, shade {edge != null}) finishes");
@@ -72,12 +72,12 @@ namespace Minimap.Dev
 
             // ReusesBuffers: arrays of the right size are filled again, not reallocated.
             {
-                var reuseOut = new Color32[n];
-                Color32[][] reuseMips = MipChain.Build(reuseOut, w, h);
+                BigArray<Color32> reuseOut = new Color32[n];
+                BigArray<Color32>[] reuseMips = MipChain.Build(reuseOut, w, h);
                 ComposeJob job = ComposeJob.Start(MapView.Drawn, w, h, drawn, cutout, false, satellite, null, null, reuseOut, reuseMips);
                 Check(Wait(() => job.Done) && ReferenceEquals(job.Output, reuseOut) && ReferenceEquals(job.Mips[0], reuseMips[0]),
                       "compose job fills the arrays it is given again");
-                var wrong = new Color32[n + 1];
+                BigArray<Color32> wrong = new Color32[n + 1];
                 job = ComposeJob.Start(MapView.Drawn, w, h, drawn, cutout, false, satellite, null, null, wrong, null);
                 Check(Wait(() => job.Done) && job.Error == null && job.Output != wrong && job.Output.Length == n,
                       "compose job makes a new array when the one given is the wrong size");
@@ -104,7 +104,7 @@ namespace Minimap.Dev
                 var job = new BakeJob(1, raster, (x, y) => ((byte)((x / 9 + y / 7) % 3), x * 0.01f), style, polygons);
                 IEnumerator<bool> it = job.Steps(new Stopwatch(), 1000f).GetEnumerator();
                 while (it.MoveNext()) System.Threading.Thread.Sleep(0);
-                byte[] fromBoundary = MapRaster.BoundaryShadeFor(raster.Width, raster.Rows, raster.MetresPerPixel, raster.OriginWorld, polygons);
+                BigArray<byte> fromBoundary = MapRaster.BoundaryShadeFor(raster.Width, raster.Rows, raster.MetresPerPixel, raster.OriginWorld, polygons);
                 bool same = job.Completed && raster.EdgeShade != null && fromBoundary.Length == raster.EdgeShade.Length;
                 int shaded = 0;
                 for (int i = 0; same && i < fromBoundary.Length; i++)
@@ -113,12 +113,12 @@ namespace Minimap.Dev
                     if (fromBoundary[i] != 255) shaded++;
                 }
                 Check(same && shaded > 0, $"the boundary shade from the polygons alone equals the composed one ({shaded} shaded pixels)");
-                byte[] none = MapRaster.BoundaryShadeFor(8, 4, 1f, Vector2.zero, null);
-                Check(none.Length == 32 && Array.TrueForAll(none, b => b == 255), "no boundary: no shade anywhere");
+                BigArray<byte> none = MapRaster.BoundaryShadeFor(8, 4, 1f, Vector2.zero, null);
+                Check(none.Length == 32 && Array.TrueForAll(none.ToArray(), b => b == 255), "no boundary: no shade anywhere");
 
                 // The compose job works the shade out itself when given the boundary instead of a shade.
                 var sat = Pattern(raster.Width * raster.Rows, 5);
-                var expected = new Color32[sat.Length];
+                BigArray<Color32> expected = new Color32[sat.Length];
                 SceneImage.ComposeSatellite(sat, raster.EdgeShade, expected);
                 var shape = new BoundaryShape(raster.Width, raster.Rows, raster.MetresPerPixel, raster.OriginWorld, polygons);
                 ComposeJob shapeJob = ComposeJob.Start(MapView.Satellite, raster.Width, raster.Rows, null, null, false, sat, null, shape);

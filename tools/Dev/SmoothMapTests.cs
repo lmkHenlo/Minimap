@@ -24,13 +24,13 @@ namespace Minimap.Dev
             MapRaster speckled = Flat(20, 20, TerrainLayer.Fairway);
             speckled.Layer[5 * 20 + 5] = (byte)TerrainLayer.Rough;
             speckled.Layer[12 * 20 + 14] = (byte)TerrainLayer.Sand;
-            Color32[] cleaned = Compose(speckled, Plain);
+            BigArray<Color32> cleaned = Compose(speckled, Plain);
             Check(Same(cleaned[5 * 20 + 5], fairway) && Same(cleaned[12 * 20 + 14], fairway), "single-pixel speckle is removed");
 
             // A real region two pixels wide survives the clean-up.
             MapRaster band = Flat(20, 20, TerrainLayer.Fairway);
             for (int y = 0; y < 20; y++) { band.Layer[y * 20 + 9] = (byte)TerrainLayer.Sand; band.Layer[y * 20 + 10] = (byte)TerrainLayer.Sand; }
-            Color32[] bandOut = Compose(band, Plain);
+            BigArray<Color32> bandOut = Compose(band, Plain);
             Check(Mix(bandOut[10 * 20 + 9], fairway, sand) > 0.5f && Mix(bandOut[10 * 20 + 10], fairway, sand) > 0.5f, "a two-pixel-wide strip is kept");
 
             // A diagonal edge is anti-aliased: pixels on it are in between, pixels away from it are pure,
@@ -39,7 +39,7 @@ namespace Minimap.Dev
             for (int y = 0; y < 24; y++)
             for (int x = 0; x < 24; x++)
                 if (x > y) diag.Layer[y * 24 + x] = (byte)TerrainLayer.Sand;
-            Color32[] diagOut = Compose(diag, Plain);
+            BigArray<Color32> diagOut = Compose(diag, Plain);
             bool between = true, pure = true, even = true;
             float first = Mix(diagOut[6 * 24 + 6], fairway, sand);
             for (int y = 4; y < 20; y++)
@@ -60,7 +60,7 @@ namespace Minimap.Dev
                 slope.Height[y * 20 + x] = x * 0.5f;
             MapStyle wet = Plain;
             wet.WaterHeight = 5.4f; // crosses between pixel centres 10.5 (5.0) and 11.5 (5.5), at x = 11.3
-            Color32[] slopeOut = Compose(slope, wet);
+            BigArray<Color32> slopeOut = Compose(slope, wet);
             Color32 water = Palette.Water(OutOfBoundsHazard.Water, false);
             Check(Same(slopeOut[2 * 20 + 2], water) && Same(slopeOut[2 * 20 + 17], fairway), "deep water and high ground stay pure");
             float shore = Mix(slopeOut[2 * 20 + 11], fairway, Palette.Water(OutOfBoundsHazard.Water, false));
@@ -71,7 +71,7 @@ namespace Minimap.Dev
             lined.DrawBoundary(new List<Vector2> { new Vector2(2, 3), new Vector2(38, 3), new Vector2(38, 38), new Vector2(2, 38), new Vector2(2, 3) });
             MapStyle withEdge = Plain;
             withEdge.Boundary = true;
-            Color32[] linedOut = Compose(lined, withEdge);
+            BigArray<Color32> linedOut = Compose(lined, withEdge);
             float justInside = Brightness(linedOut[4 * 40 + 20]), deeper = Brightness(linedOut[8 * 40 + 20]);
             Check(justInside < Brightness(fairway) - 2f, $"just inside the edge the ground is shaded ({justInside:0} vs {Brightness(fairway):0})");
             Check(Same(linedOut[8 * 40 + 20], fairway), $"a few metres in, no shadow ({deeper:0})");
@@ -123,7 +123,7 @@ namespace Minimap.Dev
                 r.Height[y * w + x] = 10f;
                 r.Sampled[y * w + x] = true;
             }
-            Color32[] o = Compose(r, Plain);
+            BigArray<Color32> o = Compose(r, Plain);
             Color32 a = Palette.ForLayer(TerrainLayer.Fairway, false), b = Palette.ForLayer(TerrainLayer.Sand, false);
             int mixed = 0;
             for (int x = 0; x < w; x++)
@@ -149,7 +149,7 @@ namespace Minimap.Dev
             }
             MapStyle shaded = Plain;
             shaded.Hillshade = true;
-            Color32[] o = Compose(r, shaded);
+            BigArray<Color32> o = Compose(r, shaded);
             int px = Mathf.FloorToInt(10.25f / mpp);
             return Brightness(o[px * n + px]);
         }

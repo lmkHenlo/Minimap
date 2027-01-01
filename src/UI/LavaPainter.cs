@@ -128,7 +128,7 @@ namespace Minimap
                 name = "Minimap lava depth",
             };
             for (int k = 0; k < depth.Levels.Length && k < tex.mipmapCount; k++)
-                tex.SetPixelData(depth.Levels[k], k);
+                MapUploader.Put(tex, k, depth.Levels[k]);
             tex.Apply(false, true);
             return tex;
         }
@@ -159,7 +159,7 @@ namespace Minimap
 
         private static bool Trial(float level, bool leftWanted, bool rightWanted)
         {
-            var heights = new float[4 * 4];
+            var heights = new BigArray<float>(4 * 4);
             for (int i = 0; i < heights.Length; i++)
                 heights[i] = i % 4 < 2 ? -2f : -8f;
             LavaDepth depth = LavaDepth.Make(new GroundGrid(Vector2.zero, 1f, 4, 4, heights), 0f, null);

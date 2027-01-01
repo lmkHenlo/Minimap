@@ -54,15 +54,15 @@ namespace Minimap
         /// <summary>The hole without its lava: the render (alpha: what is an object or shaded), what stands out of the lava, and the lava alone.</summary>
         private sealed class Scenery
         {
-            internal Color32[] Dry, Lava;
-            internal bool[] Stands;
+            internal BigArray<Color32> Dry, Lava;
+            internal BigArray<bool> Stands;
             internal bool LavaIsObject;
         }
 
         /// <summary>The drawn map with no water and with water everywhere.</summary>
         internal sealed class DrawnEnds
         {
-            internal Color32[] Dry, Wet;
+            internal BigArray<Color32> Dry, Wet;
         }
 
         /// <summary>One style's two pictures with their smaller levels.</summary>
@@ -70,9 +70,9 @@ namespace Minimap
         {
             internal MapView View;
             internal int Width, Height;
-            internal Color32[] Ground, Over;
-            internal Color32[][] GroundMips, OverMips;
-            internal byte[] EdgeShade;
+            internal BigArray<Color32> Ground, Over;
+            internal BigArray<Color32>[] GroundMips, OverMips;
+            internal BigArray<byte> EdgeShade;
         }
 
         /// <summary>What <see cref="MapBuilder"/> has at hand this frame.</summary>
@@ -84,13 +84,13 @@ namespace Minimap
             internal float MetresPerPixel;
             internal bool Night, Boundary;
             /// <summary>The hole's render with the lava in place, or null.</summary>
-            internal Color32[] AtRest;
+            internal BigArray<Color32> AtRest;
             /// <summary>The main level it shows.</summary>
             internal float AtRestLevel;
             /// <summary>The hole's raster once it has all its samples, or null.</summary>
             internal MapRaster Ground;
             internal MapStyle Style;
-            internal byte[] EdgeShade;
+            internal BigArray<byte> EdgeShade;
         }
 
         /// <summary>Something running on a worker; polled once a frame.</summary>
@@ -202,7 +202,7 @@ namespace Minimap
                 }
                 CoverMasks cover = CoverLayers.Current;
                 bool lavaIsObject = LavaSurface.IsOn(cover.Foliage | cover.Solid | cover.Raised);
-                Color32[] dry = pair.Picture, lava = pair.Lava, atRest = now.AtRest;
+                BigArray<Color32> dry = pair.Picture, lava = pair.Lava, atRest = now.AtRest;
                 int width = pair.Width, height = pair.Height;
                 float pixel = now.MetresPerPixel * now.MetresPerPixel, sure = now.AtRestLevel - SurelyUnder;
                 int least = Mathf.CeilToInt(LeastStanding / pixel), leastSure = Mathf.CeilToInt(LeastCovering / pixel);
@@ -217,11 +217,19 @@ namespace Minimap
             _pair = SceneRender.RequestDry(now.World, now.Width, now.Height, now.Generation);
         }
 
-        private static Scenery MakeScenery(Color32[] dry, Color32[] lava, Color32[] atRest, bool[] under, int width, int least, int leastSure, bool lavaIsObject)
+        private static Scenery MakeScenery(BigArray<Color32> dry, BigArray<Color32> lava, BigArray<Color32> atRest, BigArray<bool> under, int width, int least, int leastSure, bool lavaIsObject)
         {
-            if (!Array.Exists(lava, c => c.a > 127))
+            if (!ShowsLava(lava))
                 return null;
             return new Scenery { Dry = dry, Lava = lava, LavaIsObject = lavaIsObject, Stands = LavaPicture.Standing(dry, atRest, under, width, least, leastSure) };
+        }
+
+        private static bool ShowsLava(BigArray<Color32> lava)
+        {
+            for (int i = 0; i < lava.Length; i++)
+                if (lava[i].a > 127)
+                    return true;
+            return false;
         }
 
         private static void RendersFailed(string why)
@@ -281,9 +289,9 @@ namespace Minimap
             return new DrawnEnds { Dry = Colour(ground, LavaPicture.AtLevel(style, LavaPicture.Below), outline), Wet = Colour(ground, LavaPicture.AtLevel(style, LavaPicture.Above), outline) };
         }
 
-        private static Color32[] Colour(MapRaster raster, MapStyle style, Vector2[][] outline)
+        private static BigArray<Color32> Colour(MapRaster raster, MapStyle style, Vector2[][] outline)
         {
-            Color32[] output = PictureArrays.Rent(raster.Width * raster.Rows);
+            BigArray<Color32> output = PictureArrays.Rent(raster.Width * raster.Rows);
             raster.ClearBoundary();
             foreach (Vector2[] polygon in outline)
                 raster.DrawBoundary(polygon);
@@ -350,8 +358,8 @@ namespace Minimap
                     LavaPicture.Drawn(ends.Dry, ends.Wet, scenery.Dry, scenery.Stands, scenery.Lava, scenery.LavaIsObject, now.Night, p.Ground, p.Over);
                     break;
                 default:
-                    Array.Copy(ends.Dry, p.Ground, n);
-                    Array.Copy(ends.Wet, p.Over, n);
+                    ends.Dry.CopyTo(p.Ground, n);
+                    ends.Wet.CopyTo(p.Over, n);
                     break;
             }
             p.GroundMips = MipChain.Build(p.Ground, p.Width, p.Height);

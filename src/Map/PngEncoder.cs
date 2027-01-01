@@ -17,7 +17,7 @@ namespace Minimap
         private const int ChunkBytes = 256 * 1024;
 
         /// <summary>Writes an 8-bit RGBA PNG of a picture held bottom row first, as textures hold them.</summary>
-        internal static void Write(Stream output, Color32[] picture, int width, int height)
+        internal static void Write(Stream output, BigArray<Color32> picture, int width, int height)
         {
             if (picture == null || width <= 0 || height <= 0 || picture.Length != width * height)
                 throw new ArgumentException("the picture must be width x height");

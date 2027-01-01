@@ -39,7 +39,7 @@ namespace Minimap
         /// Writes what one render has over another (the lava alone, over nothing) into <paramref name="into"/>: its colour,
         /// and an alpha that grows with how much the two differ.
         /// </summary>
-        internal static void Cutout(Color32[] with, Color32[] without, Color32[] into)
+        internal static void Cutout(BigArray<Color32> with, BigArray<Color32> without, BigArray<Color32> into)
         {
             Same(with.Length, without.Length, into.Length);
             for (int i = 0; i < with.Length; i++)
@@ -63,7 +63,7 @@ namespace Minimap
         /// into it. Only the first <paramref name="count"/> pixels are used, in rows of <paramref name="width"/>; the
         /// alphas of the other arrays are overwritten.
         /// </summary>
-        internal static Color32[] Separate(Color32[] flat, Color32[] flatGround, Color32[] objects, Color32[] lit, Color32[] litGround,
+        internal static BigArray<Color32> Separate(BigArray<Color32> flat, BigArray<Color32> flatGround, BigArray<Color32> objects, BigArray<Color32> lit, BigArray<Color32> litGround,
                                            int count, int width, int reach, int scrap)
         {
             if (flat.Length < count || flatGround.Length < count || objects.Length < count || (lit != null && (lit.Length < count || litGround.Length < count)))
@@ -88,7 +88,7 @@ namespace Minimap
                 }
                 objects[i].a = mark;
             }
-            Color32[] into = lit ?? flat;
+            BigArray<Color32> into = lit ?? flat;
             if (shaded && reach > 0)
             {
                 // An opening: the least, then the most, of each pixel's surroundings. Objects count as shaded, so a shadow
@@ -111,13 +111,13 @@ namespace Minimap
         /// Clears the shade of connected pieces of fewer than <paramref name="least"/> pixels that touch no object, nor the
         /// picture's edge (there may be more of them past it). <paramref name="seen"/>'s alphas are overwritten.
         /// </summary>
-        private static void DropScraps(Color32[] picture, Color32[] seen, int count, int width, int least)
+        private static void DropScraps(BigArray<Color32> picture, BigArray<Color32> seen, int count, int width, int least)
         {
             if (least <= 1)
                 return;
             for (int i = 0; i < count; i++)
                 seen[i].a = 0;
-            var piece = new System.Collections.Generic.List<int>();
+            using var piece = new BigList<int>();
             for (int start = 0; start < count; start++)
             {
                 if (seen[start].a != 0 || picture[start].a == 0 || IsObject(picture[start]))
@@ -136,8 +136,8 @@ namespace Minimap
                     if (i + width < count) Look(i + width);
                 }
                 if (!keep && piece.Count < least)
-                    foreach (int i in piece)
-                        picture[i].a = 0;
+                    for (int p = 0; p < piece.Count; p++)
+                        picture[piece[p]].a = 0;
 
                 void Look(int j)
                 {
@@ -153,7 +153,7 @@ namespace Minimap
         }
 
         /// <summary>Each alpha the least (or most) of those up to <paramref name="reach"/> away along its row (or column).</summary>
-        private static void Spread(Color32[] from, Color32[] into, int count, int width, int reach, bool most, bool along)
+        private static void Spread(BigArray<Color32> from, BigArray<Color32> into, int count, int width, int reach, bool most, bool along)
         {
             int rows = count / width;
             for (int y = 0; y < rows; y++)
@@ -195,7 +195,7 @@ namespace Minimap
         /// Lays the objects of a separated picture over the drawn map, and their shadows on it. On night holes the objects
         /// are first darkened by <see cref="NightObjectShade"/>. The output is opaque.
         /// </summary>
-        internal static void ComposeDrawn(Color32[] drawn, Color32[] cutout, bool night, Color32[] output)
+        internal static void ComposeDrawn(BigArray<Color32> drawn, BigArray<Color32> cutout, bool night, BigArray<Color32> output)
         {
             Same(drawn.Length, cutout.Length, output.Length);
             for (int i = 0; i < drawn.Length; i++)
@@ -217,7 +217,7 @@ namespace Minimap
         /// Satellite style: the overhead render darkened by <paramref name="edgeShade"/> (255 = unchanged; null =
         /// no shading). The output is opaque.
         /// </summary>
-        internal static void ComposeSatellite(Color32[] satellite, byte[] edgeShade, Color32[] output)
+        internal static void ComposeSatellite(BigArray<Color32> satellite, BigArray<byte> edgeShade, BigArray<Color32> output)
         {
             Same(satellite.Length, edgeShade == null ? satellite.Length : edgeShade.Length, output.Length);
             for (int i = 0; i < satellite.Length; i++)

@@ -20,7 +20,7 @@ namespace Minimap
         /// (this keeps a tile built with a border the same as that area of one big map).
         /// Returns the number of pixels dropped.
         /// </summary>
-        internal static int DropSmallStructures(byte[] cover, byte[] coverTop, int width, int rows, float metresPerPixel)
+        internal static int DropSmallStructures(BigArray<byte> cover, BigArray<byte> coverTop, int width, int rows, float metresPerPixel)
         {
             int n = width * rows;
             if (n == 0)
@@ -28,7 +28,7 @@ namespace Minimap
             float pixelArea = metresPerPixel * metresPerPixel;
             float minArea = Math.Max(MinAreaMetres2, 3f * pixelArea);
             // Scratch memory is made per call (this runs once per cover change) so nothing stays held by a worker thread.
-            var seen = new bool[n];
+            using var seen = new BigArray<bool>(n);
             int[] stack = new int[64];
             int[] members = new int[64];
             int dropped = 0;
@@ -72,7 +72,7 @@ namespace Minimap
             return dropped;
         }
 
-        private static void Visit(int j, byte[] cover, bool[] seen, ref int[] stack, ref int sp)
+        private static void Visit(int j, BigArray<byte> cover, BigArray<bool> seen, ref int[] stack, ref int sp)
         {
             if (seen[j] || cover[j] != (byte)CoverKind.Structure)
                 return;

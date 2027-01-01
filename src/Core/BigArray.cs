@@ -70,9 +70,17 @@ namespace Minimap
 
         internal Span<T> Span => new Span<T>(_at, Length);
 
-        internal void Clear() => Span.Clear();
+        internal void Clear()
+        {
+            Span.Clear();
+            GC.KeepAlive(this); // a span alone doesn't keep the memory it is over
+        }
 
-        internal void Fill(T value) => Span.Fill(value);
+        internal void Fill(T value)
+        {
+            Span.Fill(value);
+            GC.KeepAlive(this);
+        }
 
         internal BigArray<T> Copy()
         {
@@ -158,6 +166,14 @@ namespace Minimap
             if (_start == _end)
                 _start = _end = 0;
             return item;
+        }
+
+        /// <summary>The last one, which is then no longer in it.</summary>
+        internal T Pop()
+        {
+            if (_start == _end)
+                BigArrays.OutOfRange();
+            return _items[--_end];
         }
 
         internal void Clear() => _start = _end = 0;

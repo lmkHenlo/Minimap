@@ -22,7 +22,7 @@ namespace Minimap.Dev
         /// What the graphics card draws at a pixel (see LavaPainter): the lava's picture where the depth there, mixed from
         /// the four cells round it, plus how far the level is over the reference is above zero.
         /// </summary>
-        private static Color32 Seen(Color32[] ground, Color32[] over, LavaDepth depth, float level, int i, int w)
+        private static Color32 Seen(BigArray<Color32> ground, BigArray<Color32> over, LavaDepth depth, float level, int i, int w)
         {
             float u = (i % w + 0.5f - depth.World.xMin) / depth.World.width * depth.Width - 0.5f;
             float v = (i / w + 0.5f - depth.World.yMin) / depth.World.height * depth.Height - 0.5f;
@@ -36,9 +36,9 @@ namespace Minimap.Dev
         {
             const int w = 200, h = 70, n = w * h, row = 35 * w;
             Color32 rock = new Color32(90, 80, 70, 255), hot = new Color32(255, 150, 20, 255), tower = new Color32(40, 40, 160, 255);
-            var dry = new Color32[n];
-            var lava = new Color32[n];
-            var atRest = new Color32[n];
+            BigArray<Color32> dry = new Color32[n];
+            BigArray<Color32> lava = new Color32[n];
+            BigArray<Color32> atRest = new Color32[n];
             // Ground rising 10 cm a pixel. A tower that stands out of the lava at x 60..69; a boulder on the bed at x 20..29, under it at rest.
             for (int i = 0; i < n; i++)
             {
@@ -51,11 +51,11 @@ namespace Minimap.Dev
             }
             Color32 Solid(Color32 c) => new Color32(c.r, c.g, c.b, 255);
             MapRaster ground = Slope(w, h);
-            bool[] standing = LavaPicture.Standing(dry, atRest, null, w, 10, 1);
+            BigArray<bool> standing = LavaPicture.Standing(dry, atRest, null, w, 10, 1);
             Check(standing[row + 65] && !standing[row + 25] && !standing[row + 100], "lava: the tower stands out of it, a boulder under it doesn't");
 
-            var a = new Color32[n];
-            var b = new Color32[n];
+            BigArray<Color32> a = new Color32[n];
+            BigArray<Color32> b = new Color32[n];
             LavaPicture.Satellite(dry, standing, lava, null, a, b);
             LavaDepth depth = LavaDepth.Make(GroundGrid.From(ground), 5f, null);
             Color32 At(float level, int x) => Seen(a, b, depth, level, row + x, w);
@@ -71,7 +71,7 @@ namespace Minimap.Dev
             Check(exact, "lava: at any level its edge is within a pixel of where the ground crosses it");
             var shade = new byte[n];
             for (int i = 0; i < n; i++) shade[i] = 128;
-            var c = new Color32[n];
+            BigArray<Color32> c = new Color32[n];
             LavaPicture.Satellite(dry, standing, lava, shade, a, c);
             Check(a[row + 100].r < 50 && c[row + 40].r < 135 && c[row + 40].a == 255 && c[row + 65].a == 0, "lava: the edge of the playable area is shaded on both pictures");
 
@@ -83,7 +83,7 @@ namespace Minimap.Dev
             foreach (float level in new[] { 5f, 12f })
             {
                 style.WaterHeight = level;
-                var o = new Color32[n];
+                BigArray<Color32> o = new Color32[n];
                 var plain = new MapRaster(w, h, 1f, Vector2.zero, ground.Layer, ground.Height);
                 foreach (bool _ in plain.ComposeSteps(style, o, 64)) { }
                 for (int x = 12; x < w - 4; x++)
@@ -115,13 +115,13 @@ namespace Minimap.Dev
             GroundGrid fine = GroundGrid.From(new MapRaster(100, 50, 0.1f, Vector2.zero, new byte[5000], new float[5000]));
             Check(Near(fine.Cell, 0.8f) && fine.Columns == 13 && fine.Rows == 7, "lava: its depth is kept small");
 
-            var specks = new Color32[400];
+            BigArray<Color32> specks = new Color32[400];
             for (int i = 0; i < 400; i++) specks[i] = new Color32(9, 9, 9, (byte)(i % 7 == 0 || (i % 20 > 12 && i / 20 > 12) ? 255 : 0));
-            bool[] left = LavaPicture.Standing(specks, specks, null, 20, 10, 4);
+            BigArray<bool> left = LavaPicture.Standing(specks, specks, null, 20, 10, 4);
             Check(left[15 * 20 + 15] && !left[7] && !left[5 * 20 + 5], "lava: specks don't stand out of it, things do");
             // Pendulum (Dec 21): a rock past the boundary, hardly told from the empty background (alpha about half), over ground under the level.
-            var faint = new Color32[400];
-            var shown = new Color32[400];
+            BigArray<Color32> faint = new Color32[400];
+            BigArray<Color32> shown = new Color32[400];
             var below = new bool[400];
             for (int i = 0; i < 400; i++)
             {
@@ -131,11 +131,11 @@ namespace Minimap.Dev
                 below[i] = true;
             }
             faint[45] = shown[45] = new Color32(9, 9, 9, 0); // one lone pixel without lava
-            bool[] speckled = LavaPicture.Standing(faint, shown, null, 20, 10, 4), solid = LavaPicture.Standing(faint, shown, below, 20, 10, 4);
+            BigArray<bool> speckled = LavaPicture.Standing(faint, shown, null, 20, 10, 4), solid = LavaPicture.Standing(faint, shown, below, 20, 10, 4);
             int holes = 0;
             for (int i = 0; i < 400; i++) if (i % 20 >= 8 && !solid[i]) holes++;
             Check(!speckled[10] && holes == 0 && !solid[3] && !solid[45], "lava: where it was missing at rest over low ground, something covers it, whatever its colour");
-            bool[] low = new GroundGrid(Vector2.zero, 2f, 2, 1, new[] { 1f, float.NegativeInfinity }).Under(0.5f, new Rect(0f, 0f, 4f, 2f), 4, 2);
+            BigArray<bool> low = new GroundGrid(Vector2.zero, 2f, 2, 1, new[] { 1f, float.NegativeInfinity }).Under(0.5f, new Rect(0f, 0f, 4f, 2f), 4, 2);
             Check(!low[0] && !low[1] && low[2] && low[7], "lava: ground of no known height counts as low");
             Check(Near(DetailTiles.LevelOf(8000), 2f) && Near(DetailTiles.LevelOf(72546), 18f) && Near(DetailTiles.LevelOf(-3000 + 7), -0.75f), "lava: the level is read back from a render's key");
             bool refused = false;
@@ -155,7 +155,7 @@ namespace Minimap.Dev
 
             // Arrays used again.
             PictureArrays.Clear();
-            Color32[] big = PictureArrays.Rent(PictureArrays.Smallest);
+            BigArray<Color32> big = PictureArrays.Rent(PictureArrays.Smallest);
             PictureArrays.Return(big);
             PictureArrays.Return(big);
             Check(ReferenceEquals(PictureArrays.Rent(PictureArrays.Smallest), big) && !ReferenceEquals(PictureArrays.Rent(PictureArrays.Smallest), big), "arrays: one given back is handed out again, once");
@@ -183,7 +183,7 @@ namespace Minimap.Dev
         {
             const int w = 3415, h = 2847, n = w * h;
             var raster = new MapRaster(w, h, 0.25f, Vector2.zero, new byte[n], new float[n]);
-            var lava = new Color32[n];
+            BigArray<Color32> lava = new Color32[n];
             for (int i = 0; i < n; i++)
             {
                 float x = i % w - w / 2f, y = i / w - h / 2f;

@@ -25,8 +25,8 @@ namespace Minimap.Dev
             layer[5] = MapRaster.NoTerrain;
             height[5] = 9999f; // unsampled pixels carry no height worth keeping
 
-            byte[] file = SampleFile.Encode(layer, height, null, null, w, h, 3.25f, 1234);
-            Check(SampleFile.TryDecode(file, w, h, out byte[] l2, out float[] h2, out byte[] c2, out byte[] t2, out float water, out int pools),
+            byte[] file = Bytes.Samples(layer, height, null, null, w, h, 3.25f, 1234);
+            Check(Bytes.ReadSamples(file, w, h, out BigArray<byte> l2, out BigArray<float> h2, out BigArray<byte> c2, out BigArray<byte> t2, out float water, out int pools),
                   "saved samples read back");
             bool layersSame = l2 != null;
             float worst = 0f;
@@ -39,10 +39,10 @@ namespace Minimap.Dev
             Check(worst <= 0.011f, $"heights come back within a centimetre (worst {worst * 100f:0.00} cm)");
             Check(Mathf.Approximately(water, 3.25f) && pools == 1234, "with the water level and pools the saved picture shows");
             Check(file.Length < w * h * 5 / 2, $"compressed well below the raw 5 bytes a pixel ({file.Length} bytes for {w * h} px)");
-            Check(!SampleFile.TryDecode(file, w + 1, h, out _, out _, out _, out _, out _, out _), "samples for another size are refused");
+            Check(!Bytes.ReadSamples(file, w + 1, h, out _, out _, out _, out _, out _, out _), "samples for another size are refused");
             byte[] cut = new byte[file.Length - 10];
             System.Array.Copy(file, cut, cut.Length);
-            Check(!SampleFile.TryDecode(cut, w, h, out _, out _, out _, out _, out _, out _), "a cut-off file is refused");
+            Check(!Bytes.ReadSamples(cut, w, h, out _, out _, out _, out _, out _, out _), "a cut-off file is refused");
 
             Check(c2 == null && t2 == null, "a file saved without cover decodes with none");
 
@@ -50,21 +50,21 @@ namespace Minimap.Dev
             var cover = new byte[w * h];
             var coverTop = new byte[w * h];
             for (int i = 0; i < cover.Length; i++) { cover[i] = (byte)(i % 5); coverTop[i] = (byte)(i * 7 % 251); }
-            byte[] withCover = SampleFile.Encode(layer, height, cover, coverTop, w, h, 3.25f, 1234);
-            bool coverBack = SampleFile.TryDecode(withCover, w, h, out byte[] l3, out _, out byte[] c3, out byte[] t3, out _, out _)
+            byte[] withCover = Bytes.Samples(layer, height, cover, coverTop, w, h, 3.25f, 1234);
+            bool coverBack = Bytes.ReadSamples(withCover, w, h, out BigArray<byte> l3, out _, out BigArray<byte> c3, out BigArray<byte> t3, out _, out _)
                              && c3 != null && t3 != null && c3.Length == cover.Length && t3.Length == coverTop.Length && l3[7] == layer[7];
             for (int i = 0; coverBack && i < cover.Length; i++)
                 coverBack = c3[i] == cover[i] && t3[i] == coverTop[i];
             Check(coverBack, "cover and tops survive saving");
             byte[] cutCover = new byte[withCover.Length - 10];
             System.Array.Copy(withCover, cutCover, cutCover.Length);
-            Check(!SampleFile.TryDecode(cutCover, w, h, out _, out _, out _, out _, out _, out _), "a cut-off file with cover is refused");
+            Check(!Bytes.ReadSamples(cutCover, w, h, out _, out _, out _, out _, out _, out _), "a cut-off file with cover is refused");
 
             // A 0.1.x file ("HMS1", no flags field) is stale and not used.
             var old = new byte[file.Length];
             System.Array.Copy(file, old, old.Length);
             old[0] = 0x31; old[1] = 0x53; old[2] = 0x4D; old[3] = 0x48;
-            Check(!SampleFile.TryDecode(old, w, h, out _, out _, out _, out _, out _, out _), "0.1.x sample files are not used");
+            Check(!Bytes.ReadSamples(old, w, h, out _, out _, out _, out _, out _, out _), "0.1.x sample files are not used");
 
             // A raster refuses cover that does not fit (a corrupt or mismatched file fails at load, not on the worker).
             bool threw1 = false, threw2 = false, threw3 = false;
@@ -78,7 +78,7 @@ namespace Minimap.Dev
             string dir = Path.Combine(Path.GetTempPath(), "hm_samples_test");
             Directory.CreateDirectory(dir);
             string png = Path.Combine(dir, "map.png");
-            var pixels = new Color32[w * h];
+            BigArray<Color32> pixels = new Color32[w * h];
             for (int i = 0; i < pixels.Length; i++) pixels[i] = new Color32(10, 20, 30, 255);
             File.WriteAllBytes(png, TestPng(pixels, w, h, -1, true));
             File.WriteAllBytes(SampleFile.PathFor(png), file);

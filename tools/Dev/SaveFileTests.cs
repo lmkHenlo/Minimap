@@ -30,7 +30,7 @@ namespace Minimap.Dev
                   && !MapLoad.IsRuntimeError(new IOException()), "bad data or a file error is about that file, not the runtime");
 
             const int w = 7, h = 5;
-            var src = new Color32[w * h];
+            BigArray<Color32> src = new Color32[w * h];
             byte[] cut = TestPng(src, w, h, 0, true);
             Array.Resize(ref cut, cut.Length - 30);
             string damaged = Path.Combine(Path.GetTempPath(), "hm_damaged_" + Guid.NewGuid().ToString("N") + ".png");

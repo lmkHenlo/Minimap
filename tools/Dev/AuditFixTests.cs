@@ -28,9 +28,9 @@ namespace Minimap.Dev
 
             // S2-3: the once-per-hole render line says how much of the time was on the main thread.
             var pair = new RenderPair(new Rect(0, 0, 10, 10), 4, 4, 1, 0);
-            pair.AddReadbackMs(2.5);
-            pair.AddReadbackMs(3.25);
-            Check(Math.Abs(pair.ReadbackMs - 5.75) < 1e-9, "both layers' readback copies add up");
+            pair.AddMainMs(2.5);
+            pair.AddMainMs(3.25);
+            Check(Math.Abs(pair.MainMs - 5.75) < 1e-9, "the time of a pair's renders adds up");
             string line = MapBuilder.RenderTimeLine(75.4, 5.75, "Range", 2554, 2479);
             Check(line == "Rendered the overhead view in 75 ms (main thread 5.8 ms; Range, 2554x2479).", "render line: " + line);
         }

@@ -33,15 +33,15 @@ namespace Minimap.Dev
             Check(once, "a whole map is copied exactly once, every level");
 
             // Changed blocks: whatever MipChain.Update rewrites is copied, at every level.
-            var pic = new Color32[w * h];
-            Color32[][] mips = MipChain.Build(pic, w, h);
+            BigArray<Color32> pic = new Color32[w * h];
+            BigArray<Color32>[] mips = MipChain.Build(pic, w, h);
             var dirty = new bool[MipChain.BlocksAcross(w) * MipChain.BlocksAcross(h)];
             MipChain.MarkDirty(dirty, w, 70, 40, 90, 44);
             MipChain.MarkDirty(dirty, w, 250, 130, 299, 169);
             for (int y = 40; y <= 44; y++) for (int x = 70; x <= 90; x++) pic[y * w + x] = new Color32(9, 9, 9, 255);
             for (int y = 130; y < 170; y++) for (int x = 250; x < 300; x++) pic[y * w + x] = new Color32(7, 7, 7, 255);
-            Color32[][] before = new Color32[mips.Length][];
-            for (int k = 0; k < mips.Length; k++) before[k] = (Color32[])mips[k].Clone();
+            BigArray<Color32>[] before = new BigArray<Color32>[mips.Length];
+            for (int k = 0; k < mips.Length; k++) before[k] = mips[k].Copy();
             MipChain.Update(mips, pic, w, h, dirty);
             List<UploadBand> some = UploadPlan.Bands(w, h, dirty);
             bool covered = true;
@@ -54,8 +54,8 @@ namespace Minimap.Dev
                         for (int y = b.Y; y < b.Y + b.Height; y++)
                         for (int x = b.X; x < b.X + b.Width; x++)
                             copied[y * lw + x] = true;
-                Color32[] now = level == 0 ? pic : mips[level - 1];
-                Color32[] old = level == 0 ? new Color32[w * h] : before[level - 1];
+                BigArray<Color32> now = level == 0 ? pic : mips[level - 1];
+                BigArray<Color32> old = level == 0 ? new Color32[w * h] : before[level - 1];
                 for (int i = 0; i < now.Length; i++)
                     if (!now[i].Equals(old[i]) && !copied[i])
                         covered = false;

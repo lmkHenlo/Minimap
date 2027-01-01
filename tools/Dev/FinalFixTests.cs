@@ -23,7 +23,7 @@ namespace Minimap.Dev
         private static void RenderPairFileTests()
         {
             const int w = 512, h = 512, n = w * h;
-            Color32[] picture = RcPixels(n, 5);
+            BigArray<Color32> picture = RcPixels(n, 5);
             string dir = Path.Combine(Path.GetTempPath(), "hm_finalfix_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
@@ -35,7 +35,7 @@ namespace Minimap.Dev
                 Check(File.Exists(path), "a render is saved without Unity's encoder");
                 Check(saveBytes < n * 4L, $"saving a render makes no full-size copy of it ({saveBytes / 1024} KB allocated for a {n * 4 / 1024} KB picture)");
 
-                Check(PngDecoder.TryDecode(File.ReadAllBytes(path), out Color32[] read, out int bw, out int bh) && bw == w && bh == h && SameAll(picture, read),
+                Check(Bytes.ReadPng(File.ReadAllBytes(path), out BigArray<Color32> read, out int bw, out int bh) && bw == w && bh == h && SameAll(picture, read),
                       "the saved render is an ordinary PNG of its size, any PNG reader reads it");
 
                 long fileLength = new FileInfo(path).Length;
@@ -54,7 +54,7 @@ namespace Minimap.Dev
 
                 // Any filters, split image data and no alpha still load.
                 const int sw = 7, sh = 5;
-                Color32[] s2 = RcPixels(sw * sh, 1);
+                BigArray<Color32> s2 = RcPixels(sw * sh, 1);
                 string oldPath = Path.Combine(dir, "old.png");
                 File.WriteAllBytes(oldPath, TestPng(s2, sw, sh, -1, true));
                 RenderLoad oldLoad = WaitLoad(RenderLoad.Start(oldPath, sw, sh));
@@ -72,7 +72,7 @@ namespace Minimap.Dev
         private static void HoleSaveTests()
         {
             const int w = 256, h = 256;
-            Color32[] picture = RcPixels(w * h, 7);
+            BigArray<Color32> picture = RcPixels(w * h, 7);
             string dir = Path.Combine(Path.GetTempPath(), "hm_finalfix_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
@@ -125,11 +125,10 @@ namespace Minimap.Dev
             Check(SceneRender.ReadbackErrorDisables(3), "a third readback error in a session turns renders off");
 
             // M5: what a landing readback does.
-            Check(SceneRender.OnLanded(failed: true, stale: false, hasError: false, length: 4, expected: 4) == Readback.Ignore, "a pair already failed or dropped: ignored, nothing copied");
-            Check(SceneRender.OnLanded(false, stale: true, false, 4, 4) == Readback.Drop, "a pair for an earlier hole: dropped");
-            Check(SceneRender.OnLanded(false, false, hasError: true, 4, 4) == Readback.Error, "a readback error: counted");
-            Check(SceneRender.OnLanded(false, false, false, length: 3, expected: 4) == Readback.WrongSize, "the wrong size: renders off");
-            Check(SceneRender.OnLanded(false, false, false, 4, 4) == Readback.Copy, "a good readback is copied");
+            Check(SceneRender.OnLanded(failed: true, stale: false, hasError: false) == Readback.Ignore, "a pair already failed or dropped: ignored");
+            Check(SceneRender.OnLanded(false, stale: true, false) == Readback.Drop, "a pair for an earlier hole: dropped");
+            Check(SceneRender.OnLanded(false, false, hasError: true) == Readback.Error, "a readback error: counted");
+            Check(SceneRender.OnLanded(false, false, false) == Readback.Use, "a good readback is used");
         }
 
         private static void SceneRenderWorksTests()

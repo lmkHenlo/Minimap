@@ -93,8 +93,8 @@ namespace Minimap.Dev
                     if (job.Error != null) throw job.Error;
                     PrintJob($"{at}{name} at {level}{(job.InPlace ? " in place" : "")}", job);
                 }
-                byte[] saved = SampleFile.Encode(r.Layer, r.Height, r.Cover, r.CoverTop, w, h, 3f, 77);
-                if (!SampleFile.TryDecode(saved, w, h, out var l2, out var h2, out var c2, out var t2, out float water, out int key)) throw new Exception("samples");
+                byte[] saved = Bytes.Samples(r.Layer, r.Height, r.Cover, r.CoverTop, w, h, 3f, 77);
+                if (!Bytes.ReadSamples(saved, w, h, out var l2, out var h2, out var c2, out var t2, out float water, out int key)) throw new Exception("samples");
                 Print(at + name + " saved layer", l2.Length, i => l2[i]);
                 Print(at + name + " saved height", h2.Length, i => Bits(h2[i]));
                 if (c2 != null) Print(at + name + " saved cover", c2.Length, i => (uint)(c2[i] | t2[i] << 8));
@@ -116,10 +116,10 @@ namespace Minimap.Dev
             for (int k = 0; k < job.Mips.Length; k += 2) { var mip = job.Mips[k]; Print(what + " mip " + k, mip.Length, i => Bits(mip[i])); }
         }
 
-        private static Color32[] MadeUpPicture(int w, int h, int seed, Func<int, int, Color32?> over = null)
+        private static BigArray<Color32> MadeUpPicture(int w, int h, int seed, Func<int, int, Color32?> over = null)
         {
             var rng = new System.Random(seed);
-            var p = new Color32[w * h];
+            BigArray<Color32> p = new Color32[w * h];
             for (int i = 0; i < p.Length; i++)
             {
                 int x = i % w, y = i / w, n = rng.Next(9);
@@ -133,10 +133,10 @@ namespace Minimap.Dev
             string at = $"{w}x{h} ";
             bool Tree(int x, int y) => (x % 53 - 20) * (x % 53 - 20) + (y % 47 - 20) * (y % 47 - 20) < 90;
             bool Shadow(int x, int y) => (x % 53 - 30) * (x % 53 - 30) + (y % 47 - 27) * (y % 47 - 27) < 80 || (x % 97 == 3 && y % 31 < 9) || (x % 71 < 4 && y % 67 < 4);
-            Color32[] Flat() => MadeUpPicture(w, h, 1, (x, y) => Tree(x, y) ? new Color32((byte)(20 + x % 7), 200, 30, 255) : (Color32?)null);
-            Color32[] Ground() => MadeUpPicture(w, h, 1);
-            Color32[] Objects() => MadeUpPicture(w, h, 1, (x, y) => Tree(x, y) ? new Color32((byte)(20 + x % 7), 200, 30, 255) : SceneImage.Nothing);
-            Color32[] Lit() => MadeUpPicture(w, h, 1, (x, y) => Shadow(x, y) ? new Color32(30, 60, 20, 255) : (Color32?)null);
+            BigArray<Color32> Flat() => MadeUpPicture(w, h, 1, (x, y) => Tree(x, y) ? new Color32((byte)(20 + x % 7), 200, 30, 255) : (Color32?)null);
+            BigArray<Color32> Ground() => MadeUpPicture(w, h, 1);
+            BigArray<Color32> Objects() => MadeUpPicture(w, h, 1, (x, y) => Tree(x, y) ? new Color32((byte)(20 + x % 7), 200, 30, 255) : SceneImage.Nothing);
+            BigArray<Color32> Lit() => MadeUpPicture(w, h, 1, (x, y) => Shadow(x, y) ? new Color32(30, 60, 20, 255) : (Color32?)null);
             var made = SceneImage.Separate(Flat(), Ground(), Objects(), Lit(), Ground(), w * h, w, 2, 40);
             Print(at + "separated", made.Length, i => Bits(made[i]));
             var flat = SceneImage.Separate(Flat(), Ground(), Objects(), null, null, w * h, w, 2, 40);
@@ -147,9 +147,9 @@ namespace Minimap.Dev
             {
                 PngEncoder.Write(file, made, w, h);
                 byte[] bytes = file.ToArray();
-                if (!PngDecoder.TryDecode(bytes, w, h, out var back, out string why)) throw new Exception(why);
+                if (!Bytes.ReadPng(bytes, w, h, out var back, out string why)) throw new Exception(why);
                 Print(at + "png", back.Length, i => Bits(back[i]));
-                if (!PngDecoder.TryDecode(bytes, out var any, out int pw, out int ph)) throw new Exception("png");
+                if (!Bytes.ReadPng(bytes, out var any, out int pw, out int ph)) throw new Exception("png");
                 Print(at + "png, any size", any.Length, i => Bits(any[i]));
             }
         }
