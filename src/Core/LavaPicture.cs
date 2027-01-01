@@ -221,10 +221,12 @@ namespace Minimap
         internal readonly int Width, Height;
         internal readonly Rect World;
         internal readonly float Reference;
-        /// <summary>Each mip level's texels, four half floats each (only the last is used).</summary>
-        internal readonly BigArray<ushort>[] Levels;
+        /// <summary>Each mip level's texels, four half floats each (only the last is used: see <see cref="Texel"/>).</summary>
+        internal readonly BigArray<ulong>[] Levels;
+        /// <summary>All but the first of them.</summary>
+        internal BigArray<ulong>[] Smaller => new ArraySegment<BigArray<ulong>>(Levels, 1, Levels.Length - 1).ToArray();
 
-        private LavaDepth(int width, int height, Rect world, float reference, BigArray<ushort>[] levels)
+        private LavaDepth(int width, int height, Rect world, float reference, BigArray<ulong>[] levels)
         {
             Width = width;
             Height = height;
@@ -256,13 +258,13 @@ namespace Minimap
                 depth[y * w + x] = d;
             }
 
-            var levels = new List<BigArray<ushort>>();
+            var levels = new List<BigArray<ulong>>();
             int lw = w, lh = h;
             while (true)
             {
-                var texels = new BigArray<ushort>(lw * lh * 4);
+                BigArray<ulong> texels = BigArray<ulong>.Unset(lw * lh);
                 for (int i = 0; i < lw * lh; i++)
-                    texels[i * 4 + 3] = ToHalf(depth[i]);
+                    texels[i] = Texel(depth[i]);
                 levels.Add(texels);
                 if (lw == 1 && lh == 1)
                 {
@@ -285,6 +287,10 @@ namespace Minimap
             var world = new Rect(ground.Origin.x, ground.Origin.y, w * ground.Cell, h * ground.Cell);
             return new LavaDepth(w, h, world, reference, levels.ToArray());
         }
+
+        /// <summary>A depth as the last of a texel's four half floats, and back.</summary>
+        internal static ulong Texel(float depth) => (ulong)ToHalf(depth) << 48;
+        internal static float DepthOf(ulong texel) => FromHalf((ushort)(texel >> 48));
 
         private static bool Known(float height) => !float.IsNaN(height) && !float.IsInfinity(height);
 

@@ -101,7 +101,7 @@ namespace Minimap.Dev
                 GroundGrid grid = GroundGrid.From(r);
                 Print(at + name + " ground grid", grid.Height.Length, i => Bits(grid.Height[i]));
                 LavaDepth depth = LavaDepth.Make(grid, 4f, style.Pools);
-                for (int k = 0; k < depth.Levels.Length; k += 3) { int kk = k; Print(at + name + " depth " + k, depth.Levels[k].Length, i => depth.Levels[kk][i]); }
+                for (int k = 0; k < depth.Levels.Length; k += 3) { int kk = k; Print(at + name + " depth " + k, depth.Levels[k].Length * 4, i => (uint)(depth.Levels[kk][i / 4] >> i % 4 * 16) & 0xFFFF); }
                 var under = grid.Under(4.5f, new Rect(3, 5, w - 9, h - 4), w / 2, h / 2);
                 Print(at + name + " under", under.Length, i => under[i] ? 1u : 0u);
             }

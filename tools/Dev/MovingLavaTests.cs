@@ -27,7 +27,7 @@ namespace Minimap.Dev
             float u = (i % w + 0.5f - depth.World.xMin) / depth.World.width * depth.Width - 0.5f;
             float v = (i / w + 0.5f - depth.World.yMin) / depth.World.height * depth.Height - 0.5f;
             int x = Mathf.FloorToInt(u), y = Mathf.FloorToInt(v);
-            float At(int cx, int cy) => LavaDepth.FromHalf(depth.Levels[0][(Mathf.Clamp(cy, 0, depth.Height - 1) * depth.Width + Mathf.Clamp(cx, 0, depth.Width - 1)) * 4 + 3]);
+            float At(int cx, int cy) => LavaDepth.DepthOf(depth.Levels[0][Mathf.Clamp(cy, 0, depth.Height - 1) * depth.Width + Mathf.Clamp(cx, 0, depth.Width - 1)]);
             float d = Mathf.Lerp(Mathf.Lerp(At(x, y), At(x + 1, y), u - x), Mathf.Lerp(At(x, y + 1), At(x + 1, y + 1), u - x), v - y);
             return over[i].a > 127 && d + level - depth.Reference > 0.001f ? over[i] : ground[i];
         }
@@ -105,13 +105,13 @@ namespace Minimap.Dev
             Check(pooled.WaterHeight < -1e5f && pooled.Pools[0].Height < -1e5f && pooled.Pools[0].Type == OutOfBoundsHazard.Water && pool.Height == 12.05f, "lava: a map without it has none in its pools either");
 
             // The depth as the graphics card gets it.
-            Check(depth.Levels.Length == UploadPlan.Levels(depth.Width, depth.Height) && depth.Levels[depth.Levels.Length - 1].Length == 4, "lava: its depth comes in every size");
+            Check(depth.Levels.Length == UploadPlan.Levels(depth.Width, depth.Height) && depth.Levels[depth.Levels.Length - 1].Length == 1 && depth.Smaller.Length == depth.Levels.Length - 1, "lava: its depth comes in every size");
             bool halves = true;
             foreach (float f in new[] { 0f, 1f, -1f, 0.05f, -7.3f, 63.999f, 1000f, -1000f })
                 halves &= Mathf.Abs(LavaDepth.FromHalf(LavaDepth.ToHalf(f)) - f) <= Mathf.Abs(f) / 1000f;
             Check(halves, "lava: depths survive as half floats");
             var odd = LavaDepth.Make(new GroundGrid(Vector2.zero, 1f, 3, 1, new[] { float.NaN, float.NegativeInfinity, 2f }), 5f, new[] { pool });
-            Check(LavaDepth.FromHalf(odd.Levels[0][3]) == LavaDepth.Always && LavaDepth.FromHalf(odd.Levels[0][7]) == LavaDepth.Always && Near(LavaDepth.FromHalf(odd.Levels[0][11]), 3f), "lava: ground of no known height is under it");
+            Check(LavaDepth.DepthOf(odd.Levels[0][0]) == LavaDepth.Always && LavaDepth.DepthOf(odd.Levels[0][1]) == LavaDepth.Always && Near(LavaDepth.DepthOf(odd.Levels[0][2]), 3f), "lava: ground of no known height is under it");
             GroundGrid fine = GroundGrid.From(new MapRaster(100, 50, 0.1f, Vector2.zero, new byte[5000], new float[5000]));
             Check(Near(fine.Cell, 0.8f) && fine.Columns == 13 && fine.Rows == 7, "lava: its depth is kept small");
 

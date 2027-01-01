@@ -66,7 +66,7 @@ namespace Minimap
         /// <summary>Set if this runtime can't decode saved maps on a worker; they are then read the old way.</summary>
         private static bool _loadOnMainThread;
         /// <summary>Puts maps on the GPU a few MB per frame.</summary>
-        private static readonly MapUploader Uploader = new MapUploader();
+        private static readonly PieceUploader<Color32> Uploader = MapUploader.ForPictures();
         private static Rect _uploadRect;
         /// <summary>The shown map's pixels on the CPU (for the dump, and to refill a lost GPU texture).</summary>
         private static BigArray<Color32> _shownPixels;

@@ -36,12 +36,15 @@ namespace Minimap
         /// <summary>Made, its lava on the GPU or on its way there; its ground waits to be shown.</summary>
         private static Pictures _pictures;
         private static RenderTexture _over;
-        private static readonly MapUploader Uploader = new MapUploader();
-        internal static bool Working => _pair != null || _sceneryWork != null || _endsWork != null || _picturesWork != null || _depthWork != null || Uploader.Busy;
+        private static readonly PieceUploader<Color32> Uploader = MapUploader.ForPictures();
+        private static readonly PieceUploader<ulong> DepthUploader = MapUploader.ForDepth();
+        internal static bool Working => _pair != null || _sceneryWork != null || _endsWork != null || _picturesWork != null || _depthWork != null || Uploader.Busy || DepthUploader.Busy;
 
         private static Work<LavaDepth> _depthWork;
         private static bool _depthWorkFine, _depthFine;
-        private static Texture2D _depth;
+        private static RenderTexture _depth;
+        /// <summary>A depth on its way to the graphics card.</summary>
+        private static LavaDepth _depthSent;
         private static LavaDepth _depthInfo;
         private static LavaLevels _depthLevels, _depthWorkLevels, _live;
         private static float _nextPools;
@@ -404,16 +407,35 @@ namespace Minimap
                     Plugin.Log?.LogInfo($"The lava or water on {HoleContext.SceneName} can't be followed smoothly ({work.Error.Message}).");
                     return;
                 }
-                Texture2D old = _depth;
-                _depthInfo = work.Result;
-                _depth = LavaPainter.DepthTexture(_depthInfo);
+                _depthSent = work.Result;
+                DepthUploader.Begin(_depthSent.Levels[0], _depthSent.Smaller, _depthSent.Width, _depthSent.Height, null, null, quiet: true);
+                return;
+            }
+            if (_depthSent != null)
+            {
+                if (!DepthUploader.Step())
+                {
+                    _failed = true; // uploading in pieces doesn't work here
+                    _depthSent = null;
+                    return;
+                }
+                if (DepthUploader.Busy)
+                    return;
+                RenderTexture old = _depth;
+                _depthInfo = _depthSent;
+                _depthSent = null;
+                _depth = DepthUploader.TakeFinished();
                 _depthFine = _depthWorkFine;
                 _depthLevels = _depthWorkLevels;
                 SetDepth(Shown);
                 SetDepth(_next);
-                if (old != null)
-                    Object.Destroy(old);
+                Free(old);
                 return;
+            }
+            if (_depth != null && !_depth.IsCreated())
+            {
+                Free(_depth); // the graphics were reset: made again
+                _depth = null;
             }
             GroundGrid coarse = now.Ground == null ? SceneRender.Ground(now.Generation) : null;
             bool fine = now.Ground != null;
@@ -476,14 +498,16 @@ namespace Minimap
             _depthLevels = null;
             Uploader.Cancel();
             Uploader.ReleaseStaging();
+            DepthUploader.Cancel();
+            DepthUploader.ReleaseStaging();
+            _depthSent = null;
             Free(_over);
             _over = null;
             Free(Shown?.Over);
             Shown = null;
             Free(_next?.Over);
             _next = null;
-            if (_depth != null)
-                Object.Destroy(_depth);
+            Free(_depth);
             _depth = null;
             PictureArrays.Clear();
         }

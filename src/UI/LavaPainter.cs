@@ -12,7 +12,7 @@ namespace Minimap
         /// <summary>The lava's picture, covering the same world rect as the map.</summary>
         internal readonly RenderTexture Over;
         /// <summary>See <see cref="LavaDepth"/>; replaced when better heights are known.</summary>
-        internal Texture2D Depth;
+        internal Texture Depth;
         internal Rect DepthWorld;
         internal float Reference;
 
@@ -116,8 +116,8 @@ namespace Minimap
             _lava.SetFloat("_StencilReadMask", 255f);
         }
 
-        /// <summary>A texture of these depths, ready to draw with.</summary>
-        internal static Texture2D DepthTexture(LavaDepth depth)
+        /// <summary>A texture of these depths, ready to draw with (a small one: the hole's own goes up in pieces).</summary>
+        private static Texture2D DepthTexture(LavaDepth depth)
         {
             var tex = new Texture2D(depth.Width, depth.Height, GraphicsFormat.R16G16B16A16_SFloat,
                                     depth.Levels.Length > 1 ? TextureCreationFlags.MipChain : TextureCreationFlags.None)
