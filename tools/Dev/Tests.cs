@@ -14,6 +14,7 @@ namespace Minimap.Dev
             MapViewTests();
             SceneImageTests();
             CarryOverTests();
+            NoticeTests();
             CoreTests();
             MapRasterTests();
             MapCoverTests();

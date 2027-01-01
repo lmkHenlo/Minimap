@@ -27,7 +27,7 @@ namespace Minimap
         private Vector2 _lastSize;
         private FullMapView _fullMap;
         private readonly FullMapInput _fullMapInput = new FullMapInput();
-        private readonly CacheNotice _cacheNotice = new CacheNotice();
+        private readonly ScreenNotice _notice = new ScreenNotice();
         private readonly FullMapZoom _fullMapZoom = new FullMapZoom();
         private static bool _gamepadLookGate;
         private (int, bool, Vector2, Vector2?, Vector2, Rect) _fullMapKey;
@@ -215,7 +215,7 @@ namespace Minimap
                 new GuardedStep("map style key", StyleKey).When(map),
                 new GuardedStep("saving every hole", HoleCaching.Tick, HoleCaching.TurnOff).When(map),
                 new GuardedStep("letting go of memory", MemoryCare.Tick).When(map),
-                new GuardedStep("notice about saving every hole", _cacheNotice.Tick, _cacheNotice.Destroy),
+                new GuardedStep("messages on screen", _notice.Tick, _notice.Destroy),
                 new GuardedStep("reading the shot estimate", EstimateReader.Sync).When(() => GameAccess.ShotEstimateReady),
                 new GuardedStep("reach area", _fan.Update).When(() => GameAccess.ReachFanReady),
                 new GuardedStep("minimap toggle key", ToggleKey),
@@ -269,10 +269,13 @@ namespace Minimap
         }
 
         /// <summary>Steps the map style (its own step, so it works whether or not the layout editor does).</summary>
-        private static void StyleKey()
+        private void StyleKey()
         {
-            if (Keys.Pressed(Settings.MapStyleKey.Value))
-                Settings.MapStyleChoice.Value = MapViews.Next(Settings.MapStyleChoice.Value);
+            if (!Keys.Pressed(Settings.MapStyleKey.Value))
+                return;
+            Settings.MapStyleChoice.Value = MapViews.Next(Settings.MapStyleChoice.Value);
+            if (HoleContext.Hole != null)
+                _notice.Flash(NoticeText.Style(Settings.MapStyleChoice.Value, MapBuilder.OverheadWorks));
         }
 
         private void ToggleKey()
@@ -487,7 +490,7 @@ namespace Minimap
             LavaPainter.Shutdown();
             LiveTerrain.Ready = false;
             LiveTerrain.Close();
-            _cacheNotice.Destroy();
+            _notice.Destroy();
             Settings.ClearListeners();
             _view?.Destroy();
             Harmony?.UnpatchSelf();

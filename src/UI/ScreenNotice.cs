@@ -4,18 +4,21 @@ using UnityEngine.UI;
 namespace Minimap
 {
     /// <summary>
-    /// The line at the top of the screen while every hole is being saved (<see cref="HoleCaching.Notice"/>). On a canvas of
-    /// its own, over the loading screens too, and made only when there is something to say.
+    /// The line at the top of the screen: help while the layout is edited, the map style just chosen, and how far saving every
+    /// hole is (<see cref="HoleCaching.Notice"/>). On a canvas of its own, over the loading screens too, and made only when
+    /// there is something to say.
     /// </summary>
-    internal sealed class CacheNotice
+    internal sealed class ScreenNotice
     {
+        private readonly NoticeLine _line = new NoticeLine();
+        private string _editing, _editingKey;
         private GameObject _root;
         private Text _text;
         private string _shown;
 
         internal void Tick()
         {
-            string notice = HoleCaching.Notice;
+            string notice = _line.Text(LayoutEditor.Active ? Editing() : null, HoleCaching.Notice, Time.unscaledTime);
             if (notice == _shown)
                 return;
             _shown = notice;
@@ -25,6 +28,21 @@ namespace Minimap
                 return;
             _root.SetActive(notice != null);
             _text.text = notice ?? "";
+        }
+
+        /// <summary>Says this for a moment.</summary>
+        internal void Flash(string text) => _line.Flash(text, Time.unscaledTime);
+
+        /// <summary>Put together once, not every frame.</summary>
+        private string Editing()
+        {
+            string key = Settings.EditLayoutKey.Value;
+            if (_editingKey != key)
+            {
+                _editingKey = key;
+                _editing = NoticeText.Editing(key);
+            }
+            return _editing;
         }
 
         private void Create()

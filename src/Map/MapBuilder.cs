@@ -900,6 +900,9 @@ namespace Minimap
 
         private static bool RenderWorks => SceneRender.Works && !_composeBroken;
 
+        /// <summary>Drawn and Satellite can be shown; where not, both show as Plain.</summary>
+        internal static bool OverheadWorks => RenderWorks;
+
         private static StyleStep StyleActionNow()
         {
             int generation = HoleContext.Generation;
