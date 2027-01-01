@@ -148,7 +148,7 @@ The overhead renders for Drawn and Satellite are saved too, so a hole you have p
 Each hole's map is built and saved the first time you play it. To have them all ready instead:
 
 1. Set `CacheAllHoles` to true.
-2. Host a lobby by yourself and stay on the driving range.
+2. Host a lobby by yourself, set to invite only so nobody can join partway, and stay on the driving range.
 
 After a 10-second countdown the game goes through every hole that isn't saved yet, moves on as soon as each is saved, and comes back to the driving range. A line at the top of the screen shows how far it is and about how long is left. No hole is finished, so nothing is scored or won, and your course choices stay as they were.
 

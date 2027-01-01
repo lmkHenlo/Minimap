@@ -94,6 +94,7 @@ namespace Minimap.Dev
             game.F.Alone = false;
             game.Play(60f);
             Check(game.Asked.Count == 0 && game.Run.State == CacheState.Waiting, "caching: never with anyone else in the lobby");
+            Check(game.Run.Notice(null, game.F.Now).Contains("invite-only"), $"caching: says how to keep others out ({game.Run.Notice(null, game.F.Now)})");
             game.F.Alone = true;
             game.F.Hosting = false;
             game.Play(60f);
@@ -117,7 +118,7 @@ namespace Minimap.Dev
             game.Play(100f, () => game.F.Hole == 1);
             game.F.Alone = false;
             game.Play(60f);
-            Check(game.Order == "Start NextHole EndCourse" && game.Run.Ending.Contains("someone joined") && game.Run.Ending.Contains("1 hole saved"), $"caching: someone joining brings everyone back ({game.Run.Ending})");
+            Check(game.Order == "Start NextHole EndCourse" && game.Run.Ending.Contains("someone joined") && game.Run.Ending.Contains("invite-only") && game.Run.Ending.Contains("1 hole saved"), $"caching: someone joining brings everyone back ({game.Run.Ending})");
             foreach (string when in new[] { "fading", "loading" })
             {
                 game = new PretendGame();

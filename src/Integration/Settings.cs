@@ -217,7 +217,7 @@ namespace Minimap
                 "The most milliseconds per frame spent on a new hole's map; most of it is made in the background and needs none. Higher can finish it sooner but may cause stutter.",
                 new AcceptableValueRange<float>(0.5f, 8f));
             CacheAllHoles = BindOne(SectionMapBuilding, "CacheAllHoles", false,
-                "Set to true to save every hole's map ahead of time, so none has to be built while you play. Host a lobby by yourself and stay on the driving range: " +
+                "Set to true to save every hole's map ahead of time, so none has to be built while you play. Host a lobby by yourself, set to invite only so nobody joins, and stay on the driving range: " +
                 "after a 10-second countdown the game goes through every hole that isn't saved yet and comes back. Backspace stops it, and so does anyone joining. " +
                 "It turns itself off again.");
             WaterStepMetres = BindOne(SectionMapBuilding, "WaterStepMetres", 0.05f,

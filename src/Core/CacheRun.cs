@@ -124,7 +124,7 @@ namespace Minimap
             if (f.StopPressed || !f.Wanted)
                 _stopping ??= $"Saving every hole stopped. {Tally()}";
             else if (!f.Alone)
-                _stopping ??= $"Saving every hole stopped: someone joined the lobby. {Tally()}";
+                _stopping ??= $"Saving every hole stopped: someone joined the lobby (an invite-only lobby avoids that). {Tally()}";
             if (f.Changing)
                 return CacheAction.None;
             if (f.OnRange)
@@ -199,7 +199,7 @@ namespace Minimap
             switch (State)
             {
                 case CacheState.Waiting:
-                    return "To save every hole's map, host a lobby by yourself and stay on the driving range.";
+                    return "To save every hole's map, host an invite-only lobby by yourself and stay on the driving range.";
                 case CacheState.Countdown:
                     return $"Going through every hole to save its map, starting in {Math.Max(0, (int)Math.Ceiling(_until - now))}. Backspace cancels.";
                 case CacheState.Going:

@@ -229,7 +229,7 @@ With `DebugDumpKey` set:
 
 ## Saving every hole (0.2.0)
 
-- [ ] `CacheAllHoles = true` in the main menu: a line at the top says to host a lobby by yourself; it goes away after 15 seconds and nothing else happens.
+- [ ] `CacheAllHoles = true` in the main menu: a line at the top says to host an invite-only lobby by yourself; it goes away after 15 seconds and nothing else happens.
 - [ ] Hosting alone on the driving range: a 10-second countdown shows. Opening the menu holds it, Backspace cancels it, and the setting is false again.
 - [ ] The run goes through the holes without a hitch between them: each shows the start of its fly-over, its map is saved, and the next loads without waiting for the rest. The line counts up, names the hole and gives a time left. Note the time for all holes and the memory used in `docs/perf.md`.
 - [ ] Backspace partway (also while a hole loads): back on the driving range, `Saving every hole stopped. N holes saved.` in the log and on screen. Turning it on again starts with the holes that are left.
