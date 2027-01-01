@@ -241,7 +241,8 @@ With `DebugDumpKey` set:
 ## Messages (0.2.0)
 
 - [ ] F6 on a hole or the driving range: `Minimap: Map style: ...` in the chat box half a second later. Pressed several times quickly, only the last style is posted.
-- [ ] F7: one chat line says how to move, resize, zoom, reset and finish. With `EditLayoutKey = F8` it says F8. F7 pressed again and again within 6 seconds doesn't repeat it.
+- [ ] F7: one chat line says how to move, resize, zoom, reset and finish. It stays for as long as the layout is edited (wait 20 seconds), and fades within 2 seconds of F7 being pressed again. F7 again while it is fading brings the same line back. With `EditLayoutKey = F8` it says F8.
+- [ ] With others chatting during layout editing: their messages show and fade as usual, and the help is still there or comes back within 5 seconds.
 - [ ] With someone else in the lobby: they see none of these lines.
 - [ ] `CacheAllHoles` still shows its progress on a line at the top of the screen.
 

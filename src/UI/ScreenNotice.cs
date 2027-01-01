@@ -11,13 +11,9 @@ namespace Minimap
     /// </summary>
     internal sealed class ScreenNotice
     {
-        /// <summary>A chat line is gone after about this long; until then the help isn't posted again.</summary>
-        private const float ChatSeconds = 6f;
-
         private readonly NoticeLine _line = new NoticeLine();
         private readonly LastWord _style = new LastWord();
-        private bool _wasEditing, _helpOnTop;
-        private float _helpAgainAt;
+        private bool _wasEditing;
         private GameObject _root;
         private Text _text;
         private string _shown, _help;
@@ -29,16 +25,16 @@ namespace Minimap
             if (style != null && !ChatBox.TryPost(style))
                 _line.Flash(style, now);
 
+            // The help stays for as long as the layout is edited.
             bool editing = LayoutEditor.Active;
-            if (editing && !_wasEditing && now >= _helpAgainAt)
-            {
+            if (editing && !_wasEditing)
                 _help = NoticeText.Editing(Settings.EditLayoutKey.Value);
-                _helpOnTop = !ChatBox.TryPost(_help);
-                _helpAgainAt = _helpOnTop ? 0f : now + ChatSeconds;
-            }
+            else if (!editing && _wasEditing)
+                ChatBox.LetGo();
             _wasEditing = editing;
+            bool helpOnTop = editing && !ChatBox.Keep(_help);
 
-            string notice = _line.Text(editing && _helpOnTop ? _help : null, HoleCaching.Notice, now);
+            string notice = _line.Text(helpOnTop ? _help : null, HoleCaching.Notice, now);
             if (notice == _shown)
                 return;
             _shown = notice;
