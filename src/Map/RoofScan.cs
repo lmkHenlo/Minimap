@@ -244,7 +244,14 @@ namespace Minimap
             foreach (bool _ in LookAcross(doubtful))
                 yield return true;
 
-            foreach (bool _ in OnWorker(() => Roofs = RoofPlan.Make(_columns, _seeds, _water, _boundary, _pools)))
+            foreach (bool _ in OnWorker(() =>
+            {
+                Roofs = RoofPlan.Make(_columns, _seeds, _water, _boundary, _pools);
+                // Nothing else has these, so they needn't wait for a garbage collection.
+                _columns.FreeSurfaces();
+                foreach (IDisposable list in new IDisposable[] { active, found, next, from, terrainAt, kept, last, doubtful })
+                    list.Dispose();
+            }))
                 yield return true;
         }
 

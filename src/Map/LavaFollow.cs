@@ -425,6 +425,8 @@ namespace Minimap
                 _depthInfo = _depthSent;
                 _depthSent = null;
                 _depth = DepthUploader.TakeFinished();
+                foreach (BigArray<ulong> texels in _depthInfo.Levels)
+                    texels.Dispose(); // it is on the graphics card now
                 _depthFine = _depthWorkFine;
                 _depthLevels = _depthWorkLevels;
                 SetDepth(Shown);

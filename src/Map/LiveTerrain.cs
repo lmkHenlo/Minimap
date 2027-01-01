@@ -39,8 +39,8 @@ namespace Minimap
             {
                 using (Hitches.Measure("checking the ground"))
                 {
-                    GroundReader made = Make();
-                    string wrong = made == null ? "its terrain isn't laid out as expected" : Differences(made, HoleContext.BoundsWorld, TerrainSampler.Sample);
+                    GroundReader made = Make(out string wrong);
+                    wrong ??= Differences(made, HoleContext.BoundsWorld, TerrainSampler.Sample);
                     if (wrong == null)
                         _reader = made;
                     else
@@ -90,16 +90,19 @@ namespace Minimap
 
         // Kept in its own method so that a missing game type fails here, inside the caller's try.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static unsafe GroundReader Make()
+        private static unsafe GroundReader Make(out string wrong)
         {
+            wrong = null;
             Terrain[] terrains = TerrainManager.Terrains;
             NativeArray<float> heights = TerrainManager.AllTerrainHeights, layers = TerrainManager.AllTerrainLayerWeights, raised = TerrainManager.AllTerrainHeightOverrides;
             NativeHashMap<int2, TerrainManager.JobsTerrain> byPlace = TerrainManager.SpatiallyHashedJobsTerrains;
             NativeHashMap<int, int> kinds = TerrainManager.GlobalTerrainLayerIndicesPerLevelTerrainLayer;
             Vector2 size = TerrainManager.TerrainSize;
             if (terrains == null || terrains.Length == 0 || !heights.IsCreated || !layers.IsCreated || !byPlace.IsCreated || !kinds.IsCreated || size.x <= 0f || size.y <= 0f)
+            {
+                wrong = "it isn't there yet";
                 return null;
-            long raisedLength = raised.IsCreated ? raised.Length : 0;
+            }
             var pieces = new List<GroundPiece>(terrains.Length);
             int most = 0;
             foreach (Terrain terrain in terrains)
@@ -111,7 +114,10 @@ namespace Minimap
                 var bounds = new Bounds(terrain.transform.TransformPoint(data.bounds.center), data.bounds.size);
                 var place = new int2(Mathf.RoundToInt(at.x / size.x), Mathf.RoundToInt(at.z / size.y));
                 if (!byPlace.TryGetValue(place, out TerrainManager.JobsTerrain t))
+                {
+                    wrong = $"a terrain at {at.x:0.#}, {at.z:0.#} of {size.x:0.#} x {size.y:0.#} m is not among the game's";
                     return null;
+                }
                 var piece = new GroundPiece
                 {
                     MinX = bounds.min.x, MinZ = bounds.min.z, MaxX = bounds.max.x, MaxZ = bounds.max.z,
@@ -122,8 +128,11 @@ namespace Minimap
                     LayersAcross = t.layerDataPointCount.x, LayersUp = t.layerDataPointCount.y, Kinds = t.layerCount, LayerStart = t.layerWeightStartIndex,
                     RaisedColumn = t.overridesOrigin.x, RaisedRow = t.overridesOrigin.y, RaisedColumns = t.overridesSize.x, RaisedRows = t.overridesSize.y, RaisedStart = t.overridesStartIndex,
                 };
-                if (t.heightDataPointCount.x != t.heightDataPointCount.y || !piece.Fits(heights.Length, layers.Length, raisedLength))
+                if (t.heightDataPointCount.x != t.heightDataPointCount.y || !piece.Fits(heights.Length, layers.Length))
+                {
+                    wrong = $"{t.heightDataPointCount.x} x {t.heightDataPointCount.y} heights from {t.heightStartIndex} of {heights.Length}, {piece.LayersAcross} x {piece.LayersUp} x {piece.Kinds} ground types from {piece.LayerStart} of {layers.Length}";
                     return null;
+                }
                 most = Mathf.Max(most, piece.Kinds);
                 pieces.Add(piece);
             }
@@ -131,7 +140,7 @@ namespace Minimap
             for (int k = 0; k < most; k++)
                 kindOfLayer[k] = kinds.TryGetValue(k, out int kind) ? (byte)kind : (byte)0;
             return new GroundReader(pieces, size, kindOfLayer, TerrainSampler.HazardSkipReady,
-                                    (float*)heights.GetUnsafeReadOnlyPtr(), (float*)layers.GetUnsafeReadOnlyPtr(), raisedLength > 0 ? (float*)raised.GetUnsafeReadOnlyPtr() : null);
+                                    (float*)heights.GetUnsafeReadOnlyPtr(), (float*)layers.GetUnsafeReadOnlyPtr(), raised.IsCreated ? (float*)raised.GetUnsafeReadOnlyPtr() : null, raised.IsCreated ? raised.Length : 0);
         }
     }
 }

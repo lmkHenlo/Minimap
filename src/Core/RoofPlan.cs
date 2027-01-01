@@ -274,6 +274,16 @@ namespace Minimap
             _walls = new BigArray<ulong>(n * 2);
         }
 
+        /// <summary>Frees all but the <see cref="Floor"/>, which is all that is needed once the roofs are planned (some 40 MB).</summary>
+        internal void FreeSurfaces()
+        {
+            Surface.Dispose();
+            Under.Dispose();
+            OpenTerrain.Dispose();
+            Ground.Dispose();
+            _walls.Dispose();
+        }
+
         /// <summary>
         /// The pairs of neighbouring surfaces a wall may stand between: those under different things (the sky and a shell, a
         /// ceiling and a shell). As surface, neighbour's surface and a height in the open air of both to look across at (not

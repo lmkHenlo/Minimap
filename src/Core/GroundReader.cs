@@ -22,12 +22,11 @@ namespace Minimap
         /// <summary>World heights of the pieces of ground laid over it, on the same grid of points; column by column.</summary>
         internal int RaisedColumn, RaisedRow, RaisedColumns, RaisedRows, RaisedStart;
 
-        /// <summary>Whether all of it lies inside arrays this long.</summary>
-        internal bool Fits(long heights, long layers, long raised) =>
+        /// <summary>Whether its heights and ground types lie inside arrays this long (the raised ground may reach past its own, as it does on some snow holes).</summary>
+        internal bool Fits(long heights, long layers) =>
             HeightsAcross > 1 && LayersAcross > 1 && LayersUp > 1 && Kinds > 0 && Kinds < 255 && Size.x > 0f && Size.y > 0f &&
             HeightStart >= 0 && HeightStart + (long)HeightsAcross * HeightsAcross <= heights &&
-            LayerStart >= 0 && LayerStart + (long)LayersAcross * LayersUp * Kinds <= layers &&
-            (RaisedColumns <= 0 || RaisedRows <= 0 || (RaisedStart >= 0 && RaisedStart + (long)RaisedColumns * RaisedRows <= raised));
+            LayerStart >= 0 && LayerStart + (long)LayersAcross * LayersUp * Kinds <= layers;
     }
 
     /// <summary>
@@ -47,12 +46,13 @@ namespace Minimap
         private readonly byte[] _kindOfLayer;
         private readonly bool _raisedToo;
         private readonly float* _heights, _layers, _raised;
+        private readonly int _raisedLength;
         private int _reading, _closed;
 
         /// <param name="size">The size every terrain has.</param>
         /// <param name="kindOfLayer">The game's number for each of the level's own ground types.</param>
         /// <param name="raisedToo">Heights of the ground laid over the terrain too.</param>
-        internal GroundReader(IReadOnlyList<GroundPiece> pieces, Vector2 size, byte[] kindOfLayer, bool raisedToo, float* heights, float* layers, float* raised)
+        internal GroundReader(IReadOnlyList<GroundPiece> pieces, Vector2 size, byte[] kindOfLayer, bool raisedToo, float* heights, float* layers, float* raised, int raisedLength)
         {
             _pieces = new List<GroundPiece>(pieces).ToArray();
             _size = size;
@@ -61,6 +61,7 @@ namespace Minimap
             _heights = heights;
             _layers = layers;
             _raised = raised;
+            _raisedLength = raised == null ? 0 : raisedLength;
         }
 
         internal bool Closed => Volatile.Read(ref _closed) != 0;
@@ -164,8 +165,7 @@ namespace Minimap
                     z1 -= p.RaisedRow;
                     if (x0 >= 0 && x1 < p.RaisedColumns && z0 >= 0 && z1 < p.RaisedRows)
                     {
-                        float* at = _raised + p.RaisedStart;
-                        float low = Blend(at[x0 * p.RaisedRows + z0], at[x1 * p.RaisedRows + z0], fx), high = Blend(at[x0 * p.RaisedRows + z1], at[x1 * p.RaisedRows + z1], fx);
+                        float low = Blend(Raised(ref p, x0, z0), Raised(ref p, x1, z0), fx), high = Blend(Raised(ref p, x0, z1), Raised(ref p, x1, z1), fx);
                         float raised = Blend(low, high, fz);
                         if (raised >= terrain && raised <= From + RaisedMargin)
                             height = raised;
@@ -173,6 +173,13 @@ namespace Minimap
                 }
             }
             return (layer, float.IsNaN(height) || float.IsInfinity(height) ? TerrainSampler.NoHeight : height);
+        }
+
+        /// <summary>Past the end of what the game has there is no raised ground, which it takes as a height of 0.</summary>
+        private float Raised(ref GroundPiece p, int column, int row)
+        {
+            long at = p.RaisedStart + (long)column * p.RaisedRows + row;
+            return at >= 0 && at < _raisedLength ? _raised[at] : 0f;
         }
 
         private static float Blend(float a, float b, float t) => a + t * (b - a);

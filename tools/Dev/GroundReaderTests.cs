@@ -32,8 +32,8 @@ namespace Minimap.Dev
                     });
             }
 
-            internal GroundReader Reader(bool raisedToo = true) =>
-                new GroundReader(Pieces, Size, new byte[] { 7, 9, 4 }, raisedToo, Height.Pointer, Layer.Pointer, Raised.Pointer);
+            internal GroundReader Reader(bool raisedToo = true, int raisedLength = -1) =>
+                new GroundReader(Pieces, Size, new byte[] { 7, 9, 4 }, raisedToo, Height.Pointer, Layer.Pointer, Raised.Pointer, raisedLength < 0 ? Raised.Length : raisedLength);
 
             /// <summary>The same answers worked out the long way round.</summary>
             internal (byte, float) Expected(float x, float z)
@@ -138,8 +138,20 @@ namespace Minimap.Dev
             Check(!gone.Completed && gone.Error == null, "a map whose hole is unloaded meanwhile is dropped, not half made");
 
             GroundPiece p = made.Pieces[1];
-            Check(p.Fits(made.Height.Length, made.Layer.Length, 0) && !p.Fits(made.Height.Length - 1, made.Layer.Length, 0) && !p.Fits(made.Height.Length, made.Layer.Length - 1, 0)
-                  && made.Pieces[0].Fits(made.Height.Length, made.Layer.Length, made.Raised.Length) && !made.Pieces[0].Fits(made.Height.Length, made.Layer.Length, made.Raised.Length - 1), "arrays shorter than the terrain needs are not read");
+            Check(p.Fits(made.Height.Length, made.Layer.Length) && !p.Fits(made.Height.Length - 1, made.Layer.Length) && !p.Fits(made.Height.Length, made.Layer.Length - 1), "arrays shorter than the terrain needs are not read");
+            // Seen on four snow holes: the raised ground's part is longer than its array. The game takes what is missing as 0.
+            const int had = 5 * MadeUpTerrain.RaisedRows;
+            GroundReader cut = made.Reader(true, had), none = made.Reader(false);
+            float step = 100f / (MadeUpTerrain.Layers - 1);
+            Vector2 At(int column, int row) => new Vector2((9 + column) * step, (14 + row) * step - 100f);
+            bool before = true, past = true;
+            for (int row = 1; row < MadeUpTerrain.RaisedRows - 1; row++)
+            {
+                Vector2 a = At(2, row), b = At(8, row);
+                before &= cut.At(a.x, a.y) == reader.At(a.x, a.y);
+                past &= cut.At(b.x, b.y) == none.At(b.x, b.y);
+            }
+            Check(before && past, "raised ground past the end of its array is no raised ground, the rest stays");
             GC.KeepAlive(made);
         }
     }

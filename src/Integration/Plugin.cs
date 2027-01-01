@@ -214,6 +214,7 @@ namespace Minimap
                 new GuardedStep("overhead renders", SceneRender.Tick, SceneRender.TurnOff).When(map),
                 new GuardedStep("map style key", StyleKey).When(map),
                 new GuardedStep("saving every hole", HoleCaching.Tick, HoleCaching.TurnOff).When(map),
+                new GuardedStep("letting go of memory", MemoryCare.Tick).When(map),
                 new GuardedStep("notice about saving every hole", _cacheNotice.Tick, _cacheNotice.Destroy),
                 new GuardedStep("reading the shot estimate", EstimateReader.Sync).When(() => GameAccess.ShotEstimateReady),
                 new GuardedStep("reach area", _fan.Update).When(() => GameAccess.ReachFanReady),
