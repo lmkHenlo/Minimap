@@ -9,11 +9,12 @@ All 99 holes built from nothing at play speed (`LogTimings` with `CacheAllHoles`
 
 | | Before | After |
 |---|---|---|
-| Map work, all holes | 1,056 s | 288 s |
-| Main thread, a frame | 1.9 ms | 0.24 ms (1.9 on four holes read the old way) |
-| Frames 15 ms or more over the usual | 185 | 0 |
-| Longest frame after a hole's first 0.1 s | 85 ms | 8.7 ms |
-| Garbage collections | 694 | 45, all in a hole's first 0.1 s |
+| Map work, all holes | 1,056 s | 261 s |
+| Main thread, a frame | 1.9 ms | 0.24 ms (0.38 at most on any hole) |
+| Frames 15 ms or more over the usual | 185 | 3: two as a hole begins, one on Central Park with the minimap at 0.1 ms in it |
+| Longest frame after a hole's first 0.1 s | 85 ms | 34 ms (that one), otherwise 10 ms |
+| Garbage collections | 694 | 5 |
+| `CacheAllHoles`, all holes | 33 min | 11.5 min |
 
 What did it: renders are read back 2-6 MB a frame straight into memory of the mod's own (`Readbacks`); anything with a value per
 pixel lives outside the collected heap (`BigArray`), since every 40 MB or so of garbage stopped the game for 10-40 ms; the ground
