@@ -10,9 +10,9 @@ namespace Minimap
     /// <summary>
     /// Renders world rects from straight above (<see cref="OverheadCamera"/>), a few times over (the scenery, the ground and
     /// the trees and structures, each alone), reads the renders back without stalling the frame and puts them together
-    /// on a worker (<see cref="SceneImage.Separate"/>). At most two renders a frame, only when asked (never every frame). If rendering can't work here (or reading
-    /// renders back fails again and again) it says so once and stays off for the session; callers then show the plain
-    /// drawn map. A single failed readback only drops that pair.
+    /// on a worker (<see cref="SceneImage.Separate"/>). At most two renders a frame, only when asked (never every frame).
+    /// If rendering can't work here (or reading renders back fails again and again) it says so once and stays off for the
+    /// session; callers then show the plain drawn map. A single failed readback only drops that pair.
     /// </summary>
     internal static class SceneRender
     {
@@ -160,6 +160,8 @@ namespace Minimap
                         return;
                     Passes.Dequeue();
                     Submit(part, layer);
+                    if (part.Pair.Failed)
+                        Close(part); // stopped at its last render, with the others landed: nothing else would
                 }
                 if (Passes.Count == 0)
                     _current = null; // all of it is on its way
@@ -512,6 +514,8 @@ namespace Minimap
             {
                 try
                 {
+                    if (pair.Failed)
+                        return; // dropped meanwhile
                     Color32[][] renders = part.Renders;
                     Color32[] lit = renders[(int)Layer.Lit], litGround = renders[(int)Layer.LitGround], made;
                     int count = part.Area.width * part.Area.height;

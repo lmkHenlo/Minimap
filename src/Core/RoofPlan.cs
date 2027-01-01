@@ -274,7 +274,7 @@ namespace Minimap
                             if (!RoofPlan.Valid(this, k))
                                 continue;
                             float a = RoofPlan.Top(Under[m]), b = RoofPlan.Top(Under[k]);
-                            if (Mathf.Abs(a - b) <= 2f)
+                            if (Mathf.Abs(a - b) <= 2f || !RoofPlan.MayLead(this, m, k))
                                 continue;
                             float low = Mathf.Max(Surface[m], Surface[k]), room = Mathf.Min(a, b) - low;
                             yield return (m, k, room < 0.3f ? float.NaN : low + Mathf.Min(1f, room * 0.5f));
@@ -588,7 +588,7 @@ namespace Minimap
                     int j = Neighbour(c, x, y, d);
                     if (j < 0 || shown[j] != None || !HasLower(c, j))
                         continue;
-                    int m = Nearest(c, j, height, 3f);
+                    int m = Nearest(c, j, height, 3f); // as MayLead has it
                     if (c.Walled(i * L + shown[i], m))
                         continue; // behind a wall from here
                     shown[j] = (byte)(m - j * L);
@@ -699,6 +699,11 @@ namespace Minimap
         /// <summary>A surface that could be stood on: the highest, or one with open air over it.</summary>
         internal static bool Valid(RoofColumns c, int node) =>
             !float.IsNaN(c.Surface[node]) && (node % L == 0 || c.Under[node] - c.Surface[node] >= MinClearance);
+
+        /// <summary>Whether anything asks for the way between two neighbouring surfaces: one that can be walked, or to the nearest surface beside it.</summary>
+        internal static bool MayLead(RoofColumns c, int a, int b) =>
+            Mathf.Abs(c.Surface[a] - c.Surface[b]) <= MaxStep * c.Cell ||
+            (HasLower(c, b / L) && Nearest(c, b / L, c.Surface[a], 3f) == b) || (HasLower(c, a / L) && Nearest(c, a / L, c.Surface[b], 3f) == a);
 
         private static bool HasLower(RoofColumns c, int cell)
         {

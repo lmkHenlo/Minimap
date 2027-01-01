@@ -99,6 +99,8 @@ namespace Minimap.Dev
                 RoofMap bigHall = RoofPlan.Make(Domed(true, 25f, 80), tee, -50f);
                 Check(bigHall != null && bigHall.CutAt(40.5f, 40.5f) != 0 && bigHall.Heights[bigHall.CutAt(40.5f, 40.5f) - 1] < 25f, $"roofs: a closed hall is opened {where}");
             }
+            RoofColumns roofed = RoofGrid(40, (x, y, s) => { s.Add((20f, float.NaN)); s.Add((2f, 18f)); });
+            Check(new List<(int, int, float)>(roofed.DoubtfulSteps()).Count == 0, "roofs: no walls are looked for where no way could lead");
             RefineTests();
 
             // Solid buildings and rocks: no open air inside them.

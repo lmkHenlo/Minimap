@@ -338,7 +338,7 @@ namespace Minimap
 
         /// <summary>
         /// What follows a tile's failed style step: nothing when renders turned off (the grid goes plain by itself); the
-        /// hole's tiles go plain for a broken render, cut-out or composition; a dropped pair (replaced, cleared, the game
+        /// hole's tiles go plain for a broken render or composition; a dropped pair (replaced, cleared, the game
         /// not loaded) redoes the tile, until it has been dropped <see cref="TileRenderTries"/> times at this water level.
         /// </summary>
         internal static StyleFailure AfterStyleFailure(bool dropped, bool renderWorks, int dropsSoFar)
@@ -613,7 +613,7 @@ namespace Minimap
             return TilePairOutcome.Use;
         }
 
-        /// <summary>Drawn tiles lay the cut-out over the drawn tile; Satellite tiles are the render alone.</summary>
+        /// <summary>Drawn tiles lay the objects and their shadows over the drawn tile; Satellite tiles are the render alone.</summary>
         internal bool NeedsDrawn => View == MapView.Drawn;
 
         /// <summary>
@@ -641,7 +641,7 @@ namespace Minimap
         /// <summary>Hands over the drawn tile (Px x Px), which the composition then reads.</summary>
         internal void SetDrawn(Color32[] pixels) => _drawn = pixels;
 
-        /// <summary>Drops the tile (it was replaced): nothing that lands later is used, cut out, saved or composed.</summary>
+        /// <summary>Drops the tile (it was replaced): nothing that lands later is used, saved or composed.</summary>
         internal void Cancel()
         {
             Cancelled = true;

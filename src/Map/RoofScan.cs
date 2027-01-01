@@ -11,8 +11,9 @@ namespace Minimap
     /// <summary>
     /// Finds the roofs, ceilings and overhangs of a hole, once, before its first overhead render: on a coarse grid it
     /// looks straight down through everything solid, a surface at a time, and up from each one for what is over it
-    /// (batches of rays on the game's job threads, within the frame budget), and across for walls between them, then works out where the view is cut open on
-    /// a worker (<see cref="RoofPlan"/>). Only reads the scene. A failure just leaves the view uncut (<see cref="Error"/>).
+    /// (batches of rays on the game's job threads, within the frame budget), and across for walls between them, then works
+    /// out where the view is cut open on a worker (<see cref="RoofPlan"/>). Only reads the scene. A failure just leaves the
+    /// view uncut (<see cref="Error"/>).
     /// </summary>
     internal sealed class RoofScan
     {

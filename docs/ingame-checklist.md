@@ -210,6 +210,19 @@ With `DebugDumpKey` set:
 - [ ] If a render for a new water level fails, the map falls back to the drawn picture rather than showing the old water.
 
 
+## Overhead views after the saved-map audit (0.2.0)
+
+- [ ] Drawn on desert and snow holes: trees, rocks and buildings are solid, with nothing of the drawn map showing through them, and their shadows are an even, soft darkening of the drawn ground with no mowing stripes in them.
+- [ ] Drawn, rocks standing in water: no blue speckles around them.
+- [ ] Magmaw, Archway, Uptown: where a roof is cut, the ground keeps its colour right up to the edge, which follows the roof and has no steps. Under it there are no shadows, and on holes mostly in the open it is a little darker.
+- [ ] Downhill, Snow 4, Snow 15: no pale or shadowless patches in the open.
+- [ ] Domes, towers and hollow rocks are whole, not cut open.
+- [ ] Snow 4 in Satellite: slopes and tracks show in the snow, and the log says `... is bright: its overhead view is lit at N%.`
+- [ ] Detour and No Man's Land fill the full map, with the cup and tee in view and nothing playable left out.
+- [ ] A ball in the strip left off those two maps still counts as in bounds for the reach area.
+- [ ] After saving every hole, `renders/` has one file per hole, volcanic ones included.
+- [ ] No hitch when a hole's first overhead view is made (`LogTimings` on: no `Slow step` from the renders), and the memory used comes back down afterwards.
+
 ## Saving every hole (0.2.0)
 
 - [ ] `CacheAllHoles = true` in the main menu: a line at the top says to host a lobby by yourself; it goes away after 15 seconds and nothing else happens.

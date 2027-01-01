@@ -7,7 +7,7 @@ namespace Minimap
 {
     /// <summary>
     /// Composes one map style on a worker thread (as <see cref="BakeJob"/> composes the drawn map): the drawn map
-    /// with the object cut-out over it, or the overhead render with the boundary shade, then the mipmaps. The main
+    /// with the trees, structures and their shadows over it, or the overhead render with the boundary shade, then the mipmaps. The main
     /// thread only checks <see cref="Done"/> once a frame. The arrays it is given are only read; its output is its own
     /// (or the reuse arrays handed to it). Never throws to the caller: a failure is <see cref="Error"/>.
     /// </summary>

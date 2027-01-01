@@ -6,11 +6,12 @@ namespace Minimap
 {
     /// <summary>
     /// Saved overhead renders, for a hole or detail tile: one picture whose colours are the satellite view and whose alpha
-    /// says what is an object and how dark the shadows are (what Drawn lays over its map, see <see cref="SceneImage"/>), kept in <see cref="MapCache.Folder"/> (so clearing the saved maps clears them too) and keyed by detail and water level.
+    /// says what is an object and how dark the shadows are (what Drawn lays over its map, see <see cref="SceneImage"/>),
+    /// kept in <see cref="MapCache.Folder"/> (so clearing the saved maps clears them too) and keyed by detail and water level.
     /// </summary>
     internal static class RenderCache
     {
-        /// <summary>Raise when the look of a render changes (camera, light or cut-out), so old files are not reused.</summary>
+        /// <summary>Raise when the look of a render changes (camera, light, or what its alpha says), so old files are not reused.</summary>
         internal const int RenderVersion = 9; // 9: real objects and shadows, roofs cut to the pixel
 
         /// <summary>Whole-hole renders live here, kept under <see cref="FolderLimitBytes"/> after each save (see <see cref="SaveHoleTo"/>).</summary>

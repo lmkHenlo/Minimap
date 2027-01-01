@@ -12,8 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Three map styles, switched with **F6** (`MapStyleKey`, empty turns the key off) or `MapStyle` in `4. Map`: **Drawn** (the default) lays the game's own trees and structures, seen from above with their shadows, over the drawn map; **Satellite** shows the hole as seen from above, scenery, water and the land beyond the playable area included; **Plain** is the drawn map alone, as in 0.1.0.
-- The overhead views use a fixed light, so the map looks the same at any time of day and in any weather. On night holes Drawn darkens trees and structures to match the map; Satellite stays daylit. Players, balls, carts, item boxes, effects and the hole's beam are left out.
-- Inside the playable area, roofs, ceilings and high overhangs are cut away in the overhead views, so the ground below them shows. Bridges and platforms you can walk onto stay.
+- The overhead views use a fixed light, so the map looks the same at any time of day and in any weather; on bright snow it is turned down so the snow keeps its detail. On night holes Drawn darkens trees and structures to match the map; Satellite stays daylit. Players, balls, carts, item boxes, effects and the hole's beam are left out.
+- Inside the playable area, roofs, ceilings and high overhangs are cut away in the overhead views, so the ground below them shows; everything in the open stays as it is, shadows included. Bridges and platforms you can walk onto stay, and so do domes and other small closed shapes.
 - Rising and falling lava moves smoothly in every style, and zoomed in close: the graphics card draws it at its real level every frame, so nothing is rendered, recoloured or uploaded again while it moves.
 - Satellite shows a second or two after a hole loads, without waiting for the drawn map, and no style shows another one while it gets ready.
 - Overhead renders are saved with the maps (whole-hole renders for a hole's first water level, kept under 1 GB, tile renders with the tiles) and cleared by `ClearMapCache`. Zoomed in close, sharp tiles are rendered too. The render time is logged once per hole.
@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Detour and No Man's Land were drawn small on the full map, to fit in a long thin strip of their playable area that reaches hundreds of metres from the hole. The map now leaves that strip out.
 - `TeammatesOnly` hid every other player in matches without teams (and while spectating); it now only applies in team matches.
 - The minimap's keys and gamepad buttons (layout editing, full map, hide, dump) and its zoom no longer act while you type in the text chat, the dev console or any text box. Typing a word with a C in it no longer opens the full map.
 
