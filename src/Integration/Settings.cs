@@ -74,7 +74,7 @@ namespace Minimap
         internal static ConfigEntry<bool> ShowDistanceToPin;
         internal static ConfigEntry<bool> ShowWind;
         internal static ConfigEntry<bool> ShowCarry;
-        internal static ConfigEntry<DistanceUnit> Units;
+        internal static ConfigEntry<UnitChoice> Units;
 
         internal static ConfigEntry<float> MapDetailOverride;
         internal static ConfigEntry<bool> CacheAllHoles;
@@ -206,8 +206,8 @@ namespace Minimap
                 "Show the wind direction and speed under the map.");
             ShowCarry = BindOne(SectionInfoStrip, "ShowCarry", true,
                 "While you are lined up, show under the map how far your shot will carry at full power, or at the power you are charging. On the putter it shows ROLL: how far the ball rolls.");
-            Units = BindOne(SectionInfoStrip, "Units", DistanceUnit.Metres,
-                "Units for the distances and wind under the map: Metres shows wind in km/h, Yards in mph.");
+            Units = BindOne(SectionInfoStrip, "Units", UnitChoice.Game,
+                "Units for the distances and wind under the map. Game: the ones chosen in the game's settings. Metres: metres and km/h. Yards: yards and mph.");
 
             MapDetailOverride = BindOne(SectionMapBuilding, "MapDetailOverride", 0f,
                 "Map sharpness, in metres of ground per map pixel. 0 is automatic and suits most players. " +

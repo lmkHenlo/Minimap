@@ -73,6 +73,14 @@ namespace Minimap.Dev
             SettingsCarryOver.Apply(o, warnings);
             Check(o.Count == 1 && o[D(Settings.SectionMap, "ShowTreeShapes")] == "false", "a new name already present wins over a test build's old one");
 
+            // 0.1.0 wrote Metres for everyone who never touched it; now the game's own units are the default.
+            warnings.Clear();
+            o = new Dictionary<ConfigDefinition, string> { [D("InfoStrip", "Units")] = "Metres" };
+            SettingsCarryOver.Apply(o, warnings);
+            Check(o.Count == 0 && warnings.Count == 0, "0.1.0's default units give way to the game's own");
+            o = new Dictionary<ConfigDefinition, string> { [D("InfoStrip", "Units")] = "Yards" };
+            Check(SettingsCarryOver.Apply(o, warnings) == 1 && o[D(Settings.SectionInfoStrip, "Units")] == "Yards", "yards were chosen, so they stay");
+
             string[] v010 =
             {
                 "General.Enabled", "General.ToggleKey", "General.FullMapKey", "General.FullMapButton", "General.FullMapMode", "General.FullMapPosition", "General.EditLayoutKey",

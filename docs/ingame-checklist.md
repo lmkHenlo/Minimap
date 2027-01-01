@@ -9,7 +9,7 @@ Install for testing: build with `pwsh ./build.ps1 -BepInExCore "<r2modman profil
 ## Task 1: Loads
 
 - [ ] `LogOutput.log` shows `Minimap 0.2.0 loaded.` and no `Not found in this version of the game` lines.
-- [ ] `BepInEx/config/com.lmkhenlo.minimap.cfg` exists with the defaults (EditLayoutKey = F7, Units = Metres, ShowShotLine = false, ShowReachArea = false).
+- [ ] `BepInEx/config/com.lmkhenlo.minimap.cfg` exists with the defaults (EditLayoutKey = F7, Units = Game, ShowShotLine = false, ShowReachArea = false).
 - [ ] With the defaults, no shot line or reach area appears, the map does not zoom out while lined up, and CARRY (or ROLL) still shows under the map while lined up. Switch `ShowShotLine` and `ShowReachArea` on for the shot line and reach area checks below.
 
 ## Task 4: Hole map bake
@@ -119,7 +119,7 @@ With `DebugDumpKey` set:
 - [ ] The log says `Info strip: using the game's HUD font and wind badge.` once in a match, and the strip's text is in the game's rounded HUD font, readable over sand, snow and bright grass.
 - [ ] The wind badge looks like the game's (top left): same background, arrow and outline, and its colours change with the game's as the wind picks up or the hole changes. With map rotation on, its arrow points the same way as the game's.
 - [ ] Calm wind: the badge shows just its background and the text reads CALM.
-- [ ] `Units = Yards` shows `yd` everywhere.
+- [ ] `Units = Game`: the strip changes at once when the game's distance unit (`m`, `yd`) or speed unit (`km/h`, `mph`) is changed, each on its own. `Units = Yards` shows `yd` and `mph` whatever the game is set to.
 - [ ] Changing settings in a BepInEx config editor updates the minimap straight away.
 
 ## Full map, spectating, smoke bomb, load hitch (Dec 11)

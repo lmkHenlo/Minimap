@@ -40,7 +40,7 @@ namespace Minimap
         }
 
         /// <summary>The wind cell's text: CALM, or the speed in the chosen units.</summary>
-        internal static string WindText(int speed, DistanceUnit unit) => speed <= 0 ? "CALM" : Units.FormatWind(speed, unit);
+        internal static string WindText(int speed, bool mph) => speed <= 0 ? "CALM" : Units.FormatWind(speed, mph);
 
         /// <summary>Hides the whole strip (while the full map is up).</summary>
         internal void SetShown(bool shown)
@@ -72,7 +72,7 @@ namespace Minimap
                 case 3: _badge.Apply(_style); break;
             }
 
-            DistanceUnit unit = Settings.Units.Value;
+            (DistanceUnit unit, bool mph) = GameUnits.Current();
             int u = unit == DistanceUnit.Yards ? 1 : 0;
 
             bool showPin = Settings.ShowDistanceToPin.Value && hasCup;
@@ -97,11 +97,11 @@ namespace Minimap
                 bool calm = speed <= 0 || dir.sqrMagnitude < 1e-6f;
                 float turn = calm ? 0f : ViewModel.HeadingRotation(Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg, state.Frame.YawDeg);
                 _badge.Tick(_style, !calm, turn);
-                int windKey = (calm ? 0 : speed) * 2 + u;
+                int windKey = (calm ? 0 : speed) * 2 + (mph ? 1 : 0);
                 if (windKey != _windKey)
                 {
                     _windKey = windKey;
-                    _wind.SetText(WindText(calm ? 0 : speed, unit));
+                    _wind.SetText(WindText(calm ? 0 : speed, mph));
                 }
             }
 

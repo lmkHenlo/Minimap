@@ -128,7 +128,7 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 6. Shot Line | ShowReachArea | false | Show the reach area once your ball has stopped and you are not lined up at it. |
 | 6. Shot Line | ReachAreaDirections | 32 | Directions the reach area is worked out in (8–64). More is smoother but takes more work. |
 | 7. Info Strip | ShowDistanceToPin, ShowWind, ShowCarry | true | What the strip under the map shows. |
-| 7. Info Strip | Units | Metres | `Metres` (wind in km/h) or `Yards` (wind in mph). |
+| 7. Info Strip | Units | Game | `Game` (the units chosen in the game's own settings), `Metres` (wind in km/h) or `Yards` (wind in mph). |
 | 8. Map Building | MapDetailOverride | 0 | Map sharpness in metres of ground per map pixel. 0 = automatic (matched to the screen height; changing the zoom or minimap size never rebuilds saved maps). 0.1–2 fixes it. Applies from the next hole. |
 | 8. Map Building | MapBudgetMs | 2 | The most milliseconds per frame spent on a new hole's map; most of it is made in the background and needs none. Higher can finish it sooner but may stutter. Detail tiles use at most a quarter of each frame, up to this. |
 | 8. Map Building | CacheAllHoles | false | Set to true to save every hole's map ahead of time (see [Saving every hole ahead of time](#saving-every-hole-ahead-of-time)). It turns itself off again. |

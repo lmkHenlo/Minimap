@@ -28,9 +28,9 @@ namespace Minimap.Dev
             Ink("wind arrow outline: reaches past the shaft", Icon.WindArrowOutline, 0.34f, 0.5f, 'w');
             Ink("wind arrow outline: still an arrow", Icon.WindArrowOutline, 0.6f, 0.6f, ' ');
 
-            Check(InfoStrip.WindText(0, DistanceUnit.Metres) == "CALM", "no wind reads CALM");
-            Check(InfoStrip.WindText(29, DistanceUnit.Metres) == Units.FormatWind(29, DistanceUnit.Metres),
-                  $"wind text has no padding for the old arrow ('{InfoStrip.WindText(29, DistanceUnit.Metres)}')");
+            Check(InfoStrip.WindText(0, false) == "CALM", "no wind reads CALM");
+            Check(InfoStrip.WindText(29, false) == Units.FormatWind(29, false),
+                  $"wind text has no padding for the old arrow ('{InfoStrip.WindText(29, false)}')");
 
             foreach (string member in new[] { "windSpeedLabel", "background", "arrow", "arrowOutline" })
                 Check(GameAccess.Needs.Any(n => n.Type == "WindInfoUi" && n.Member == member && n.Feature == GameAccess.HudStyleFeature),

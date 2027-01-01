@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A new hole's map is made in the background: its ground is read and its pictures are put together off the game's main thread, so it is ready sooner and the game stays smooth meanwhile.
+- Distances and wind are shown in the units chosen in the game's own settings. Set `Units` to `Metres` or `Yards` to use others; `Yards` set in 0.1.0 is kept.
 - The minimap and the full map hide while the scoreboard is open, instead of covering part of it, and while the game's loading screen is up.
 - The settings file is easier to read: numbered sections in reading order (General, Full Map, Layout, Map, Markers, Shot Line, Info Strip, Map Building, Troubleshooting), related settings next to each other, and descriptions that say what the numbers mean, which settings need another one and how to name keys.
 - Some settings have clearer names: `ShowRibbon` is now `ShowShotLine`, `ShowReachFan` is `ShowReachArea`, `FanDirections` is `ReachAreaDirections` and `ZoomMeters` is `ZoomMetres`.
