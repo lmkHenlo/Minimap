@@ -26,7 +26,7 @@ It is a [BepInEx 5](https://github.com/BepInEx/BepInEx) plugin and patches the g
 
 The minimap shows:
 
-- **The hole.** A flat, stylised map of the current hole: fairway, green, rough, sand, paths, roads, ice and snow, plus water or lava at its current level, with hill shading and the edge of the playable area. Each hole's map is built from the game's own terrain data the first time you play it, a little each frame, and saved so it loads at once next time.
+- **The hole.** A flat, stylised map of the current hole: fairway, green, rough, sand, paths, roads, ice and snow, plus water or lava at its current level, with hill shading and the edge of the playable area. Each hole's map is built from the game's own terrain data the first time you play it, in the background, and saved so it loads at once next time.
 - **Three map styles.** Press **F6** (`MapStyleKey`) to step through them, or set `MapStyle` in `4. Map`:
   - **Drawn** (the default): the drawn map with the game's own trees and structures seen from above, with their shadows, laid over it.
   - **Satellite**: the hole as it looks from above, scenery, water and the land beyond the playable area included.
@@ -130,7 +130,7 @@ Updating from 0.1.0 keeps your settings: they move to their new sections and nam
 | 7. Info Strip | ShowDistanceToPin, ShowWind, ShowCarry | true | What the strip under the map shows. |
 | 7. Info Strip | Units | Metres | `Metres` (wind in km/h) or `Yards` (wind in mph). |
 | 8. Map Building | MapDetailOverride | 0 | Map sharpness in metres of ground per map pixel. 0 = automatic (matched to the screen height; changing the zoom or minimap size never rebuilds saved maps). 0.1–2 fixes it. Applies from the next hole. |
-| 8. Map Building | MapBudgetMs | 2 | Milliseconds per frame spent building a new hole's map. Higher builds it sooner but can stutter. Detail tiles use at most a quarter of each frame, up to this. |
+| 8. Map Building | MapBudgetMs | 2 | The most milliseconds per frame spent on a new hole's map; most of it is made in the background and needs none. Higher can finish it sooner but may stutter. Detail tiles use at most a quarter of each frame, up to this. |
 | 8. Map Building | CacheAllHoles | false | Set to true to save every hole's map ahead of time (see [Saving every hole ahead of time](#saving-every-hole-ahead-of-time)). It turns itself off again. |
 | 8. Map Building | WaterStepMetres | 0.05 | How far water and lava move before the map is recoloured (0.01–1 m), on holes where they can't be drawn live. Smaller follows the shoreline more closely. |
 | 9. Troubleshooting | ClearMapCache | false | Set to true to delete the saved maps and overhead renders; it turns itself off. |

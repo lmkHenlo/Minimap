@@ -2,7 +2,26 @@
 
 Filled in from in-game sessions (see `docs/ingame-checklist.md`).
 
-## Map bake times (first visit, MapBudgetMs = 2)
+## First visit (0.2.0, measured Dec 31 and Jan 1)
+
+All 99 holes built from nothing at play speed (`LogTimings` with `CacheAllHoles`), 240 fps, Ryzen 7 9850X3D and RTX 5080. The log's
+`Map work on ...` lines give this for each hole.
+
+| | Before | After |
+|---|---|---|
+| Map work, all holes | 1,056 s | 288 s |
+| Main thread, a frame | 1.9 ms | 0.24 ms (1.9 on four holes read the old way) |
+| Frames 15 ms or more over the usual | 185 | 0 |
+| Longest frame after a hole's first 0.1 s | 85 ms | 8.7 ms |
+| Garbage collections | 694 | 45, all in a hole's first 0.1 s |
+
+What did it: renders are read back 2-6 MB a frame straight into memory of the mod's own (`Readbacks`); anything with a value per
+pixel lives outside the collected heap (`BigArray`), since every 40 MB or so of garbage stopped the game for 10-40 ms; the ground
+is read on a worker from the game's own arrays (`GroundReader`, checked against the game's lookups at 160 points a hole); one
+whole-hole render a frame. A render's 4-6 ms on the main thread are mostly a wait: frames with one are no longer than others.
+Not measured: slower graphics cards, which the renders themselves cost more.
+
+## Map bake times (first visit, MapBudgetMs = 2; before 0.2.0)
 
 | Course | Hole | Map size (px) | Bake time (s) | Done before tee-off? |
 |---|---|---|---|---|
