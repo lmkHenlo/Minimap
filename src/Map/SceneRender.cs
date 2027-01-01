@@ -22,6 +22,8 @@ namespace Minimap
         private static readonly Color NothingBehind = SceneImage.Nothing;
         /// <summary>The scan of the current hole's roofs and then the look at its light, made before its first render.</summary>
         private static RoofScan _roofs;
+        /// <summary>The highest the main water or lava of that hole gets; minus infinity when it stays where it is.</summary>
+        private static float _highest;
         private static HoleProbe _probe;
         /// <summary>The pair being rendered, a few renders a frame, and what is left of it.</summary>
         private static RenderPair _current;
@@ -273,8 +275,14 @@ namespace Minimap
                 var ground = new List<Vector3> { HoleContext.Cup };
                 if (HoleContext.Tee.HasValue)
                     ground.Add(HoleContext.Tee.Value);
+                // The water or lava as high as it gets: it may rise before the renders are made.
+                var pools = new List<WaterPool>();
+                foreach (WaterPool pool in HoleContext.Pools)
+                    pools.Add(pool.At(LavaSurface.Highest(pool.Height)));
+                float highest = LavaSurface.Highest(HoleContext.WaterHeight);
+                _highest = highest > HoleContext.WaterHeight ? highest : float.NegativeInfinity;
                 _roofs = new RoofScan(generation, HoleContext.BoundsWorld, cover.Solid, cover.Raised, SceneLayers.TerrainMask(),
-                                      HoleContext.Cup.y + OverheadCamera.Height - 1f, ground, HoleContext.WaterHeight, HoleContext.Pools, HoleContext.Polygons);
+                                      HoleContext.Cup.y + OverheadCamera.Height - 1f, ground, highest, pools, HoleContext.Polygons);
             }
             if (!_roofs.Done)
             {
@@ -298,7 +306,7 @@ namespace Minimap
             if (_probe.Error != null)
                 Plugin.Log?.LogInfo($"{HoleContext.SceneName} could not be looked over before rendering it ({_probe.Error}); roofs are cut as planned.");
             if (_roofs.Error == null)
-                Plugin.Log?.LogInfo(RoofLine(HoleContext.SceneName, _probe.Roofs, _roofs.Roofs, _roofs.Seconds));
+                Plugin.Log?.LogInfo(RoofLine(HoleContext.SceneName, _probe.Roofs, _roofs.Roofs, _roofs.Seconds, _highest));
             if (_probe.Giants > 0)
                 Plugin.Log?.LogInfo(TreesLine(HoleContext.SceneName, _probe.Giants, _probe.Widest, _probe.UnderTrees, _probe.Roofs != null && _probe.Roofs.NoShadows));
             if (_probe.Light < 1f)
@@ -310,15 +318,16 @@ namespace Minimap
         internal static GroundGrid Ground(int generation) => _roofs != null && _roofs.Generation == generation ? _roofs.Ground : null;
 
         /// <summary>The once-per-hole log line about roofs: what is cut, and how much more the search alone would have cut.</summary>
-        internal static string RoofLine(string scene, RoofMap roofs, RoofMap planned, double seconds)
+        internal static string RoofLine(string scene, RoofMap roofs, RoofMap planned, double seconds, float highest = float.NegativeInfinity)
         {
             var culture = System.Globalization.CultureInfo.InvariantCulture;
             if (roofs == null || roofs.CutCells == 0)
                 return string.Format(culture, planned == null ? "No roofs to look under on {0} ({1:0.0} s)." : "Nothing over the ground to look under on {0} after all ({1:0.0} s).", scene, seconds);
-            return string.Format(culture, "Looking under the roofs on {0}: {1:0.#}% of the map (of {4:0}% looked at), cut at {2} m ({3:0.0} s).",
+            return string.Format(culture, "Looking under the roofs on {0}: {1:0.#}% of the map (of {4:0}% looked at), cut at {2} m{5} ({3:0.0} s).",
                                  scene, 100.0 * roofs.CutCells / roofs.Cut.Length,
                                  string.Join(", ", Array.ConvertAll(new ArraySegment<float>(roofs.Heights, 0, roofs.FirstTree).ToArray(), m => m.ToString("0", culture))), seconds,
-                                 planned == null ? 0.0 : 100.0 * planned.CutCells / planned.Cut.Length);
+                                 planned == null ? 0.0 : 100.0 * planned.CutCells / planned.Cut.Length,
+                                 float.IsNegativeInfinity(highest) ? "" : string.Format(culture, "; the water or lava gets up to {0:0.#} m", highest));
         }
 
         internal static string TreesLine(string scene, int giants, float widest, float covered, bool opened) =>

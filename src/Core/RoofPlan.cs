@@ -28,6 +28,8 @@ namespace Minimap
         internal readonly int FirstTree;
         /// <summary>How many cells are cut under trees (<see cref="CutCells"/> counts only those under roofs).</summary>
         internal readonly int TreeCells;
+        /// <summary>Which cells have only water or lava (or nothing) to show under a cut; null when not known.</summary>
+        internal bool[] Wet;
         /// <summary>The whole view is made without shadows: giant trees would put most of the hole in the dark, but for where they are opened.</summary>
         internal bool NoShadows => TreeCells > 0;
         /// <summary>How bright the ground in this opening is shown: under trees always a little darker, so that they can be told.</summary>
@@ -361,8 +363,8 @@ namespace Minimap
         /// <summary>How far below a roof's underside to cut: more under a high one, which is seldom level across a cell.</summary>
         private const float UnderRoof = 0.3f, MostUnderRoof = 4f;
         private const float OverGround = 2f, SeedReach = 4f;
-        /// <summary>The least height of a cut over the ground, water or lava it shows.</summary>
-        private const float OverSurface = 0.75f;
+        /// <summary>The least height of a cut over the ground it shows; over water or lava more, for its waves (and right over it it looks another colour).</summary>
+        private const float OverSurface = 0.75f, OverLiquid = 4f;
         /// <summary>How near (metres) the tee or the cup counts as under a roof.</summary>
         private const float AroundEnds = 6f;
         /// <summary>The steps in which cut heights are tried.</summary>
@@ -389,8 +391,13 @@ namespace Minimap
             // What is seen of each cell from above: its ground, or the water or lava over it. Every cut must be above that,
             // or the surface itself would be cut away and the bed below it shown.
             var seen = new float[n];
+            var wet = new bool[n];
             for (int i = 0; i < n; i++)
-                seen[i] = Mathf.Max(floor[i], LevelAt(c, i, waterLevel, pools));
+            {
+                float level = LevelAt(c, i, waterLevel, pools);
+                seen[i] = Mathf.Max(floor[i], level + OverLiquid - OverSurface);
+                wet[i] = !(floor[i] > level);
+            }
 
             // How low and high each covered cell can be cut.
             var lo = new float[n];
@@ -431,7 +438,7 @@ namespace Minimap
             for (int i = 0; i < n; i++)
                 if (!play[i])
                     cut[i] = 0;
-            return new RoofMap(c.Origin, c.Cell, c.Columns, c.Rows, cut, heights, boundary);
+            return new RoofMap(c.Origin, c.Cell, c.Columns, c.Rows, cut, heights, boundary) { Wet = wet };
         }
 
         /// <summary>The level of the water or lava at a cell: that of the pool it is in, else the main one.</summary>
@@ -455,7 +462,8 @@ namespace Minimap
         /// <paramref name="pixel"/> metres from the plan's corner, on <see cref="SceneImage.Nothing"/>; their colours are
         /// overwritten. Everywhere else the plain view shows, shadows and all, and where less than
         /// <paramref name="leastArea"/> (square metres) of roof in one piece would be opened, unless one of
-        /// <paramref name="ends"/> (the tee, the cup) is under it. Null when nothing is left to cut.
+        /// <paramref name="ends"/> (the tee, the cup) is under it. Nor is a roof with no ground to show under it, but for in
+        /// a cave. Null when nothing is left to cut.
         /// </summary>
         internal static RoofMap Refine(RoofMap plan, int w, int h, float pixel, Color32[][] over, IReadOnlyList<Vector2> ends = null, float leastArea = LeastOpening)
         {
@@ -508,7 +516,8 @@ namespace Minimap
             }
             if (leastArea > 0f)
             {
-                if (open * 2 >= inPlay)
+                bool cave = open * 2 >= inPlay;
+                if (cave)
                     leastArea = Mathf.Min(leastArea, MinArea); // a cave: what is left of its ceiling would dot the view
                 bool[] roof = new bool[n], tree = new bool[n], spared = new bool[n];
                 for (int i = 0; i < n; i++)
@@ -525,6 +534,14 @@ namespace Minimap
                                 spared[y * w + x] = true;
                     }
                 DropSmall(roof, w, h, Mathf.CeilToInt(leastArea / (pixel * pixel)), spared);
+                if (plan.Wet != null && !cave)
+                {
+                    var dry = new bool[n];
+                    for (int i = 0; i < n; i++)
+                        if (roof[i])
+                            dry[i] = !plan.Wet[Mathf.Min((int)((i / w + 0.5f) * pixel / plan.Cell), plan.Rows - 1) * plan.Columns + Mathf.Min((int)((i % w + 0.5f) * pixel / plan.Cell), plan.Columns - 1)];
+                    DropSmall(roof, w, h, Mathf.CeilToInt(MinArea / (pixel * pixel)), spared, dry);
+                }
                 DropSmall(tree, w, h, Mathf.CeilToInt(Mathf.Min(leastArea, MinArea) / (pixel * pixel)));
                 for (int i = 0; i < n; i++)
                     if (!roof[i] && !tree[i])
@@ -624,7 +641,7 @@ namespace Minimap
                         break;
                     }
             }
-            return new RoofMap(ground.Origin, ground.Cell, columns, rows, cut, all, boundary, 1f, cuts);
+            return new RoofMap(ground.Origin, ground.Cell, columns, rows, cut, all, boundary, 1f, cuts) { Wet = plan?.Wet };
         }
 
         /// <summary>
@@ -932,8 +949,11 @@ namespace Minimap
             return best;
         }
 
-        /// <summary>Clears connected patches of fewer than <paramref name="min"/> cells, but for those with a cell in <paramref name="spared"/>.</summary>
-        internal static void DropSmall(bool[] cells, int columns, int rows, int min, bool[] spared = null)
+        /// <summary>
+        /// Clears connected patches of fewer than <paramref name="min"/> cells (of those in <paramref name="counted"/>, if given),
+        /// but for those with a cell in <paramref name="spared"/>.
+        /// </summary>
+        internal static void DropSmall(bool[] cells, int columns, int rows, int min, bool[] spared = null, bool[] counted = null)
         {
             var seen = new bool[cells.Length];
             var patch = new List<int>();
@@ -945,16 +965,18 @@ namespace Minimap
                 patch.Add(start);
                 seen[start] = true;
                 bool keep = false;
+                int size = 0;
                 for (int p = 0; p < patch.Count; p++)
                 {
                     int i = patch[p], x = i % columns;
+                    if (counted == null || counted[i]) size++;
                     keep |= spared != null && spared[i];
                     if (x + 1 < columns) Add(i + 1);
                     if (x > 0) Add(i - 1);
                     if (i + columns < cells.Length) Add(i + columns);
                     if (i >= columns) Add(i - columns);
                 }
-                if (patch.Count < min && !keep)
+                if (size < min && !keep)
                     foreach (int i in patch)
                         cells[i] = false;
             }

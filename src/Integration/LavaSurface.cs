@@ -13,6 +13,8 @@ namespace Minimap
     internal static class LavaSurface
     {
         private static readonly List<MeshRenderer> Found = new List<MeshRenderer>();
+        /// <summary>What goes up and down during play: the lowest and the highest it gets.</summary>
+        private static readonly List<(float lowest, float highest)> Swings = new List<(float, float)>();
         private static int _generation = -1;
         private static bool _broken;
 
@@ -25,6 +27,7 @@ namespace Minimap
                     return Found;
                 _generation = HoleContext.Generation;
                 Found.Clear();
+                Swings.Clear();
                 if (_broken || HoleContext.Hole == null || !GameAccess.FeatureWorks(GameAccess.MovingLavaFeature))
                     return Found;
                 try
@@ -35,6 +38,7 @@ namespace Minimap
                 {
                     _broken = true;
                     Found.Clear();
+                    Swings.Clear();
                     Plugin.Log?.LogInfo($"Rising and falling lava can't be followed smoothly in the overhead styles ({e.GetType().Name}: {e.Message}).");
                 }
                 return Found;
@@ -45,9 +49,32 @@ namespace Minimap
         private static void Find()
         {
             foreach (LevelHazardHeightController c in Object.FindObjectsByType<LevelHazardHeightController>(FindObjectsSortMode.None))
+            {
                 foreach (MeshRenderer r in c.GetComponentsInChildren<MeshRenderer>())
                     if (r.enabled)
                         Found.Add(r);
+                // Not the kind that rises over everything in overtime.
+                if (c.HazardType == LevelHazardHeightControllerType.Alternating && c.TryGetMaxHeight(out float highest))
+                    Swings.Add((Mathf.Min(c.transform.position.y, c.TargetHeight), highest));
+            }
+        }
+
+        /// <summary>The highest this level of water or lava gets during play: itself, unless it is one that goes up and down.</summary>
+        internal static float Highest(float level)
+        {
+            _ = Current; // looks for them, once per hole
+            return Highest(level, Swings);
+        }
+
+        /// <summary>See <see cref="Highest(float)"/>: a level belongs to whatever moves between heights it is within, give or take a little (the surface may sit a bit off what moves it).</summary>
+        internal static float Highest(float level, List<(float lowest, float highest)> swings)
+        {
+            float top = level;
+            if (swings != null)
+                foreach ((float lowest, float highest) in swings)
+                    if (level > lowest - 3f && level < highest + 3f)
+                        top = Mathf.Max(top, highest);
+            return top;
         }
 
         /// <summary>Whether the surfaces are on any of these layers.</summary>

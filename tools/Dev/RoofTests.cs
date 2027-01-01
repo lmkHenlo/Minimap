@@ -99,20 +99,27 @@ namespace Minimap.Dev
                 RoofMap bigHall = RoofPlan.Make(Domed(true, 25f, 80), tee, -50f);
                 Check(bigHall != null && bigHall.CutAt(40.5f, 40.5f) != 0 && bigHall.Heights[bigHall.CutAt(40.5f, 40.5f) - 1] < 25f, $"roofs: a closed hall is opened {where}");
             }
-            // Lava right under a ceiling: cut above it or not at all, and never by a lower cut from beside it.
+            // Lava under a ceiling: cut well above it or not at all, and never by a lower cut from beside it.
             {
                 const float level = 55f;
                 RoofMap Over(float ceiling) => RoofPlan.Make(RoofGrid(40, (x, y, s) => { s.Add((80f, float.NaN)); s.Add(x < 20 ? (30f, ceiling) : (57f, 62f)); }), new List<Vector3> { new Vector3(30.5f, 57f, 20.5f) }, level);
-                RoofMap close = Over(57f);
-                bool above = close != null;
-                if (above) foreach (float cutAt in close.Heights) above &= cutAt >= level + 0.5f;
-                Check(above && close.CutAt(10.5f, 20.5f) != 0 && close.CutAt(30.5f, 20.5f) != 0, $"roofs: cut above the lava, close under the ceiling ({(close == null ? "none" : string.Join(", ", close.Heights))})");
-                RoofMap touching = Over(55.6f);
-                Check(touching != null && touching.CutAt(10.5f, 20.5f) == 0 && touching.CutAt(30.5f, 20.5f) != 0, "roofs: a ceiling in the lava is left");
+                RoofMap above = Over(61f);
+                bool clear = above != null;
+                if (clear) foreach (float cutAt in above.Heights) clear &= cutAt >= level + 3f;
+                Check(clear && above.CutAt(10.5f, 20.5f) != 0 && above.CutAt(30.5f, 20.5f) != 0, $"roofs: cut well above the lava ({(above == null ? "none" : string.Join(", ", above.Heights))})");
+                RoofMap low = Over(58f);
+                Check(low != null && low.CutAt(10.5f, 20.5f) == 0 && low.CutAt(30.5f, 20.5f) != 0, "roofs: a ceiling right over the lava is left");
+                // A narrow gap still gets a cut that fits in it.
+                RoofMap tight = Over(59.5f);
+                Check(tight != null && tight.CutAt(10.5f, 20.5f) != 0 && tight.Heights[tight.CutAt(10.5f, 20.5f) - 1] < 59.5f, "roofs: a narrow gap over the lava is cut in");
                 // The same with a pool's own level, and the main one far below.
                 var pool = new List<WaterPool> { new WaterPool(Matrix4x4.identity, new Vector2(0f, 0f), new Vector2(20f, 40f), level, default) };
-                RoofMap pooled = RoofPlan.Make(RoofGrid(40, (x, y, s) => { s.Add((80f, float.NaN)); s.Add((30f, 57f)); }), new List<Vector3> { new Vector3(30.5f, 30f, 20.5f) }, -50f, null, pool);
-                Check(pooled != null && pooled.Heights[pooled.CutAt(10.5f, 20.5f) - 1] >= level + 0.5f, "roofs: a pool's level counts inside it");
+                RoofMap pooled = RoofPlan.Make(RoofGrid(40, (x, y, s) => { s.Add((80f, float.NaN)); s.Add((30f, 62f)); }), new List<Vector3> { new Vector3(30.5f, 30f, 20.5f) }, -50f, null, pool);
+                Check(pooled != null && pooled.Heights[pooled.CutAt(10.5f, 20.5f) - 1] >= level + 3f, "roofs: a pool's level counts inside it");
+
+                var swings = new List<(float, float)> { (53f, 58f), (20f, 26f) };
+                Check(LavaSurface.Highest(53.2f, swings) == 58f && LavaSurface.Highest(57.9f, swings) == 58f && LavaSurface.Highest(20f, swings) == 26f, "lava: as high as it gets, wherever it is now");
+                Check(LavaSurface.Highest(40f, swings) == 40f && LavaSurface.Highest(50.5f, swings) == 58f && LavaSurface.Highest(40f, null) == 40f, "lava: a level nothing moves stays");
             }
             RoofColumns roofed = RoofGrid(40, (x, y, s) => { s.Add((20f, float.NaN)); s.Add((2f, 18f)); });
             Check(new List<(int, int, float)>(roofed.DoubtfulSteps()).Count == 0, "roofs: no walls are looked for where no way could lead");
@@ -289,6 +296,7 @@ namespace Minimap.Dev
             ProbeTests();
             Check(LavaSurface.SpareLayer(k => k == 31 || k == 30 ? "used" : "") == 29 && LavaSurface.SpareLayer(k => "used") == -1, "lava: borrows only a layer with no name");
             Check(SceneRender.RoofLine("Arena", null, null, 0.25).StartsWith("No roofs") && SceneRender.RoofLine("Arena", null, map, 0.25).StartsWith("Nothing over") && SceneRender.RoofLine("Arena", map, map, 0.25).Contains("50% of the map (of 50% looked at), cut at 5, 9 m"), "roofs: the log line says how much is covered");
+            Check(SceneRender.RoofLine("Arena", map, map, 0.25, 63.04f).Contains("cut at 5, 9 m; the water or lava gets up to 63 m (0.3 s)") || SceneRender.RoofLine("Arena", map, map, 0.25, 63.04f).Contains("up to 63 m (0.2 s)"), "roofs: and how high the lava gets, if it moves");
             Check(Near(RoofScan.CellFor(300f, 400f), 1f) && RoofScan.CellFor(2000f, 2000f) > 3f, "roofs: 1 m cells, bigger on huge holes");
         }
 
@@ -321,8 +329,24 @@ namespace Minimap.Dev
             for (int i = 0; i < cave.Length; i++) cave[i] = 1;
             RoofMap pieces = RoofPlan.Refine(new RoofMap(Vector2.zero, 1f, 40, 40, cave, new[] { 8f }), 40, 40, 1f, new[] { Over((x, y) => x < 22 || (x > 28 && y > 6 && y < 20)) });
             Check(pieces != null && pieces.CutAt(10.5f, 10.5f) == 1 && pieces.CutAt(34.5f, 12.5f) == 1, "roofs: in a cave smaller pieces of ceiling go too");
-            RoofMap tower = RoofPlan.Refine(new RoofMap(Vector2.zero, 1f, 40, 40, cave, new[] { 8f }), 40, 40, 1f, new[] { Over((x, y) => x < 16 || (x > 32 && y > 8 && y < 16)) });
+            var town = new byte[3600];
+            for (int i = 0; i < town.Length; i++) town[i] = 1;
+            var overTown = new Color32[3600];
+            for (int i = 0; i < overTown.Length; i++) overTown[i] = i % 60 < 20 || (i % 60 > 32 && i % 60 < 48 && i / 60 > 8 && i / 60 < 34) ? new Color32(90, 80, 70, 255) : SceneImage.Nothing;
+            RoofMap tower = RoofPlan.Refine(new RoofMap(Vector2.zero, 1f, 60, 60, town, new[] { 8f }), 60, 60, 1f, new[] { overTown });
             Check(tower != null && tower.CutAt(10.5f, 10.5f) == 1 && tower.CutAt(36.5f, 12.5f) == 0, "roofs: on an open hole a tower keeps its cap");
+            // A roof with nothing but water under it stays whole: opened it is only a hole in the view. Not when some ground is there, or in a cave.
+            RoofMap OverWater(System.Func<int, int, bool> dry, int to)
+            {
+                var wet = new bool[3600];
+                for (int i = 0; i < wet.Length; i++) wet[i] = !dry(i % 60, i / 60);
+                var deck = new Color32[3600];
+                for (int i = 0; i < deck.Length; i++) deck[i] = i % 60 < to ? new Color32(90, 80, 70, 255) : SceneImage.Nothing;
+                return RoofPlan.Refine(new RoofMap(Vector2.zero, 1f, 60, 60, town, new[] { 8f }) { Wet = wet }, 60, 60, 1f, new[] { deck });
+            }
+            Check(OverWater((x, y) => x > 40, 20) == null, "roofs: a roof over nothing but water stays whole");
+            Check(OverWater((x, y) => x < 5, 20)?.CutAt(10.5f, 10.5f) == 1, "roofs: but is opened with some ground under it");
+            Check(OverWater((x, y) => false, 50)?.CutAt(10.5f, 10.5f) == 1, "roofs: and in a cave");
             Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => x >= 8 && x < 16) }, new[] { new Vector2(253f, 225f) }) == null, "roofs: an end off the map spares nothing");
 
             // Giant trees: sizes as in the game's own files (its common evergreens are 14 to 20 m wide where balls touch them).

@@ -217,7 +217,8 @@ With `DebugDumpKey` set:
 - [ ] Magmaw, Archway, Uptown: where a roof is cut, the ground keeps its colour right up to the edge, which follows the roof and has no steps. Under it there are no shadows, and on holes mostly in the open it is a little darker.
 - [ ] Downhill, Snow 4, Snow 15: no pale or shadowless patches in the open.
 - [ ] Domes, towers, pillars, mushrooms, desert trees, huts and hollow rocks are whole, not cut open.
-- [ ] Arena in Satellite: the lava around the platform is whole, with no straight-edged patch of bare ground or paler lava.
+- [ ] Arena in Satellite: the lava around the platform is whole, with no straight-edged patch of bare ground or paler lava. The same on Chain Reaction, around the platforms. On holes whose lava moves, the `Looking under the roofs on ...` line says how high it gets, and every cut is at least 4 m above that.
+- [ ] Sky Lane: the office building beside the road keeps its roof (there is no ground under it to show).
 - [ ] Timber and Tree House: the whole hole shows, green and fairway included, with the lower trunks standing and a soft shade where the leaves are; the trees outside the playable area are whole. The log says `Giant trees on ...: the view is opened under them.` for these two holes only.
 - [ ] No loose dark spots on the water away from what casts a shadow.
 - [ ] Snow 4 in Satellite: slopes and tracks show in the snow, and the log says `... is bright: its overhead view is lit at N%.`

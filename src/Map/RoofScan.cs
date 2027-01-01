@@ -66,7 +66,7 @@ namespace Minimap
         /// <param name="raised">The layers of the pieces of ground laid over the terrain (platforms, bridges, some rocks).</param>
         /// <param name="terrain">The terrain's layers.</param>
         /// <param name="top">The height to look down from (the overhead camera's).</param>
-        /// <param name="water">The main level of the water or lava; <paramref name="pools"/> have their own.</param>
+        /// <param name="water">The main level of the water or lava at its highest; <paramref name="pools"/> have their own.</param>
         internal RoofScan(int generation, Rect world, int solid, int raised, int terrain, float top, List<Vector3> seeds, float water,
                           IReadOnlyList<WaterPool> pools, IReadOnlyList<IReadOnlyList<Vector2>> boundary)
         {
