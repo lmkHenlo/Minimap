@@ -27,7 +27,7 @@ It is a [BepInEx 5](https://github.com/BepInEx/BepInEx) plugin and patches the g
 The minimap shows:
 
 - **The hole.** A flat, stylised map of the current hole: fairway, green, rough, sand, paths, roads, ice and snow, plus water or lava at its current level, with hill shading and the edge of the playable area. Each hole's map is built from the game's own terrain data the first time you play it, in the background, and saved so it loads at once next time.
-- **Three map styles.** Press **F6** (`MapStyleKey`) to step through them (the style's name shows at the top of the screen for a moment), or set `MapStyle` in `4. Map`:
+- **Three map styles.** Press **F6** (`MapStyleKey`) to step through them (the style's name shows in the chat box, on your screen only), or set `MapStyle` in `4. Map`:
   - **Drawn** (the default): the drawn map with the game's own trees and structures seen from above, with their shadows, laid over it.
   - **Satellite**: the hole as it looks from above, scenery, water and the land beyond the playable area included.
   - **Plain**: the drawn map alone, as in 0.1.0.
@@ -76,7 +76,7 @@ ShowShotLine = true
   - use the mouse wheel over the map to zoom;
   - right-click the map for **Reset position**.
 
-  These are also listed at the top of the screen while you edit. When you let go, the map snaps to the screen edges and to a 1% grid. Press F7 again to play on.
+  These are also listed in the chat box when you start, on your screen only. When you let go, the map snaps to the screen edges and to a 1% grid. Press F7 again to play on.
 - **ToggleKey** (no key by default) hides and shows the minimap.
 - None of these keys, buttons or zoom controls do anything while you type in the chat, the dev console or a text box, so typing a word with a C in it never opens the full map.
 - **Hold C** (`FullMapKey`), or **L3** on a gamepad (`FullMapButton`), for a full map of the whole hole on the left of the screen (`FullMapPosition` can put it in the middle or on the right), turned so the tee is straight below the pin. Let go to return to the minimap. Set `FullMapMode = Toggle` to tap once to open and again to close instead. While it is up, the mouse wheel (or the right stick up and down) zooms toward you, down to 40 m across; it opens at the whole hole each time. The wheel does not change your swing pitch while the full map is up, and on a gamepad the right stick does not turn the camera.

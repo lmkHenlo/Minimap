@@ -1,5 +1,30 @@
 namespace Minimap
 {
+    /// <summary>Keeps only the latest of several messages in quick succession, such as the styles a key is stepped through.</summary>
+    internal sealed class LastWord
+    {
+        internal const float WaitSeconds = 0.5f;
+
+        private string _text;
+        private float _due;
+
+        internal void Say(string text, float now)
+        {
+            _text = text;
+            _due = now + WaitSeconds;
+        }
+
+        /// <summary>The message, once, when nothing newer has come for <see cref="WaitSeconds"/>; else null.</summary>
+        internal string Take(float now)
+        {
+            if (_text == null || now < _due)
+                return null;
+            string text = _text;
+            _text = null;
+            return text;
+        }
+    }
+
     /// <summary>What the line at the top of the screen says now (<see cref="ScreenNotice"/> draws it).</summary>
     internal sealed class NoticeLine
     {
@@ -30,6 +55,6 @@ namespace Minimap
 
         /// <param name="key">The key that ends it.</param>
         internal static string Editing(string key) =>
-            $"Layout: drag the map to move it, or its yellow dot to resize it. Mouse wheel: zoom, right-click: reset. {key}: done";
+            $"Drag the map to move it, or its yellow dot to resize it. Mouse wheel: zoom, right-click: reset. {key}: done";
     }
 }

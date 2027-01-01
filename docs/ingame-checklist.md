@@ -238,11 +238,12 @@ With `DebugDumpKey` set:
 - [ ] After a run, no stats, wins, bonus or achievements were gained, and the match setup shows the course and custom holes it showed before.
 - [ ] Afterwards any hole loads its map at once (`map from cache (...)`), with no `Building the map for` or `Rendered the overhead view` lines.
 
-## Messages on screen (0.2.0)
+## Messages (0.2.0)
 
-- [ ] F6: `Map style: ...` at the top of the screen for about 2 seconds; pressed quickly several times it shows the last one.
-- [ ] F7: a line at the top says how to move, resize, zoom, reset and finish; it goes with F7. With `EditLayoutKey = F8` it says F8.
-- [ ] The line fits on the screen at 1280x800, and the map can still be dragged to the top edge.
+- [ ] F6 on a hole or the driving range: `Minimap: Map style: ...` in the chat box half a second later. Pressed several times quickly, only the last style is posted.
+- [ ] F7: one chat line says how to move, resize, zoom, reset and finish. With `EditLayoutKey = F8` it says F8. F7 pressed again and again within 6 seconds doesn't repeat it.
+- [ ] With someone else in the lobby: they see none of these lines.
+- [ ] `CacheAllHoles` still shows its progress on a line at the top of the screen.
 
 ## Scoreboard and loading screen (0.2.0)
 

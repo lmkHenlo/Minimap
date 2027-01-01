@@ -4,21 +4,41 @@ using UnityEngine.UI;
 namespace Minimap
 {
     /// <summary>
-    /// The line at the top of the screen: help while the layout is edited, the map style just chosen, and how far saving every
-    /// hole is (<see cref="HoleCaching.Notice"/>). On a canvas of its own, over the loading screens too, and made only when
-    /// there is something to say.
+    /// What the minimap tells the player. The map style just chosen and the help for editing the layout go to the chat box
+    /// (<see cref="ChatBox"/>). How far saving every hole is (<see cref="HoleCaching.Notice"/>) has a line at the top of the
+    /// screen, and so do the others where there is no chat. That line is on a canvas of its own, over the loading screens
+    /// too, and made only when there is something to say.
     /// </summary>
     internal sealed class ScreenNotice
     {
+        /// <summary>A chat line is gone after about this long; until then the help isn't posted again.</summary>
+        private const float ChatSeconds = 6f;
+
         private readonly NoticeLine _line = new NoticeLine();
-        private string _editing, _editingKey;
+        private readonly LastWord _style = new LastWord();
+        private bool _wasEditing, _helpOnTop;
+        private float _helpAgainAt;
         private GameObject _root;
         private Text _text;
-        private string _shown;
+        private string _shown, _help;
 
         internal void Tick()
         {
-            string notice = _line.Text(LayoutEditor.Active ? Editing() : null, HoleCaching.Notice, Time.unscaledTime);
+            float now = Time.unscaledTime;
+            string style = _style.Take(now);
+            if (style != null && !ChatBox.TryPost(style))
+                _line.Flash(style, now);
+
+            bool editing = LayoutEditor.Active;
+            if (editing && !_wasEditing && now >= _helpAgainAt)
+            {
+                _help = NoticeText.Editing(Settings.EditLayoutKey.Value);
+                _helpOnTop = !ChatBox.TryPost(_help);
+                _helpAgainAt = _helpOnTop ? 0f : now + ChatSeconds;
+            }
+            _wasEditing = editing;
+
+            string notice = _line.Text(editing && _helpOnTop ? _help : null, HoleCaching.Notice, now);
             if (notice == _shown)
                 return;
             _shown = notice;
@@ -30,20 +50,8 @@ namespace Minimap
             _text.text = notice ?? "";
         }
 
-        /// <summary>Says this for a moment.</summary>
-        internal void Flash(string text) => _line.Flash(text, Time.unscaledTime);
-
-        /// <summary>Put together once, not every frame.</summary>
-        private string Editing()
-        {
-            string key = Settings.EditLayoutKey.Value;
-            if (_editingKey != key)
-            {
-                _editingKey = key;
-                _editing = NoticeText.Editing(key);
-            }
-            return _editing;
-        }
+        /// <summary>Names the map style just chosen, once the key has been left alone for a moment.</summary>
+        internal void StyleChosen(string text) => _style.Say(text, Time.unscaledTime);
 
         private void Create()
         {

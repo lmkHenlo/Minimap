@@ -275,7 +275,7 @@ namespace Minimap
                 return;
             Settings.MapStyleChoice.Value = MapViews.Next(Settings.MapStyleChoice.Value);
             if (HoleContext.Hole != null)
-                _notice.Flash(NoticeText.Style(Settings.MapStyleChoice.Value, MapBuilder.OverheadWorks));
+                _notice.StyleChosen(NoticeText.Style(Settings.MapStyleChoice.Value, MapBuilder.OverheadWorks));
         }
 
         private void ToggleKey()

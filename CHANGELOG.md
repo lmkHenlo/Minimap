@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Three map styles, switched with **F6** (`MapStyleKey`, empty turns the key off) or `MapStyle` in `4. Map`: **Drawn** (the default) lays the game's own trees and structures, seen from above with their shadows, over the drawn map; **Satellite** shows the hole as seen from above, scenery, water and the land beyond the playable area included; **Plain** is the drawn map alone, as in 0.1.0. The key shows the style's name at the top of the screen for a moment.
+- Three map styles, switched with **F6** (`MapStyleKey`, empty turns the key off) or `MapStyle` in `4. Map`: **Drawn** (the default) lays the game's own trees and structures, seen from above with their shadows, over the drawn map; **Satellite** shows the hole as seen from above, scenery, water and the land beyond the playable area included; **Plain** is the drawn map alone, as in 0.1.0. The key shows the style's name in the chat box, on your screen only.
 - The overhead views use a fixed light, so the map looks the same at any time of day and in any weather; on bright snow it is turned down so the snow keeps its detail. On night holes Drawn darkens trees and structures to match the map; Satellite stays daylit. Players, balls, carts, item boxes, effects and the hole's beam are left out.
 - Inside the playable area, roofs, ceilings and high overhangs are cut away in the overhead views, so the ground below them shows; everything in the open stays as it is, shadows included. Bridges and platforms you can walk onto stay, and so do domes, towers and anything else that covers little ground. Where giant trees hide much of a hole (Timber, Tree House), they are cut off below their leaves over the playable area, and a soft shade shows how far they reach.
 - Rising and falling lava moves smoothly in every style, and zoomed in close: the graphics card draws it at its real level every frame, so nothing is rendered, recoloured or uploaded again while it moves.
@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A new hole's map is made in the background: its ground is read and its pictures are put together off the game's main thread, so it is ready sooner and the game stays smooth meanwhile.
 - Distances and wind are shown in the units chosen in the game's own settings. Set `Units` to `Metres` or `Yards` to use others; `Yards` set in 0.1.0 is kept.
-- While you edit the layout (F7), a line at the top of the screen says what you can do and how to finish.
+- Starting to edit the layout (F7) lists what you can do and how to finish in the chat box, on your screen only.
 - The minimap and the full map hide while the scoreboard is open, instead of covering part of it, and while the game's loading screen is up. They also hide while the quick chat is open, if they would lie over it.
 - The settings file is easier to read: numbered sections in reading order (General, Full Map, Layout, Map, Markers, Shot Line, Info Strip, Map Building, Troubleshooting), related settings next to each other, and descriptions that say what the numbers mean, which settings need another one and how to name keys.
 - Some settings have clearer names: `ShowRibbon` is now `ShowShotLine`, `ShowReachFan` is `ShowReachArea`, `FanDirections` is `ReachAreaDirections` and `ZoomMeters` is `ZoomMetres`.
