@@ -40,6 +40,35 @@ namespace Minimap.Dev
                   !line.Contains("detail tiles"), $"the breakdown lists the parts over 1 ms, biggest first ('{line}')");
             Check(Hitches.LongFrameLine(74f, 3.2, parts) == "Long frame: 74 ms, of which the minimap used 3.2 ms.",
                   "no breakdown when the minimap used little of the frame");
+
+            // What map work does to the frames of a hole, next to the same hole once it is done.
+            var none = new System.Collections.Generic.List<(string, double)>();
+            var visit = new VisitTimes();
+            visit.Add(4, 0.1, none, 0, false);
+            visit.Add(1600, 2, parts, 1, true);
+            Check(visit.BusyFrames == 0 && !visit.Done, "frames before the work, and a hole loading, are not counted");
+            var sampling = new System.Collections.Generic.List<(string, double)> { ("building or loading the hole map", 2.0) };
+            var copying = new System.Collections.Generic.List<(string, double)> { ("building or loading the hole map", 2.0), (Hitches.MakingRenders, 1.5), (Hitches.CopyingRenders, 33.0) };
+            for (int k = 0; k < 97; k++) visit.Add(6, 2, sampling, 0, true);
+            visit.Add(4, 0.1, none, 0, false); // a pause within the work
+            visit.Add(40, 36.5, copying, 1, true);
+            visit.Add(9, 2, sampling, 0, true);
+            Check(visit.BusyFrames == 100 && !visit.Done, $"a pause counts as part of the work ({visit.BusyFrames})");
+            for (int k = 0; k < 800; k++) visit.Add(4, 0.1, none, 0, false);
+            Check(visit.Done, "three quiet seconds end it");
+            string report = string.Join("\n", visit.Lines("Siege, 2420x2180 (first visit)"));
+            Check(report.Contains("Map work on Siege, 2420x2180 (first visit): 0.6 s, 100 frames.") && report.Contains("6.4, 6.0, 40.0, 40.0 while working; 4.0, 4.0, 4.0, 4.0 once done"), "the frame times of both: " + report);
+            Check(report.Contains("Frames more than 4 ms over the usual: 2; more than 15 ms: 1. Garbage collections: 1 (0 once done)"), "how many were slow");
+            Check(report.Contains("building or loading the hole map 198, 2.0; copying renders 33, 33.0"), "the parts, biggest first");
+            Check(report.Contains("Frames with overhead renders in them: 2,") && report.Contains("40.0 ms at 0.6 s (minimap 36.5: copying renders 33.0, building or loading the hole map 2.0, making renders 1.5, renders, garbage collection)"), "the slowest ones and what was in them");
+            visit.Clear();
+            Check(visit.BusyFrames == 0 && !visit.Done, "ready for the next hole");
+            for (int k = 0; k < 400; k++) visit.Add(400, 2, sampling, 0, true);
+            Check(visit.Done && visit.Lines("x").Count >= 4, "work that never ends is reported all the same");
+
+            using (Hitches.Measure("outer"))
+            using (Hitches.Measure("inner")) { }
+            Check(Hitches.InnerDepth == 0, "parts within a step close with it");
         }
     }
 }

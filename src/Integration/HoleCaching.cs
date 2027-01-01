@@ -32,8 +32,11 @@ namespace Minimap
         /// <summary>Going through the holes: only what is kept on disk is worth making.</summary>
         internal static bool Going => Run.State == CacheState.Going;
 
+        /// <summary>Going through the holes as fast as can be; with LogTimings on they are made as in play instead, to see what that costs.</summary>
+        internal static bool Hurrying => Going && !Hitches.Enabled;
+
         /// <summary>Milliseconds per frame for building a map.</summary>
-        internal static float BudgetMs => Going ? GoingBudgetMs : Settings.MapBudgetMs.Value;
+        internal static float BudgetMs => Hurrying ? GoingBudgetMs : Settings.MapBudgetMs.Value;
 
         /// <summary>What to tell the player on screen now, or null.</summary>
         internal static string Notice { get; private set; }
@@ -56,7 +59,7 @@ namespace Minimap
             CacheFacts facts = ReadGame();
             facts.Wanted = Settings.CacheAllHoles.Value;
             facts.StopPressed = Keys.Pressed("Backspace");
-            facts.Saved = _saved && _savedGeneration == HoleContext.Generation;
+            facts.Saved = _saved && _savedGeneration == HoleContext.Generation && (!Hitches.Enabled || VisitReport.Written);
             facts.Now = now;
             switch (Run.Tick(facts))
             {

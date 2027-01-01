@@ -37,6 +37,7 @@ namespace Minimap
         private static Pictures _pictures;
         private static RenderTexture _over;
         private static readonly MapUploader Uploader = new MapUploader();
+        internal static bool Working => _pair != null || _sceneryWork != null || _endsWork != null || _picturesWork != null || _depthWork != null || Uploader.Busy;
 
         private static Work<LavaDepth> _depthWork;
         private static bool _depthWorkFine, _depthFine;

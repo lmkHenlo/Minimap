@@ -21,6 +21,9 @@ namespace Minimap
         /// <summary>World x/z rectangle covered by <see cref="Current"/>.</summary>
         internal static Rect CurrentWorldRect { get; private set; }
         internal static bool Building => _job != null || _load != null;
+        internal static string SizeText => $"{_drawnWidth}x{_drawnHeight}";
+        /// <summary>Anything still to do for this hole's map, on any thread: reading, building, drawing its styles, showing or saving it.</summary>
+        internal static bool Working => _wanted || Building || _compose != null || _renderLoad != null || _renderPair != null || Uploader.Busy || RenderCache.Pending > 0 || LavaFollow.Working;
 
         private static BakeJob _job;
         private static IEnumerator<bool> _steps;
@@ -524,6 +527,7 @@ namespace Minimap
             }, p.Style, HoleContext.Polygons, () => StillValid(generation), buildMips: GroundNeedsMips(coverWanted, _showGround));
             Build.Restart();
             StartJob(job, p.Key, coverWanted ? JobKind.Ground : JobKind.Map);
+            VisitReport.FirstVisit();
             Plugin.Log.LogInfo($"Building the map for {HoleContext.SceneName} ({p.Width}x{p.Height} at {p.MetresPerPixel:0.##} m/px)...");
         }
 
@@ -926,7 +930,7 @@ namespace Minimap
             bool follow = LavaFollow.Expected(made);
             // Renders of a level the lava is passing through would be out of date at once.
             FetchRenders(made != MapView.Plain || (HoleCaching.Going && works), generation, follow || WaterMoving);
-            if (follow && !HoleCaching.Going)
+            if (follow && !HoleCaching.Hurrying)
                 LavaFollow.Step(new LavaFollow.Inputs
                 {
                     Generation = generation,

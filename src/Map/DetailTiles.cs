@@ -67,6 +67,8 @@ namespace Minimap
         private static Rect _gridExtent;
 
         private static BakeJob _job;
+        /// <summary>A tile is being drawn or rendered.</summary>
+        internal static bool Working => _job != null || _style != null;
         /// <summary>The running job's trees-and-structures pass, if it has one (to tell its failures apart).</summary>
         private static CoverSampler _jobCover;
         private static TileKey _jobTile;
@@ -141,7 +143,7 @@ namespace Minimap
             // A job for a hole that is gone is dropped at once, so its cover pass frees what it holds.
             if ((_job != null && _job.Generation != HoleContext.Generation) || (_style != null && _style.Generation != HoleContext.Generation))
                 CancelJob();
-            if (!_show || HoleContext.Hole == null || MapBuilder.Current == null || HoleCaching.Going)
+            if (!_show || HoleContext.Hole == null || MapBuilder.Current == null || HoleCaching.Hurrying)
                 return;
             // While the whole-hole map is being (re)drawn - rising water - keep showing tiles but build none,
             // and leave the grid alone so nothing is thrown away. A new hole's map being built shows none: the grid

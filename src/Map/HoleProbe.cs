@@ -176,6 +176,7 @@ namespace Minimap
 
         private void Ask(OverheadShot shot, int w, int h, float strength, Action<Color32[]> take)
         {
+            using Hitches.Scope timed = Hitches.Measure(Hitches.MakingRenders);
             RenderTexture rt = OverheadCamera.NewTarget(w, h);
             try
             {
@@ -187,6 +188,7 @@ namespace Minimap
                 _waiting++;
                 AsyncGPUReadback.Request(reading, 0, TextureFormat.RGBA32, request =>
                 {
+                    using Hitches.Scope copying = Hitches.Measure(Hitches.CopyingRenders);
                     _waiting--;
                     try
                     {

@@ -98,6 +98,9 @@ namespace Minimap
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool ReadSupportsAsyncReadback() => SystemInfo.supportsAsyncGPUReadback;
 
+        /// <summary>Renders being made or read back, or the hole still being looked over before the first.</summary>
+        internal static bool Working => _current != null || Queue.Count > 0 || InFlight.Count > 0 || (_roofs != null && !_roofs.Done) || (_probe != null && !_probe.Done);
+
         /// <summary>
         /// Asks for a render of the world rect at w × h for this generation and water level. Returns the pair to
         /// watch; it is already Failed if rendering doesn't work.
@@ -281,12 +284,12 @@ namespace Minimap
                     pools.Add(pool.At(LavaSurface.Highest(pool.Height)));
                 float highest = LavaSurface.Highest(HoleContext.WaterHeight);
                 _highest = highest > HoleContext.WaterHeight ? highest : float.NegativeInfinity;
-                _roofs = new RoofScan(generation, HoleContext.BoundsWorld, cover.Solid, cover.Raised, SceneLayers.TerrainMask(),
+                using (Hitches.Measure(Hitches.LookingUnderRoofs)) _roofs = new RoofScan(generation, HoleContext.BoundsWorld, cover.Solid, cover.Raised, SceneLayers.TerrainMask(),
                                       HoleContext.Cup.y + OverheadCamera.Height - 1f, ground, highest, pools, HoleContext.Polygons);
             }
             if (!_roofs.Done)
             {
-                _roofs.Step(Mathf.Max(0.5f, HoleCaching.BudgetMs));
+                using (Hitches.Measure(Hitches.LookingUnderRoofs)) _roofs.Step(Mathf.Max(0.5f, HoleCaching.BudgetMs));
                 if (!_roofs.Done)
                     return false;
                 if (_roofs.Error != null)
@@ -380,6 +383,7 @@ namespace Minimap
         /// <summary>Makes one of a part's renders and starts reading it back.</summary>
         private static void Submit(Part part, Layer layer)
         {
+            using Hitches.Scope timed = Hitches.Measure(Hitches.MakingRenders);
             RenderPair pair = part.Pair;
             if (!Masks(out int with, out int objects))
             {
@@ -463,6 +467,7 @@ namespace Minimap
         /// </summary>
         private static void Landed(Part part, RenderTexture rt, Layer layer, AsyncGPUReadbackRequest request)
         {
+            using Hitches.Scope timed = Hitches.Measure(Hitches.CopyingRenders);
             RenderPair pair = part.Pair;
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             bool going = false;
