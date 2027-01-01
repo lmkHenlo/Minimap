@@ -31,6 +31,8 @@ namespace Minimap
 
         private float _yaw;
         private bool _yawInitialised;
+        /// <summary>How much is left of it while the scoreboard or the loading screen is up (1: all, 0: gone).</summary>
+        private float _share = 1f;
 
         internal bool Hidden { get; set; }
         internal ReachFan Fan { get; set; }
@@ -149,8 +151,9 @@ namespace Minimap
             ViewInputs inputs = ReadGame(dt);
             ViewModel.Build(inputs, _state, addOthers);
             // Holding the full map key shows it even when the minimap is hidden with the toggle key.
-            bool show = ViewModel.Shows(Settings.Enabled.Value, Hidden && !FullMap.HasValue, _state.Visible, GameAccess.GamePaused());
-            _group.alpha = show ? Settings.Opacity.Value * GameAccess.HudAlpha() : 0f;
+            _share = ViewModel.EaseCover(_share, GameAccess.ScreenCovered(), dt);
+            bool show = ViewModel.Shows(Settings.Enabled.Value, Hidden && !FullMap.HasValue, _state.Visible, GameAccess.GamePaused(), _share);
+            _group.alpha = show ? Settings.Opacity.Value * GameAccess.HudAlpha() * _share : 0f;
             if (!show)
             {
                 DetailTiles.Request(default, 0f, 0f, false);
