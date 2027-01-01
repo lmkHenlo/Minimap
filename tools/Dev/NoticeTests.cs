@@ -115,7 +115,7 @@ namespace Minimap.Dev
             Check(NoticeText.Style(MapView.Drawn, false) == "Map style: Drawn (not available here, so the map shows Plain)" && NoticeText.Style(MapView.Plain, false) == "Map style: Plain",
                   "and says so when that style can't be shown");
             string editing = NoticeText.Editing("F8");
-            foreach (string part in new[] { "Drag", "yellow dot", "wheel", "right-click", "F8" })
+            foreach (string part in new[] { "Drag the map to move it.", "Drag the yellow dot to resize it.", "Scroll over the map to zoom.", "Right-click the map to reset", "Press F8 when" })
                 Check(editing.Contains(part), $"layout editing explains itself: {part} ({editing})");
 
             // Stepping through the styles says only the one it ends on.

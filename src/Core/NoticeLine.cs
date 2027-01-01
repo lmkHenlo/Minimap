@@ -55,6 +55,7 @@ namespace Minimap
 
         /// <param name="key">The key that ends it.</param>
         internal static string Editing(string key) =>
-            $"Drag the map to move it, or its yellow dot to resize it. Mouse wheel: zoom, right-click: reset. {key}: done";
+            "Drag the map to move it. Drag the yellow dot to resize it. Scroll over the map to zoom. " +
+            $"Right-click the map to reset its position and size. Press {key} when you're done.";
     }
 }
