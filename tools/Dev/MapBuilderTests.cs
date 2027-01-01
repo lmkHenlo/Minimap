@@ -157,7 +157,7 @@ namespace Minimap.Dev
             var rect = new Rect(0f, 0f, 4f, 2f);
             RenderPair Finished(int generation, int water)
             {
-                var p = new RenderPair(rect, 4, 2, generation, water) { With = new Color32[8], Without = new Color32[8], Done = true };
+                var p = new RenderPair(rect, 4, 2, generation, water) { Picture = new Color32[8], Done = true };
                 return p;
             }
             Check(MapBuilder.RenderIsCurrent(Finished(3, 7), 3, 7), "a finished render for this hole and water level is used");
@@ -171,8 +171,8 @@ namespace Minimap.Dev
             failed.Fail();
             Check(!MapBuilder.RenderIsCurrent(failed, 3, 7), "a failed (replaced or cleared) render is not used");
             RenderPair shortLayer = Finished(3, 7);
-            shortLayer.Without = new Color32[7];
-            Check(!MapBuilder.RenderIsCurrent(shortLayer, 3, 7), "a render whose layer is the wrong size is not used");
+            shortLayer.Picture = new Color32[7];
+            Check(!MapBuilder.RenderIsCurrent(shortLayer, 3, 7), "a render of the wrong size is not used");
 
             // DrawnNeverPeeksThrough: a new drawn picture goes to the screen only when it is what the style shows.
             Check(MapBuilder.ShowDrawnNow(ComposeAction.ShowDrawn, false), "Plain or no renders: the drawn picture is shown");

@@ -11,7 +11,8 @@ namespace Minimap
     {
         /// <summary>Smaller arrays (detail tiles) are not worth keeping.</summary>
         internal const int Smallest = 1 << 20;
-        private const int Most = 3;
+        /// <summary>How many are kept while renders are put together (five to a part), and between renders.</summary>
+        private const int Most = 6, MostIdle = 3;
         private static readonly List<Color32[]> Free = new List<Color32[]>();
 
         /// <summary>An array of exactly <paramref name="length"/>; its contents are whatever they were.</summary>
@@ -37,6 +38,14 @@ namespace Minimap
             lock (Free)
                 if (Free.Count < Most && !Free.Contains(array))
                     Free.Add(array);
+        }
+
+        /// <summary>Lets go of those only a render needs.</summary>
+        internal static void Trim()
+        {
+            lock (Free)
+                if (Free.Count > MostIdle)
+                    Free.RemoveRange(MostIdle, Free.Count - MostIdle);
         }
 
         /// <summary>Lets go of all of them (on hole change: the next hole's map is another size).</summary>

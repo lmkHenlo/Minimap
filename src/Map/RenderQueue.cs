@@ -3,28 +3,35 @@ using UnityEngine;
 
 namespace Minimap
 {
+    /// <summary>What a finished piece of a render is: all of it, a part under some roofs to put into that, or the lava alone.</summary>
+    internal enum RenderPiece { Whole, UnderRoof, Lava }
+
     /// <summary>
-    /// One overhead render of a world rect: the scenery with and without the trees and structures, read back as two
-    /// pictures of exactly Width × Height (row 0 at the south edge). Done when both have arrived; Failed when they
-    /// never will (replaced, cleared, stale or the render failed), and then both layers are null.
+    /// One overhead view of a world rect, exactly Width × Height (row 0 at the south edge): its colours, and by its alpha
+    /// what is an object and what is shaded (<see cref="SceneImage"/>). Done when all its pieces are put together; Failed
+    /// when they never will be (replaced, cleared, stale or the render failed), and then there is no picture.
     /// </summary>
     internal sealed class RenderPair
     {
         internal readonly Rect World;
         internal readonly int Width, Height, Generation;
-        /// <summary>The water or lava level the render shows; a newer level replaces a queued render of the same rect.</summary>
+        /// <summary>The water or lava level the render was asked for; a newer level replaces a queued render of the same rect.</summary>
         internal readonly int WaterKey;
+        /// <summary>The level it shows: the one when its first render was made, which can be seconds later.</summary>
+        internal int ShownKey;
         internal volatile bool Done, Failed;
-        internal Color32[] With, Without;
+        /// <summary>Its first render has been made.</summary>
+        internal bool Begun;
+        internal Color32[] Picture;
         /// <summary>Asked for without the rising and falling lava (or water), which then comes alone in <see cref="Lava"/>.</summary>
         internal readonly bool Dry;
         /// <summary>A <see cref="Dry"/> pair that doesn't need the lava itself (detail tiles).</summary>
         internal readonly bool SkipLava;
         /// <summary>For a <see cref="Dry"/> pair: the lava's surface alone, seen through everything; alpha 0 where there is none.</summary>
         internal Color32[] Lava;
-        /// <summary>Parts of this pair still to land and be put together (see <see cref="SceneRender"/>).</summary>
+        /// <summary>Pieces still to come (see <see cref="SceneRender"/>).</summary>
         internal int PartsLeft;
-        /// <summary>Main-thread time spent copying the layers out of their readbacks (ms), for the render time log line.</summary>
+        /// <summary>Main-thread time spent copying the renders out of their readbacks (ms), for the render time log line.</summary>
         internal double ReadbackMs { get; private set; }
 
         internal RenderPair(Rect world, int width, int height, int generation, int waterKey, bool dry = false, bool skipLava = false)
@@ -35,51 +42,52 @@ namespace Minimap
             Width = width;
             Height = height;
             Generation = generation;
-            WaterKey = waterKey;
+            WaterKey = ShownKey = waterKey;
         }
 
         /// <summary>Why it failed, where that is worth telling; null otherwise.</summary>
         internal string Why { get; private set; }
-        /// <summary>What to do with the parts that landed before the first one.</summary>
-        private List<System.Action> _early;
-
-        /// <summary>The first part has landed: its pictures are the pair's, and the parts that came before it can go into them. Main thread.</summary>
-        internal void SetFirst(Color32[] with, Color32[] without)
-        {
-            if (Failed)
-                return;
-            With = with;
-            Without = without;
-            List<System.Action> early = _early;
-            _early = null;
-            if (early != null)
-                foreach (System.Action put in early)
-                    put();
-        }
+        private readonly List<(Color32[] picture, System.Action<Color32[]> put)> _underRoofs = new List<(Color32[], System.Action<Color32[]>)>();
 
         /// <summary>
-        /// Does this with the pair's pictures now, or as soon as the first part has landed. Parts are asked for in order but
-        /// can land in any: a small one is read back before a big one asked for a frame earlier. Main thread.
+        /// Takes a finished piece, in any order and from any thread; the last one puts those under roofs into the whole
+        /// (<paramref name="put"/>, with the piece's own picture then free again) and makes the pair done, unless it was dropped.
         /// </summary>
-        internal void OnceFirstLanded(System.Action put)
+        internal void Add(RenderPiece piece, Color32[] picture, System.Action<Color32[]> put)
         {
-            if (Failed)
-                return;
-            if (With != null && Without != null)
-                put();
-            else
-                (_early ??= new List<System.Action>()).Add(put);
+            lock (_underRoofs)
+            {
+                if (Failed)
+                    return;
+                if (piece == RenderPiece.Whole)
+                    Picture = picture;
+                else if (piece == RenderPiece.Lava)
+                    Lava = picture;
+                else
+                    _underRoofs.Add((picture, put));
+                if (--PartsLeft > 0)
+                    return;
+                Color32[] whole = Picture;
+                if (whole == null)
+                    return; // dropped this moment
+                foreach ((Color32[] under, System.Action<Color32[]> blend) in _underRoofs)
+                {
+                    blend(whole);
+                    PictureArrays.Return(under);
+                }
+                _underRoofs.Clear();
+                if (!Failed)
+                    Done = true;
+            }
         }
 
-        /// <summary>Gives up on the render: it will never be done, and any layer already read is dropped.</summary>
+        /// <summary>Gives up on the render: it will never be done, and anything already made is dropped.</summary>
         internal void Fail(string why = null)
         {
             Why ??= why;
-            _early = null;
             Failed = true;
             Done = false;
-            With = null;
-            Without = null;
+            Picture = null;
             Lava = null;
         }
 

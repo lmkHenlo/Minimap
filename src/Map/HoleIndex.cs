@@ -51,8 +51,9 @@ namespace Minimap
             return true;
         }
 
-        internal bool IsSaved(string look, string hole, string folder, string renderFolder, Func<string, bool> exists) =>
-            _holes.TryGetValue(KeyOf(look, hole), out HoleFiles files) && files.Exist(folder, renderFolder, exists);
+        /// <param name="render">Whether its overhead render must be there too (not where renders can't be made).</param>
+        internal bool IsSaved(string look, string hole, string folder, string renderFolder, Func<string, bool> exists, bool render) =>
+            _holes.TryGetValue(KeyOf(look, hole), out HoleFiles files) && (files.Render != null || !render) && files.Exist(folder, renderFolder, exists);
 
         internal string Write()
         {

@@ -160,7 +160,7 @@ namespace Minimap.Dev
             index.Add("1.5|a", "Odd\tname#4", new HoleFiles("n.png", null, null));
             HoleIndex read = HoleIndex.Read(index.Write() + "damaged line\n\t\t\n");
             var files = new HashSet<string> { Path.Combine("d", "m.png"), Path.Combine("d", "m.samples"), Path.Combine("r", "r.png"), Path.Combine("d", "n.png") };
-            bool Saved(string look, string hole) => read.IsSaved(look, hole, "d", "r", files.Contains);
+            bool Saved(string look, string hole) => read.IsSaved(look, hole, "d", "r", files.Contains, false);
             Check(read.Count == 2 && Saved("1.5|a", "Arena#3") && Saved("1.5|a", "Odd\tname#4"), "saved holes: read back, damaged lines left out");
             Check(!Saved("1.6|a", "Arena#3") && !Saved("1.5|a", "Ruins#5"), "saved holes: only for the same game version and look");
             files.Remove(Path.Combine("r", "r.png"));

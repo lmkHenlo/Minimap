@@ -96,8 +96,8 @@ namespace Minimap
         private const int SameLook = 48;
 
         /// <summary>
-        /// Which pixels stand out of the lava, from the render without it (<paramref name="dry"/>, whose alpha says how much
-        /// of a pixel is an object) and the last one with it (<paramref name="atRest"/>). Where the ground is well under
+        /// Which pixels stand out of the lava, from the render without it (<paramref name="dry"/>, whose alpha says what is
+        /// an object) and the last one with it (<paramref name="atRest"/>). Where the ground is well under
         /// that one's level (<paramref name="under"/>), lava should have been seen: a pixel that looks the same in both has
         /// something over it. Elsewhere it takes an object that looks the same in both. Patches of fewer than
         /// <paramref name="least"/> pixels are left out (specks where something dark hangs over dark ground), unless
@@ -108,7 +108,7 @@ namespace Minimap
             Check(dry.Length, atRest.Length, under?.Length ?? dry.Length);
             var stands = new bool[dry.Length];
             for (int i = 0; i < stands.Length; i++)
-                stands[i] = ((under != null && under[i]) || dry[i].a > 127) && Difference(dry[i], atRest[i]) < SameLook;
+                stands[i] = ((under != null && under[i]) || SceneImage.IsObject(dry[i])) && Difference(dry[i], atRest[i]) < SameLook;
             var seen = new bool[stands.Length];
             var open = new Stack<int>();
             var small = new List<int>(); // the patch so far, while it may still prove too small

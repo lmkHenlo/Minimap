@@ -50,7 +50,7 @@ namespace Minimap
         /// <summary>Goes with a map without lava that is on its way to the GPU: on screen from the same frame as that one.</summary>
         private static LavaOverlay _next;
 
-        /// <summary>The hole without its lava: the render (alpha: how much of a pixel is an object), what stands out of the lava, and the lava alone.</summary>
+        /// <summary>The hole without its lava: the render (alpha: what is an object or shaded), what stands out of the lava, and the lava alone.</summary>
         private sealed class Scenery
         {
             internal Color32[] Dry, Lava;
@@ -193,7 +193,7 @@ namespace Minimap
                 if (!pair.Failed && !pair.Done)
                     return;
                 _pair = null;
-                if (pair.Failed || pair.With == null || pair.Without == null || pair.Lava == null)
+                if (pair.Failed || pair.Picture == null || pair.Lava == null)
                 {
                     if (++_drops >= RenderTries)
                         RendersFailed(pair.Why ?? "it could not be rendered on its own");
@@ -201,14 +201,14 @@ namespace Minimap
                 }
                 CoverMasks cover = CoverLayers.Current;
                 bool lavaIsObject = LavaSurface.IsOn(cover.Foliage | cover.Solid | cover.Raised);
-                Color32[] with = pair.With, without = pair.Without, lava = pair.Lava, atRest = now.AtRest;
+                Color32[] dry = pair.Picture, lava = pair.Lava, atRest = now.AtRest;
                 int width = pair.Width, height = pair.Height;
                 float pixel = now.MetresPerPixel * now.MetresPerPixel, sure = now.AtRestLevel - SurelyUnder;
                 int least = Mathf.CeilToInt(LeastStanding / pixel), leastSure = Mathf.CeilToInt(LeastCovering / pixel);
                 Rect world = now.World;
                 GroundGrid coarse = SceneRender.Ground(now.Generation);
                 _sceneryWork = Work<Scenery>.Start(() =>
-                    MakeScenery(with, without, lava, atRest, coarse?.Under(sure, world, width, height), width, least, leastSure, lavaIsObject));
+                    MakeScenery(dry, lava, atRest, coarse?.Under(sure, world, width, height), width, least, leastSure, lavaIsObject));
                 return;
             }
             if (now.AtRest == null)
@@ -216,14 +216,11 @@ namespace Minimap
             _pair = SceneRender.RequestDry(now.World, now.Width, now.Height, now.Generation);
         }
 
-        private static Scenery MakeScenery(Color32[] with, Color32[] without, Color32[] lava, Color32[] atRest, bool[] under, int width, int least,
-                                           int leastSure, bool lavaIsObject)
+        private static Scenery MakeScenery(Color32[] dry, Color32[] lava, Color32[] atRest, bool[] under, int width, int least, int leastSure, bool lavaIsObject)
         {
             if (!Array.Exists(lava, c => c.a > 127))
                 return null;
-            SceneImage.Cutout(with, without, without); // the colours stay the render's: only the alpha is new
-            PictureArrays.Return(with);
-            return new Scenery { Dry = without, Lava = lava, LavaIsObject = lavaIsObject, Stands = LavaPicture.Standing(without, atRest, under, width, least, leastSure) };
+            return new Scenery { Dry = dry, Lava = lava, LavaIsObject = lavaIsObject, Stands = LavaPicture.Standing(dry, atRest, under, width, least, leastSure) };
         }
 
         private static void RendersFailed(string why)

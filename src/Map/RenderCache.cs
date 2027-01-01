@@ -6,12 +6,12 @@ namespace Minimap
 {
     /// <summary>
     /// Saved overhead renders, for a hole or detail tile: one picture whose colours are the satellite view and whose alpha
-    /// is how much of each pixel is an object (the cut-out Drawn lays over its map), kept in <see cref="MapCache.Folder"/> (so clearing the saved maps clears them too) and keyed by detail and water level.
+    /// says what is an object and how dark the shadows are (what Drawn lays over its map, see <see cref="SceneImage"/>), kept in <see cref="MapCache.Folder"/> (so clearing the saved maps clears them too) and keyed by detail and water level.
     /// </summary>
     internal static class RenderCache
     {
         /// <summary>Raise when the look of a render changes (camera, light or cut-out), so old files are not reused.</summary>
-        internal const int RenderVersion = 8; // 8: one picture for both
+        internal const int RenderVersion = 9; // 9: real objects and shadows, roofs cut to the pixel
 
         /// <summary>Whole-hole renders live here, kept under <see cref="FolderLimitBytes"/> after each save (see <see cref="SaveHoleTo"/>).</summary>
         internal static string Folder => FolderUnder(MapCache.Folder);
@@ -38,6 +38,25 @@ namespace Minimap
         internal static string PathFor(string key) => PathIn(Folder, key);
 
         internal static string PathIn(string folder, string key) => Path.Combine(folder, key + "_r" + RenderVersion + ".png");
+
+        /// <summary>
+        /// The water level of a hole's saved render: <paramref name="wanted"/> if there is one of that, else any there is,
+        /// for holes where the lava is drawn live over it; <paramref name="wanted"/> too when there is none.
+        /// </summary>
+        internal static int StoredLevel(string folder, string holeKey, int wanted)
+        {
+            if (File.Exists(PathIn(folder, holeKey + "_w" + wanted)) || !Directory.Exists(folder))
+                return wanted;
+            string start = holeKey + "_w", end = "_r" + RenderVersion + ".png";
+            foreach (string path in Directory.GetFiles(folder, start + "*" + end))
+            {
+                string name = Path.GetFileName(path);
+                if (name.Length > start.Length + end.Length && int.TryParse(name.Substring(start.Length, name.Length - start.Length - end.Length),
+                    System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out int level))
+                    return level;
+            }
+            return wanted;
+        }
 
         /// <summary>Where a detail tile's render is kept (in the tile folder, so it is pruned with the tiles).</summary>
         internal static string TilePath(string holeKey, TileKey tile, int waterKey) =>

@@ -171,7 +171,7 @@ namespace Minimap
             string look = MapBuilder.Look(), folder = MapCache.Folder, renders = RenderCache.Folder;
             var left = new List<HoleData>();
             foreach (HoleData hole in GameManager.AllCourses.allHoles) // those the game's own "all holes" course has
-                if (hole != null && hole.Difficulty != HoleData.DifficultyLevel.None && !Index.IsSaved(look, NameOf(hole), folder, renders, File.Exists))
+                if (hole != null && hole.Difficulty != HoleData.DifficultyLevel.None && !Index.IsSaved(look, NameOf(hole), folder, renders, File.Exists, SceneRender.Works))
                     left.Add(hole);
             if (left.Count == 0)
                 return 0;

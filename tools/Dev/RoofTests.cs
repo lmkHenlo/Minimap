@@ -73,6 +73,34 @@ namespace Minimap.Dev
             Check(high != null && high.CutAt(55.5f, 30.5f) != 0, "roofs: a far higher cut also opens a part of the ceiling no ray can find");
             Check(high != null && high.CutAt(9.5f, 30.5f) == 0 && high.CutAt(10.5f, 30.5f) == 0 && high.CutAt(11.5f, 30.5f) != 0, "roofs: no cut right beside ground that rises through it");
 
+            // A dome nothing leads into, out in the open and then under a high ceiling: it stays whole. The same without
+            // walls is a canopy on posts, and a walled place as big as a hall is opened.
+            foreach (bool ceiling in new[] { false, true })
+            {
+                RoofColumns Domed(bool walls, float radius, int size)
+                {
+                    RoofColumns d = RoofGrid(size, (x, y, s) =>
+                    {
+                        float dx = x + 0.5f - size / 2f, dy = y + 0.5f - size / 2f, up = radius * radius - dx * dx - dy * dy;
+                        if (ceiling) s.Add((62f, float.NaN));
+                        if (up > 0f) { s.Add((Mathf.Sqrt(up), ceiling ? 60f : float.NaN)); s.Add((0f, Mathf.Sqrt(up))); }
+                        else s.Add((0f, ceiling ? 60f : float.NaN));
+                    }, !ceiling);
+                    if (walls)
+                        foreach ((int from, int to, float at) in new List<(int, int, float)>(d.DoubtfulSteps()))
+                            d.SetWall(from, to);
+                    return d;
+                }
+                string where = ceiling ? "under a ceiling" : "in the open";
+                RoofMap dome = RoofPlan.Make(Domed(true, 10f, 60), tee, -50f);
+                Check(ceiling ? dome != null && dome.Heights[dome.CutAt(30.5f, 30.5f) - 1] > 12f && dome.CutAt(3f, 3f) != 0 : dome == null, $"roofs: a closed dome stays whole {where}");
+                RoofMap canopy = RoofPlan.Make(Domed(false, 10f, 60), tee, -50f);
+                Check(canopy != null && canopy.CutAt(30.5f, 30.5f) != 0 && canopy.Heights[canopy.CutAt(30.5f, 30.5f) - 1] < 10f, $"roofs: a canopy is opened {where}");
+                RoofMap bigHall = RoofPlan.Make(Domed(true, 25f, 80), tee, -50f);
+                Check(bigHall != null && bigHall.CutAt(40.5f, 40.5f) != 0 && bigHall.Heights[bigHall.CutAt(40.5f, 40.5f) - 1] < 25f, $"roofs: a closed hall is opened {where}");
+            }
+            RefineTests();
+
             // Solid buildings and rocks: no open air inside them.
             Check(RoofPlan.Make(RoofGrid(40, (x, y, s) =>
             {
@@ -222,39 +250,99 @@ namespace Minimap.Dev
                 Check(picture[40 * 80 + 40].r == 200 && picture[40 * 80 + 41].r == 0 && picture[40 * 80 + 4].r == 200 && picture[40 * 80 + 3].r == 0, "roofs: and the opening ends at the line, to the pixel");
             }
 
-            // A pair rendered in parts is done only when all of them are in, and never once dropped.
-            var parts = new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0) { PartsLeft = 2 };
-            SceneRender.PartDone(parts);
-            Check(!parts.Done, "parts: not done while one is still to come");
-            SceneRender.PartDone(parts);
-            Check(parts.Done, "parts: done with the last one");
-            var dropped = new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0) { PartsLeft = 1 };
-            dropped.Fail();
-            SceneRender.PartDone(dropped);
-            Check(!dropped.Done, "parts: a dropped pair is never done");
-            // No Man's Land (Dec 21): its render was dropped twice without a word; by elimination, its small cuts were read back before the big first part.
-            var early = new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0, dry: true) { PartsLeft = 3 };
-            var put = new List<Color32[]>();
-            Color32[] firstWith = new Color32[16], firstWithout = new Color32[16];
-            early.OnceFirstLanded(() => { put.Add(early.With); SceneRender.PartDone(early); });
-            Check(put.Count == 0 && !early.Failed && !early.Done, "parts: one that lands before the first waits for it");
-            early.SetFirst(firstWith, firstWithout);
-            SceneRender.PartDone(early);
-            Check(put.Count == 1 && ReferenceEquals(put[0], firstWith) && ReferenceEquals(early.Without, firstWithout) && !early.Done, "parts: and goes into its pictures as soon as it is there");
-            early.OnceFirstLanded(() => { put.Add(early.With); SceneRender.PartDone(early); });
-            Check(put.Count == 2 && early.Done, "parts: later ones go in at once, and then all of it is done");
-            var gone = new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0) { PartsLeft = 2 };
-            gone.OnceFirstLanded(() => put.Add(null));
-            gone.Fail("a reason");
-            gone.Fail();
-            gone.SetFirst(firstWith, firstWithout);
-            gone.OnceFirstLanded(() => put.Add(null));
-            Check(put.Count == 2 && gone.Why == "a reason", "parts: nothing waits for a dropped pair, which says why it was dropped");
-            var dry = new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0, dry: true);
-            Check(!dry.SameView(parts), "parts: a render without the lava is not the same as one with it");
+            // A view made in pieces is done only when all of them are in, in whatever order they come, and never once dropped.
+            {
+                var order = new List<string>();
+                RenderPair Of(int pieces) => new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0) { PartsLeft = pieces };
+                RenderPair pieced = Of(3);
+                Color32[] whole = new Color32[16], lavaAlone = new Color32[16];
+                pieced.Add(RenderPiece.UnderRoof, new Color32[16], into => order.Add(ReferenceEquals(into, whole) ? "roof" : "wrong"));
+                pieced.Add(RenderPiece.Lava, lavaAlone, null);
+                Check(!pieced.Done && order.Count == 0, "pieces: one under a roof waits for the whole view");
+                pieced.Add(RenderPiece.Whole, whole, null);
+                Check(pieced.Done && order.Count == 1 && order[0] == "roof" && ReferenceEquals(pieced.Picture, whole) && ReferenceEquals(pieced.Lava, lavaAlone), "pieces: the last one puts them together");
+                RenderPair gone = Of(1);
+                gone.Fail("a reason");
+                gone.Add(RenderPiece.Whole, whole, null);
+                Check(!gone.Done && gone.Picture == null && gone.Why == "a reason", "pieces: a dropped view is never done, and says why it was dropped");
+                var dry = new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0, dry: true);
+                Check(!dry.SameView(pieced), "pieces: a render without the lava is not the same as one with it");
+                Check(SceneRender.ShadowReach(0.25f) == 2 && SceneRender.ShadowReach(1f) == 1 && SceneRender.ShadowReach(0.01f) == 8, "shadows: the thinnest kept is as wide at any detail");
+            }
+            ProbeTests();
             Check(LavaSurface.SpareLayer(k => k == 31 || k == 30 ? "used" : "") == 29 && LavaSurface.SpareLayer(k => "used") == -1, "lava: borrows only a layer with no name");
-            Check(SceneRender.RoofLine("Arena", null, 0.25).StartsWith("No roofs") && SceneRender.RoofLine("Arena", map, 0.25).Contains("50% of the map, cut at 5, 9 m"), "roofs: the log line says how much is covered");
+            Check(SceneRender.RoofLine("Arena", null, null, 0.25).StartsWith("No roofs") && SceneRender.RoofLine("Arena", null, map, 0.25).StartsWith("Nothing over") && SceneRender.RoofLine("Arena", map, map, 0.25).Contains("50% of the map (of 50% looked at), cut at 5, 9 m"), "roofs: the log line says how much is covered");
             Check(Near(RoofScan.CellFor(300f, 400f), 1f) && RoofScan.CellFor(2000f, 2000f) > 3f, "roofs: 1 m cells, bigger on huge holes");
+        }
+
+        /// <summary>A planned cut kept only where something is over it, to the pixel.</summary>
+        private static void RefineTests()
+        {
+            // 10 x 10 cells of 1 m, the left six cut; pictures of 0.25 m.
+            var cells = new byte[100];
+            for (int i = 0; i < 100; i++) cells[i] = (byte)(i % 10 < 6 ? 1 : 0);
+            var plan = new RoofMap(new Vector2(50f, 20f), 1f, 10, 10, cells, new[] { 8f });
+            Color32[] Over(System.Func<int, int, bool> there)
+            {
+                var o = new Color32[1600];
+                for (int i = 0; i < o.Length; i++) o[i] = there(i % 40, i / 40) ? new Color32(90, 80, 70, 255) : SceneImage.Nothing;
+                return o;
+            }
+            Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => false) }) == null, "roofs: with nothing over it, nothing is cut");
+            RoofMap r = RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => x >= 8 && x < 16 || y == 30) });
+            Check(r != null && r.CutAt(53f, 25f) == 1 && r.CutAt(51f, 25f) == 0 && r.CutAt(55f, 25f) == 0, "roofs: only what is under something is cut");
+            Check(r.CutAt(50.5f, 27.6f) == 0, "roofs: a cable isn't worth cutting");
+            Check(r.Cut[20 * 40 + 7] == 1 && r.Cut[20 * 40 + 6] == 0, "roofs: a pixel past the roof's edge, no further");
+            Check(r.Dim < 1f && Near(r.Cell, 0.25f), "roofs: what is opened on an open hole is shown as covered");
+            RoofMap all = RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => true) });
+            Check(all.CutAt(55.9f, 25f) == 1 && all.CutAt(56.1f, 25f) == 0 && Near(all.Dim, 1f), "roofs: never past what was planned, and a cave keeps its light");
+            Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new Color32[][] { null }).CutCells == all.CutCells, "roofs: where that isn't known the plan stands");
+
+            // An edge that steps cell by cell comes out as a line.
+            for (int i = 0; i < 100; i++) cells[i] = (byte)(i % 10 <= i / 10 ? 1 : 0);
+            RoofMap slant = RoofPlan.Refine(new RoofMap(Vector2.zero, 1f, 10, 10, cells, new[] { 8f }), 40, 40, 0.25f, new[] { Over((x, y) => true) });
+            int longest = 0;
+            for (int y = 4, last = -1, run = 0; y < 36; y++)
+            {
+                int end = 0;
+                while (end < 40 && slant.Cut[y * 40 + end] != 0) end++;
+                run = end == last ? run + 1 : 1;
+                last = end;
+                longest = Mathf.Max(longest, run);
+            }
+            Check(longest <= 2, $"roofs: a slanting edge runs smoothly ({longest})");
+
+            // Blending shows an opened roof's ground darker, its objects too, and says so for the drawn map.
+            var render = new Color32[1600];
+            for (int i = 0; i < render.Length; i++) render[i] = new Color32(200, 100, 50, (byte)(i % 2 == 0 ? 255 : 0));
+            var into = new Color32[1600];
+            r.Blend(0, new Rect(50f, 20f, 10f, 10f), 40, 40, new RectInt(0, 0, 40, 40), render, into);
+            Color32 thing = into[20 * 40 + 10], ground = into[20 * 40 + 11];
+            Check(SceneImage.IsObject(thing) && thing.r > 155 && thing.r < 170 && ground.r == thing.r && ground.a > 15 && ground.a < 30, $"roofs: opened ground is a little darker ({thing}, {ground})");
+            Check(r.PixelArea(0, new Rect(50f, 20f, 10f, 10f), 40, 40).width <= 13 && r.UsedIn(new Rect(50f, 20f, 1f, 10f)).Count == 0 && r.UsedIn(new Rect(50f, 20f, 9f, 9f)).Count == 1, "roofs: a cut's extent is known without looking through the grid");
+        }
+
+        /// <summary>How strong the light is, from how bright the ground is in two weaker ones.</summary>
+        private static void ProbeTests()
+        {
+            Color32[] Ground(byte most, byte few)
+            {
+                var px = new Color32[100];
+                for (int i = 0; i < 100; i++) px[i] = i < 95 ? new Color32(most, most, most, 255) : new Color32(few, few, few, 255);
+                return px;
+            }
+            var play = new bool[100];
+            for (int i = 0; i < 100; i++) play[i] = true;
+            Check(Near(HoleProbe.Brightness(Ground(188, 255), play), 0.5f, 0.01f), "light: the brightness of most of the ground, not of a few white spots");
+            Color32[] half = Ground(188, 255);
+            for (int i = 0; i < 50; i++) half[i] = SceneImage.Nothing;
+            Check(Near(HoleProbe.Brightness(half, play), 0.5f, 0.01f), "light: nothing there doesn't count");
+            Check(HoleProbe.Brightness(half, new bool[100]) == 0f, "light: nothing in play is no brightness");
+            Check(Near(HoleProbe.LightFor(0.4f, 0.16f, 0.7f, 0.28f), 1f), "light: full for grass");
+            float snow = HoleProbe.LightFor(0.4f, 0.4f, 0.7f, 0.7f);
+            Check(snow > 0.68f && snow < 0.76f, $"light: less for snow ({snow:0.00})");
+            Check(Near(HoleProbe.LightFor(0.4f, 0.5f, 0.7f, 0.5f), 1f), "light: full where it makes no difference");
+            Check(HoleProbe.LightFor(0.4f, 0.9f, 0.7f, 1f) >= 0.39f, "light: never next to none");
         }
     }
 }

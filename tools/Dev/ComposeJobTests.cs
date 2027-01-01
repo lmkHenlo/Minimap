@@ -126,18 +126,6 @@ namespace Minimap.Dev
                       "compose job given the boundary shades the satellite picture as the drawn map does");
                 Check(shapeJob.EdgeShade != null && shapeJob.EdgeShade.Length == sat.Length, "and hands back the shade it worked out, to keep for the hole");
             }
-
-            // CutoutJob: the worker's picture is SceneImage.Cutout's, whose colours are the 'with' render's.
-            {
-                Color32[] with = Pattern(n, 6), without = Pattern(n, 7);
-                var expected = new Color32[n];
-                SceneImage.Cutout(with, (Color32[])without.Clone(), expected);
-                CutoutJob cut = CutoutJob.Start(with, without);
-                Check(Wait(() => cut.Done) && cut.Error == null && SameImage(cut.Picture, expected) && cut.Picture[5].r == with[5].r && ReferenceEquals(cut.Picture, without),
-                      "cut-out job gives SceneImage.Cutout's picture, in place of the 'without' render");
-                CutoutJob bad = CutoutJob.Start(with, new Color32[n - 1]);
-                Check(Wait(() => bad.Done) && bad.Error is ArgumentException && bad.Picture == null, "cut-out job with layers of different sizes ends with an error");
-            }
         }
     }
 }

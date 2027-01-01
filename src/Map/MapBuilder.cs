@@ -96,11 +96,12 @@ namespace Minimap
         /// <summary>Bumped whenever the renders at hand change.</summary>
         private static int _renderVersion;
 
-        /// <summary>Getting renders for one water level: read from disk, else rendered, then cut out on a worker.</summary>
+        /// <summary>Getting the render for one water level: read from disk, else rendered.</summary>
         private static RenderLoad _renderLoad;
         private static RenderPair _renderPair;
-        private static CutoutJob _cutJob;
         private static int _fetchGeneration = -1, _fetchWater;
+        /// <summary>The level the render being read from disk shows.</summary>
+        private static int _loadWater;
         /// <summary>The level whose render failed on this hole: not tried again until the level moves.</summary>
         private static int _failedGeneration = -1, _failedWater;
         /// <summary>How often the current fetch's render pair was dropped (it is redone once, see <see cref="RetryRender"/>).</summary>
@@ -684,7 +685,7 @@ namespace Minimap
 
         /// <summary>
         /// The files kept of this hole once all of them are on disk, or null while any is still to come (or can't).
-        /// The overhead render counts only where one can be made; one of a level that was moving is never kept.
+        /// The overhead render counts only where one could be made.
         /// </summary>
         internal static HoleFiles SavedFiles()
         {
@@ -700,7 +701,7 @@ namespace Minimap
                     return null;
                 render = RenderCache.PathFor(RenderKey(_rendersWater));
                 if (!File.Exists(render))
-                    render = null;
+                    return null;
             }
             return new HoleFiles(Path.GetFileName(map), Path.GetFileName(samples), Path.GetFileName(render));
         }
@@ -842,13 +843,12 @@ namespace Minimap
                           totalMs, mainThreadMs, scene, width, height);
 
         /// <summary>
-        /// Whether a finished render pair is the one wanted now: done (not failed or replaced), for this hole and this
-        /// water or lava level, with both layers whole. Anything else that lands is dropped.
+        /// Whether a finished render is the one wanted now: done (not failed or replaced), for this hole and this
+        /// water or lava level, and whole. Anything else that lands is dropped.
         /// </summary>
         internal static bool RenderIsCurrent(RenderPair pair, int generation, int waterKey) =>
             pair != null && pair.Done && !pair.Failed && pair.Generation == generation && pair.WaterKey == waterKey &&
-            pair.With != null && pair.Without != null &&
-            pair.With.Length == pair.Width * pair.Height && pair.Without.Length == pair.Width * pair.Height;
+            pair.Picture != null && pair.Picture.Length == pair.Width * pair.Height;
 
         /// <summary>
         /// Whether a new drawn picture goes straight to the screen: only when it is what the style shows. While another
@@ -938,7 +938,7 @@ namespace Minimap
                     Night = _drawnNight,
                     Boundary = _drawnBoundary,
                     AtRest = HaveRenders(generation) ? _render : null,
-                    AtRestLevel = DetailTiles.LevelOf(_fetchWater),
+                    AtRestLevel = DetailTiles.LevelOf(_rendersWater),
                     Ground = GroundReady(generation) ? _lastRaster : null,
                     Style = DrawnStyle(generation),
                     EdgeShade = _edgeShadeGeneration == generation ? _edgeShade : null,
@@ -1066,16 +1066,16 @@ namespace Minimap
         }
 
         /// <summary>
-        /// Gets this hole's renders for the current water or lava level, one step a frame: the saved pair if there is
-        /// one, else a render (then the cut-out on a worker, then saved). A level that moves on drops the getting of the
-        /// old one, so only the newest level is rendered and kept; the renders at hand stay meanwhile. With
+        /// Gets this hole's render for the current water or lava level, one step a frame: the saved one if there is
+        /// one, else a new one (then saved). A level that moves on drops the getting of the
+        /// old one, so only the newest level is rendered and kept; the render at hand stays meanwhile. With
         /// <paramref name="hold"/> (the lava is moving, or drawn live) none are started, except the hole's first, which
-        /// is then kept whatever level it shows.
+        /// is then kept and saved whatever level it shows; a saved one of any level will do there too.
         /// </summary>
         private static void FetchRenders(bool wanted, int generation, bool hold)
         {
             int now = DetailTiles.WaterKey(), water = now;
-            bool fetching = _renderLoad != null || _renderPair != null || _cutJob != null;
+            bool fetching = _renderLoad != null || _renderPair != null, anyLevel = hold;
             hold &= HaveRenders(generation) || fetching;
             if (hold && fetching && !HaveRenders(generation))
                 water = _fetchWater;
@@ -1089,7 +1089,7 @@ namespace Minimap
                 _renderLoad = null;
                 if (!load.Missing)
                 {
-                    KeepRenders(load.Picture, water, generation);
+                    KeepRenders(load.Picture, _loadWater, generation);
                     return;
                 }
                 if (load.Error != null)
@@ -1111,7 +1111,13 @@ namespace Minimap
                         _renderTimeLogged = true;
                         Plugin.Log.LogInfo(RenderTimeLine(RenderTime.Elapsed.TotalMilliseconds, pair.ReadbackMs, HoleContext.SceneName, pair.Width, pair.Height));
                     }
-                    _cutJob = CutoutJob.Start(pair.With, pair.Without);
+                    // Saved only for the hole's first render (what a returning player sees first) and never while that
+                    // hole's last save still runs, as the level it was really made at. Never changed after this, so the
+                    // saving worker reads it safely.
+                    if (SaveWholeRenders(_firstRendersGeneration != generation))
+                        RenderCache.SaveHole(RenderCache.HoleKey(HoleContext.SceneName, Application.version, HoleContext.Cup, _drawnMpp),
+                                             RenderKey(pair.ShownKey), pair.Picture, _drawnWidth, _drawnHeight);
+                    KeepRenders(pair.Picture, pair.ShownKey, generation);
                     return;
                 }
                 if (RetryRender(pair.Failed, SceneRender.Works, _renderDrops))
@@ -1124,33 +1130,13 @@ namespace Minimap
                 FetchFailed(generation, water, SceneRender.Works ? pair.Why ?? "it could not be rendered" : null);
                 return;
             }
-            if (_cutJob != null)
-            {
-                if (!_cutJob.Done)
-                    return;
-                CutoutJob cut = _cutJob;
-                _cutJob = null;
-                if (cut.Error != null)
-                {
-                    FetchFailed(generation, water, $"its trees and structures could not be cut out ({cut.Error.Message})");
-                    return;
-                }
-                // Saved only for the hole's first renders (the level a returning
-                // player most likely sees first) and never while that hole's last save still runs. Never changed after
-                // this, so the saving worker reads them safely.
-                if (SaveWholeRenders(_firstRendersGeneration != generation) && water == now)
-                    RenderCache.SaveHole(RenderCache.HoleKey(HoleContext.SceneName, Application.version, HoleContext.Cup, _drawnMpp),
-                                         RenderKey(water), cut.Picture, _drawnWidth, _drawnHeight);
-                // Rendered while the level moved on: no level's own, so it is rendered again at rest.
-                KeepRenders(cut.Picture, water == now ? water : int.MinValue, generation);
-                return;
-            }
             if (!wanted || (hold && HaveRenders(generation)) || (HaveRenders(generation) && _rendersWater == water) || (_failedGeneration == generation && _failedWater == water))
                 return;
             _fetchGeneration = generation;
             _fetchWater = water;
             _renderDrops = 0;
-            _renderLoad = RenderCache.Start(RenderKey(water), _drawnWidth, _drawnHeight);
+            _loadWater = anyLevel ? RenderCache.StoredLevel(RenderCache.Folder, RenderCache.HoleKey(HoleContext.SceneName, Application.version, HoleContext.Cup, _drawnMpp), water) : water;
+            _renderLoad = RenderCache.Start(RenderKey(_loadWater), _drawnWidth, _drawnHeight);
         }
 
         /// <summary>Whether a hole's whole-map renders are saved: only its first ones (later water levels are rendered again when needed).</summary>
@@ -1200,7 +1186,6 @@ namespace Minimap
             _renderLoad = null; // its worker finishes on its own
             _renderPair?.Fail(); // abandoned: a pair still queued is skipped, one in flight lands without being copied
             _renderPair = null;
-            _cutJob = null;
         }
 
         /// <summary>Forgets every style picture, render and running step (on hole change and shutdown); late results are never used.</summary>

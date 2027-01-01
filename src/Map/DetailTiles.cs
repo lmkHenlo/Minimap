@@ -563,7 +563,7 @@ namespace Minimap
 {
     /// <summary>
     /// One detail tile's way to the Drawn or Satellite style: its render pair read from disk, or rendered at the tile's
-    /// rect and pixel size (then cut out on a worker and saved), then composed on a worker with its drawn pixels (Drawn)
+    /// rect and pixel size (and saved), then composed on a worker with its drawn pixels (Drawn)
     /// or the boundary shade (Satellite). The main thread calls <see cref="Step"/> once in a while; each call only checks
     /// what has finished. Until <see cref="Ready"/> the tile is neither stored nor shown. A render that lands after
     /// <see cref="Cancel"/>, or for another hole or water level, is never used. Never throws to the caller.
@@ -583,13 +583,12 @@ namespace Minimap
 
         private RenderLoad _load;
         private RenderPair _pair;
-        private CutoutJob _cut;
         private ComposeJob _compose;
         private Color32[] _drawn, _render;
 
         /// <summary>The composed tile is in <see cref="Output"/>.</summary>
         internal bool Ready { get; private set; }
-        /// <summary>No tile will come (its render failed or was dropped, or it could not be cut out or composed); see <see cref="Why"/>.</summary>
+        /// <summary>No tile will come (its render failed or was dropped, or it could not be composed); see <see cref="Why"/>.</summary>
         internal bool Failed { get; private set; }
         internal bool Cancelled { get; private set; }
         /// <summary>With <see cref="Failed"/>: its render pair was dropped (replaced, cleared, stale or the game not loaded), not broken, so the tile may be redone.</summary>
@@ -651,7 +650,6 @@ namespace Minimap
             _load = null;
             _pair?.Fail(); // abandoned: a pair still queued is skipped, one in flight lands without being copied
             _pair = null;
-            _cut = null;
             _drawn = null;
             _render = null;
             Output = null;
@@ -694,21 +692,8 @@ namespace Minimap
                             Fail("its render came back incomplete");
                             return;
                     }
-                    _cut = CutoutJob.Start(pair.With, pair.Without);
-                }
-                if (_cut != null)
-                {
-                    if (!_cut.Done)
-                        return;
-                    CutoutJob cut = _cut;
-                    _cut = null;
-                    if (cut.Error != null)
-                    {
-                        Fail($"its trees and structures could not be cut out: {cut.Error.Message}");
-                        return;
-                    }
-                    _render = cut.Picture;
-                    // Never changed after this, so the saving worker reads them safely.
+                    _render = pair.Picture;
+                    // Never changed after this, so the saving worker reads it safely.
                     _save(_renderPath, _render, Px, Px);
                 }
                 if (_render == null || (NeedsDrawn && _drawn == null))

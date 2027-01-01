@@ -11,7 +11,7 @@ namespace Minimap
     /// <summary>
     /// Finds the roofs, ceilings and overhangs of a hole, once, before its first overhead render: on a coarse grid it
     /// looks straight down through everything solid, a surface at a time, and up from each one for what is over it
-    /// (batches of rays on the game's job threads, within the frame budget), then works out where the view is cut open on
+    /// (batches of rays on the game's job threads, within the frame budget), and across for walls between them, then works out where the view is cut open on
     /// a worker (<see cref="RoofPlan"/>). Only reads the scene. A failure just leaves the view uncut (<see cref="Error"/>).
     /// </summary>
     internal sealed class RoofScan
@@ -39,8 +39,8 @@ namespace Minimap
         private NativeArray<RaycastHit> _hits;
         private JobHandle _job;
         private bool _scheduled;
-        private volatile bool _planned;
-        private Exception _planError;
+        private volatile bool _worked;
+        private volatile Exception _workError;
 
         internal readonly int Generation;
         internal bool Done { get; private set; }
@@ -217,16 +217,80 @@ namespace Minimap
                     yield return true;
             }
 
+            // What a wall closes off (domes, towers, hollow rocks) is no roof over the ground.
+            List<(int from, int to, float at)> doubtful = null;
+            OnWorker(() => doubtful = new List<(int, int, float)>(_columns.DoubtfulSteps()));
+            while (!_worked)
+                yield return true;
+            if (_workError != null)
+                throw _workError;
+            foreach (bool _ in LookAcross(doubtful))
+                yield return true;
+
+            OnWorker(() => Roofs = RoofPlan.Make(_columns, _seeds, _water, _boundary));
+            while (!_worked)
+                yield return true;
+            if (_workError != null)
+                throw _workError;
+        }
+
+        private void OnWorker(Action work)
+        {
+            _worked = false;
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                try { Roofs = RoofPlan.Make(_columns, _seeds, _water, _boundary); }
-                catch (Exception e) { _planError = e; }
-                finally { _planned = true; }
+                try { work(); }
+                catch (Exception e) { _workError = e; }
+                finally { _worked = true; }
             });
-            while (!_planned)
+        }
+
+        /// <summary>Looks across between neighbouring surfaces, from both sides (a shell may be solid from one only), and notes the walls.</summary>
+        private IEnumerable<bool> LookAcross(List<(int from, int to, float at)> steps)
+        {
+            const int L = RoofColumns.Layers;
+            for (int start = 0; start < steps.Count; start += BatchSize / 2)
+            {
+                int count = Math.Min(BatchSize / 2, steps.Count - start);
+                for (int k = 0; k < count; k++)
+                {
+                    (int from, int to, float at) s = steps[start + k];
+                    Vector3 a = Centre(s.from / L, s.at), b = Centre(s.to / L, s.at);
+                    if (float.IsNaN(s.at))
+                        a = b = Vector3.zero; // nothing leads across: no need to look
+                    Vector3 way = (Centre(s.to / L, 0f) - Centre(s.from / L, 0f)) / _columns.Cell;
+                    _rays[k * 2] = new RaycastCommand(a, way, _query, _columns.Cell);
+                    _rays[k * 2 + 1] = new RaycastCommand(b, -way, _query, _columns.Cell);
+                    if (k % CheckEvery == CheckEvery - 1 && OutOfTime)
+                        yield return true;
+                }
+                foreach (bool _ in RunRays(count * 2))
+                    yield return true;
+                for (int k = 0; k < count; k++)
+                {
+                    (int from, int to, float at) s = steps[start + k];
+                    if (float.IsNaN(s.at) || _hits[k * 2].colliderEntityId.IsValid() || _hits[k * 2 + 1].colliderEntityId.IsValid())
+                        _columns.SetWall(s.from, s.to);
+                    if (k % CheckEvery == CheckEvery - 1 && OutOfTime)
+                        yield return true;
+                }
+            }
+        }
+
+        private Vector3 Centre(int cell, float y) =>
+            new Vector3(_columns.Origin.x + (cell % _columns.Columns + 0.5f) * _columns.Cell, y, _columns.Origin.y + (cell / _columns.Columns + 0.5f) * _columns.Cell);
+
+        /// <summary>Casts the first rays of the batch on the job threads and waits for them, a frame at a time.</summary>
+        private IEnumerable<bool> RunRays(int count)
+        {
+            _job = RaycastCommand.ScheduleBatch(_rays.GetSubArray(0, count), _hits.GetSubArray(0, count), MinCommandsPerJob, 1, default);
+            _scheduled = true;
+            JobHandle.ScheduleBatchedJobs();
+            do
                 yield return true;
-            if (_planError != null)
-                throw _planError;
+            while (!_job.IsCompleted);
+            _job.Complete();
+            _scheduled = false;
         }
 
         /// <summary>One ray per cell, down from its start height (or up from it, as far as <paramref name="upTo"/>), read back in order.</summary>
@@ -239,22 +303,14 @@ namespace Minimap
                 for (int k = 0; k < count; k++)
                 {
                     int cell = cells[start + k];
-                    float x = _columns.Origin.x + (cell % _columns.Columns + 0.5f) * _columns.Cell;
-                    float z = _columns.Origin.y + (cell / _columns.Columns + 0.5f) * _columns.Cell;
                     _rays[k] = upTo.HasValue
-                        ? new RaycastCommand(new Vector3(x, from[cell] + Above, z), Vector3.up, query, Mathf.Max(0.01f, upTo.Value - from[cell]))
-                        : new RaycastCommand(new Vector3(x, from[cell], z), Vector3.down, query, Reach);
+                        ? new RaycastCommand(Centre(cell, from[cell] + Above), Vector3.up, query, Mathf.Max(0.01f, upTo.Value - from[cell]))
+                        : new RaycastCommand(Centre(cell, from[cell]), Vector3.down, query, Reach);
                     if (k % CheckEvery == CheckEvery - 1 && OutOfTime)
                         yield return true;
                 }
-                _job = RaycastCommand.ScheduleBatch(_rays.GetSubArray(0, count), _hits.GetSubArray(0, count), MinCommandsPerJob, 1, default);
-                _scheduled = true;
-                JobHandle.ScheduleBatchedJobs();
-                do
+                foreach (bool _ in RunRays(count))
                     yield return true;
-                while (!_job.IsCompleted);
-                _job.Complete();
-                _scheduled = false;
                 for (int k = 0; k < count; k++)
                 {
                     read(cells[start + k], _hits[k]);

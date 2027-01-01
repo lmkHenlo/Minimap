@@ -19,9 +19,15 @@ namespace Minimap
         internal readonly float[] Heights;
         /// <summary>The play boundary: nothing outside it is cut open. Null when it isn't known.</summary>
         private readonly Vector2[][] _boundary;
+        /// <summary>The cells each cut lies in (none: no width), and how many cells are cut: counted once, the grid can be big.</summary>
+        private readonly RectInt[] _extents;
+        internal readonly int CutCells;
+        /// <summary>How bright the ground under an opened roof is shown (1 = as rendered, without shadows).</summary>
+        internal readonly float Dim;
 
-        internal RoofMap(Vector2 origin, float cell, int columns, int rows, byte[] cut, float[] heights, Vector2[][] boundary = null)
+        internal RoofMap(Vector2 origin, float cell, int columns, int rows, byte[] cut, float[] heights, Vector2[][] boundary = null, float dim = 1f)
         {
+            Dim = dim;
             _boundary = boundary != null && boundary.Length > 0 ? boundary : null;
             Origin = origin;
             Cell = cell;
@@ -29,6 +35,58 @@ namespace Minimap
             Rows = rows;
             Cut = cut;
             Heights = heights;
+            _extents = new RectInt[heights.Length];
+            var left = new int[heights.Length];
+            var right = new int[heights.Length];
+            var bottom = new int[heights.Length];
+            var top = new int[heights.Length];
+            for (int k = 0; k < heights.Length; k++)
+            {
+                left[k] = bottom[k] = int.MaxValue;
+                right[k] = top[k] = -1;
+            }
+            for (int y = 0, i = 0; y < rows; y++)
+            for (int x = 0; x < columns; x++, i++)
+            {
+                int k = cut[i] - 1;
+                if (k < 0) continue;
+                CutCells++;
+                if (x < left[k]) left[k] = x;
+                if (x > right[k]) right[k] = x;
+                if (y < bottom[k]) bottom[k] = y;
+                top[k] = y;
+            }
+            for (int k = 0; k < heights.Length; k++)
+                if (top[k] >= 0)
+                    _extents[k] = new RectInt(left[k], bottom[k], right[k] - left[k] + 1, top[k] - bottom[k] + 1);
+        }
+
+        /// <summary>The cells from a height's extent that a rect of the world touches, as first and last (none: last before first).</summary>
+        private (int x0, int y0, int x1, int y1) Touched(int index, Rect world)
+        {
+            RectInt e = _extents[index];
+            if (e.width == 0)
+                return (0, 0, -1, -1);
+            return (Mathf.Max(e.xMin, Mathf.FloorToInt((world.xMin - Origin.x) / Cell)), Mathf.Max(e.yMin, Mathf.FloorToInt((world.yMin - Origin.y) / Cell)),
+                    Mathf.Min(e.xMax - 1, Mathf.FloorToInt((world.xMax - Origin.x) / Cell)), Mathf.Min(e.yMax - 1, Mathf.FloorToInt((world.yMax - Origin.y) / Cell)));
+        }
+
+        private bool Whole(int index, (int x0, int y0, int x1, int y1) t) =>
+            t.x0 == _extents[index].xMin && t.y0 == _extents[index].yMin && t.x1 == _extents[index].xMax - 1 && t.y1 == _extents[index].yMax - 1;
+
+        internal Vector2[][] Boundary => _boundary;
+
+        /// <summary>The cut of a cell; the nearest cell's outside the grid.</summary>
+        internal byte At(int x, int y) => Cut[Mathf.Clamp(y, 0, Rows - 1) * Columns + Mathf.Clamp(x, 0, Columns - 1)];
+
+        /// <summary>Marks which points of a row are in play (<see cref="Inside"/>): all of them when the boundary isn't known.</summary>
+        internal void InPlay(float z, float x0, float step, bool[] inside, List<float> crossings)
+        {
+            if (_boundary != null)
+                Inside(_boundary, z, x0, step, inside, crossings);
+            else
+                for (int x = 0; x < inside.Length; x++)
+                    inside[x] = true;
         }
 
         /// <summary>The cut (as in <see cref="Cut"/>) of the cell holding a world point; none outside the grid.</summary>
@@ -42,17 +100,16 @@ namespace Minimap
         internal List<int> UsedIn(Rect world)
         {
             var used = new List<int>();
-            int x0 = Mathf.Max(0, Mathf.FloorToInt((world.xMin - Origin.x) / Cell)), x1 = Mathf.Min(Columns - 1, Mathf.FloorToInt((world.xMax - Origin.x) / Cell));
-            int y0 = Mathf.Max(0, Mathf.FloorToInt((world.yMin - Origin.y) / Cell)), y1 = Mathf.Min(Rows - 1, Mathf.FloorToInt((world.yMax - Origin.y) / Cell));
-            var seen = new bool[Heights.Length];
-            for (int y = y0; y <= y1; y++)
-            for (int x = x0; x <= x1; x++)
+            for (int k = 0; k < Heights.Length; k++)
             {
-                byte c = Cut[y * Columns + x];
-                if (c != 0) seen[c - 1] = true;
+                (int x0, int y0, int x1, int y1) t = Touched(k, world);
+                bool any = _extents[k].width > 0 && Whole(k, t);
+                byte want = (byte)(k + 1);
+                for (int y = t.y0; y <= t.y1 && !any; y++)
+                    for (int x = t.x0; x <= t.x1 && !any; x++)
+                        any = Cut[y * Columns + x] == want;
+                if (any) used.Add(k);
             }
-            for (int k = 0; k < seen.Length; k++)
-                if (seen[k]) used.Add(k);
             return used;
         }
 
@@ -65,17 +122,19 @@ namespace Minimap
             int x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1;
             byte want = (byte)(index + 1);
             // Only the picture's own cells: a detail tile covers a few hundred of a hole's many thousands.
-            int fromX = Mathf.Max(0, Mathf.FloorToInt((world.xMin - Origin.x) / Cell)), toX = Mathf.Min(Columns - 1, Mathf.FloorToInt((world.xMax - Origin.x) / Cell));
-            int fromY = Mathf.Max(0, Mathf.FloorToInt((world.yMin - Origin.y) / Cell)), toY = Mathf.Min(Rows - 1, Mathf.FloorToInt((world.yMax - Origin.y) / Cell));
-            for (int y = fromY; y <= toY; y++)
-            for (int x = fromX; x <= toX; x++)
-                if (Cut[y * Columns + x] == want)
-                {
-                    x0 = Math.Min(x0, x);
-                    x1 = Math.Max(x1, x);
-                    y0 = Math.Min(y0, y);
-                    y1 = Math.Max(y1, y);
-                }
+            (int x0, int y0, int x1, int y1) t = Touched(index, world);
+            if (_extents[index].width > 0 && Whole(index, t))
+                (x0, y0, x1, y1) = t;
+            else
+                for (int y = t.y0; y <= t.y1; y++)
+                for (int x = t.x0; x <= t.x1; x++)
+                    if (Cut[y * Columns + x] == want)
+                    {
+                        x0 = Math.Min(x0, x);
+                        x1 = Math.Max(x1, x);
+                        y0 = Math.Min(y0, y);
+                        y1 = Math.Max(y1, y);
+                    }
             if (x1 < 0)
                 return default;
             int left = Mathf.Clamp(Mathf.FloorToInt((Origin.x + x0 * Cell - world.xMin) / world.width * w) - 1, 0, w);
@@ -87,7 +146,8 @@ namespace Minimap
 
         /// <summary>
         /// Puts the pixels cut at height <paramref name="index"/> from a render cut there into the w x h picture of
-        /// <paramref name="world"/>, bottom row first. The render shows just the picture's <paramref name="area"/>.
+        /// <paramref name="world"/>, bottom row first. The render shows just the picture's <paramref name="area"/>. Its ground
+        /// has no shadows, so it is shown a little darker where only parts of the hole are covered (<see cref="Dim"/>).
         /// </summary>
         internal void Blend(int index, Rect world, int w, int h, RectInt area, Color32[] cut, Color32[] into)
         {
@@ -100,6 +160,8 @@ namespace Minimap
                 column[x] = c < 0 || c >= Columns ? -1 : c;
             }
             byte want = (byte)(index + 1);
+            int dim = Mathf.RoundToInt(Dim * 256f);
+            byte shade = (byte)Mathf.RoundToInt((1f - Dim) * 128f);
             var inside = new bool[w];
             var crossings = new List<float>();
             for (int y = area.yMin; y < area.yMax; y++)
@@ -111,7 +173,12 @@ namespace Minimap
                     Inside(_boundary, world.yMin + (y + 0.5f) * world.height / h, world.xMin, world.width / w, inside, crossings);
                 for (int x = area.xMin; x < area.xMax; x++)
                     if ((_boundary == null || inside[x]) && column[x] >= 0 && Cut[crow + column[x]] == want)
-                        into[row + x] = cut[from + x];
+                    {
+                        Color32 c = cut[from + x];
+                        if (dim != 256)
+                            c = new Color32((byte)(c.r * dim >> 8), (byte)(c.g * dim >> 8), (byte)(c.b * dim >> 8), SceneImage.IsObject(c) ? c.a : shade);
+                        into[row + x] = c;
+                    }
             }
         }
 
@@ -163,6 +230,8 @@ namespace Minimap
         internal float[] Floor;
         /// <summary>Whether the cell's highest surface is the terrain itself.</summary>
         internal readonly bool[] OpenTerrain;
+        /// <summary>Pairs of neighbouring surfaces something solid stands between (both ways round).</summary>
+        private readonly HashSet<long> _walls = new HashSet<long>();
 
         internal RoofColumns(Vector2 origin, float cell, int columns, int rows)
         {
@@ -179,6 +248,50 @@ namespace Minimap
             for (int i = 0; i < Surface.Length; i++)
                 Surface[i] = Under[i] = float.NaN;
         }
+
+        /// <summary>
+        /// The pairs of neighbouring surfaces a wall may stand between: those under different things (the sky and a shell, a
+        /// ceiling and a shell). As surface, neighbour's surface and a height in the open air of both to look across at (not
+        /// a number when they share none, so that nothing leads across).
+        /// </summary>
+        internal IEnumerable<(int from, int to, float at)> DoubtfulSteps()
+        {
+            for (int y = 0; y < Rows; y++)
+            for (int x = 0; x < Columns; x++)
+            {
+                int i = y * Columns + x;
+                for (int d = 0; d < 2; d++)
+                {
+                    int j = d == 0 ? (x + 1 < Columns ? i + 1 : -1) : (y + 1 < Rows ? i + Columns : -1);
+                    if (j < 0 || (float.IsNaN(Surface[i * Layers + 1]) && float.IsNaN(Surface[j * Layers + 1])))
+                        continue; // both open to the sky
+                    for (int m = i * Layers; m < (i + 1) * Layers; m++)
+                    {
+                        if (!RoofPlan.Valid(this, m))
+                            continue;
+                        for (int k = j * Layers; k < (j + 1) * Layers; k++)
+                        {
+                            if (!RoofPlan.Valid(this, k))
+                                continue;
+                            float a = RoofPlan.Top(Under[m]), b = RoofPlan.Top(Under[k]);
+                            if (Mathf.Abs(a - b) <= 2f)
+                                continue;
+                            float low = Mathf.Max(Surface[m], Surface[k]), room = Mathf.Min(a, b) - low;
+                            yield return (m, k, room < 0.3f ? float.NaN : low + Mathf.Min(1f, room * 0.5f));
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>Something solid stands between two neighbouring surfaces (see <see cref="DoubtfulSteps"/>).</summary>
+        internal void SetWall(int a, int b)
+        {
+            _walls.Add(((long)a << 32) | (uint)b);
+            _walls.Add(((long)b << 32) | (uint)a);
+        }
+
+        internal bool Walled(int a, int b) => _walls.Count > 0 && _walls.Contains(((long)a << 32) | (uint)b);
 
         /// <summary>Whether a surface at about this height is known at the cell.</summary>
         internal bool Has(int cell, float height)
@@ -211,7 +324,8 @@ namespace Minimap
     /// <summary>
     /// Decides which surface of each cell the map should show, and from that where to cut. What can be walked to from
     /// the tee, the cup or open terrain is ground: the highest such surface shows, so bridges and platforms stay. Covered
-    /// cells nothing walks to take the surface level with the ground beside them.
+    /// cells nothing walks to take the surface level with the ground beside them, unless a wall is between: small shells
+    /// closed off all round (domes, hollow rocks, towers) are things, not roofs, and stay whole.
     /// </summary>
     internal static class RoofPlan
     {
@@ -221,6 +335,8 @@ namespace Minimap
         internal const float MaxStep = 1.2f;
         /// <summary>Smaller covered patches (square metres) are left as they are: awnings, signs, rock lips.</summary>
         internal const float MinArea = 60f;
+        /// <summary>A place closed off all round is opened from this size (square metres): a hall, not a shell.</summary>
+        internal const float HallArea = 900f;
         /// <summary>Most cut heights, each one more render.</summary>
         internal const int MaxCuts = 5;
         /// <summary>How far (metres) above open ground a cut must be to be used there without a roof found.</summary>
@@ -282,6 +398,109 @@ namespace Minimap
                 if (!play[i])
                     cut[i] = 0;
             return new RoofMap(c.Origin, c.Cell, c.Columns, c.Rows, cut, heights, boundary);
+        }
+
+        /// <summary>How bright the ground under a roof is shown on holes that are mostly in the open: covered, but plain to see.</summary>
+        internal const float PartlyOpenDim = 0.82f;
+
+        /// <summary>
+        /// Cuts a planned map down, to the pixel, to where something really is over each cut: <paramref name="over"/> has a
+        /// render per height of what is above it (null: not known, all of it stays), w x h pixels of
+        /// <paramref name="pixel"/> metres from the plan's corner, on <see cref="SceneImage.Nothing"/>; their colours are
+        /// overwritten. Everywhere else the plain view shows, shadows and all. Null when nothing is left to cut.
+        /// </summary>
+        internal static RoofMap Refine(RoofMap plan, int w, int h, float pixel, Color32[][] over)
+        {
+            int n = w * h;
+            var cut = new byte[n];
+            var used = new bool[plan.Heights.Length];
+            for (int k = 0; k < over.Length; k++)
+                if (over[k] != null)
+                {
+                    used[k] = true;
+                    KeepBroad(over[k], n, w);
+                }
+            var inside = new bool[w];
+            var crossings = new List<float>();
+            var weight = new float[plan.Heights.Length + 1];
+            int inPlay = 0, open = 0;
+            for (int y = 0; y < h; y++)
+            {
+                float z = plan.Origin.y + (y + 0.5f) * pixel;
+                plan.InPlay(z, plan.Origin.x, pixel, inside, crossings);
+                float fy = (z - plan.Origin.y) / plan.Cell - 0.5f;
+                int cy = Mathf.FloorToInt(fy);
+                float ty = fy - cy;
+                for (int x = 0; x < w; x++)
+                {
+                    if (!inside[x])
+                        continue;
+                    inPlay++;
+                    float fx = (x + 0.5f) * pixel / plan.Cell - 0.5f;
+                    int cx = Mathf.FloorToInt(fx);
+                    float tx = fx - cx;
+                    byte a = plan.At(cx, cy), b = plan.At(cx + 1, cy), c = plan.At(cx, cy + 1), d = plan.At(cx + 1, cy + 1);
+                    byte best = a;
+                    if (a != b || a != c || a != d)
+                    {
+                        // Between cells the nearer wins, so an edge runs smoothly and not in steps of a cell.
+                        Array.Clear(weight, 0, weight.Length);
+                        weight[a] += (1f - tx) * (1f - ty);
+                        weight[b] += tx * (1f - ty);
+                        weight[c] += (1f - tx) * ty;
+                        weight[d] += tx * ty;
+                        for (byte k = 0; k < weight.Length; k++)
+                            if (weight[k] > weight[best]) best = k;
+                    }
+                    if (best == 0 || (used[best - 1] && over[best - 1][y * w + x].a == 0))
+                        continue;
+                    cut[y * w + x] = best;
+                    open++;
+                }
+            }
+            return open == 0 ? null : new RoofMap(plan.Origin, pixel, w, h, cut, plan.Heights, plan.Boundary, open * 2 < inPlay ? PartlyOpenDim : 1f);
+        }
+
+        /// <summary>
+        /// Makes each pixel's alpha say whether something broad is over it: not <see cref="SceneImage.Nothing"/>, and not only
+        /// a cable or a pole. A pixel wider than what was seen, so that no rim is left.
+        /// </summary>
+        private static void KeepBroad(Color32[] over, int n, int w)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                Color32 c = over[i];
+                over[i].a = (byte)(c.r < 254 || c.g > 1 || c.b < 254 ? 255 : 0);
+            }
+            // The least of the 3 x 3 around each, then the most of the 5 x 5: kept in the other channels on the way.
+            Pass(1, false);
+            Pass(2, true);
+
+            void Pass(int reach, bool most)
+            {
+                int rows = n / w;
+                for (int y = 0; y < rows; y++)
+                for (int x = 0, i = y * w; x < w; x++, i++)
+                {
+                    byte v = over[i].a;
+                    for (int k = Mathf.Max(0, x - reach); k <= Mathf.Min(w - 1, x + reach); k++)
+                        v = most ? Math.Max(v, over[i - x + k].a) : Math.Min(v, over[i - x + k].a);
+                    over[i].r = v;
+                }
+                for (int y = 0; y < rows; y++)
+                {
+                    int first = Mathf.Max(0, y - reach), last = Mathf.Min(rows - 1, y + reach);
+                    for (int x = 0; x < w; x++)
+                    {
+                        byte v = over[y * w + x].r;
+                        for (int k = first; k <= last; k++)
+                            v = most ? Math.Max(v, over[k * w + x].r) : Math.Min(v, over[k * w + x].r);
+                        over[y * w + x].g = v;
+                    }
+                }
+                for (int i = 0; i < n; i++)
+                    over[i].a = over[i].g;
+            }
         }
 
         /// <summary>
@@ -369,10 +588,15 @@ namespace Minimap
                     int j = Neighbour(c, x, y, d);
                     if (j < 0 || shown[j] != None || !HasLower(c, j))
                         continue;
-                    shown[j] = (byte)(Nearest(c, j, height, 3f) - j * L);
+                    int m = Nearest(c, j, height, 3f);
+                    if (c.Walled(i * L + shown[i], m))
+                        continue; // behind a wall from here
+                    shown[j] = (byte)(m - j * L);
                     spread.Enqueue(j);
                 }
             }
+
+            KeepShells(c, shown);
 
             // Closed off all round: the lowest open surface. Everything else shows its top.
             for (int i = 0; i < n; i++)
@@ -385,6 +609,53 @@ namespace Minimap
             }
             return shown;
         }
+
+        /// <summary>
+        /// Places with room in them that nothing leads into: the small ones are shells, and show the outside that stands in
+        /// the same open air as what is around them.
+        /// </summary>
+        private static void KeepShells(RoofColumns c, byte[] shown)
+        {
+            int most = Mathf.CeilToInt(HallArea / (c.Cell * c.Cell));
+            var seen = new bool[shown.Length];
+            var patch = new List<int>();
+            for (int start = 0; start < shown.Length; start++)
+            {
+                if (seen[start] || shown[start] != None || !HasLower(c, start))
+                    continue;
+                patch.Clear();
+                patch.Add(start);
+                seen[start] = true;
+                float air = float.NegativeInfinity; // how high the open air around it goes
+                for (int p = 0; p < patch.Count; p++)
+                    for (int d = 0; d < 4; d++)
+                    {
+                        int j = Neighbour(c, patch[p] % c.Columns, patch[p] / c.Columns, d);
+                        if (j < 0)
+                            continue;
+                        if (shown[j] != None)
+                            air = Mathf.Max(air, Top(c.Under[j * L + shown[j]]));
+                        else if (!seen[j] && HasLower(c, j))
+                        {
+                            seen[j] = true;
+                            patch.Add(j);
+                        }
+                    }
+                if (patch.Count > most || float.IsNegativeInfinity(air))
+                    continue;
+                foreach (int i in patch)
+                {
+                    int best = -1;
+                    for (int k = 0; k < L; k++) // highest first, so the outside wins over what is inside it
+                        if (Valid(c, i * L + k) && (best < 0 || Mathf.Abs(Top(c.Under[i * L + k]) - air) < Mathf.Abs(Top(c.Under[i * L + best]) - air)))
+                            best = k;
+                    shown[i] = (byte)best;
+                }
+            }
+        }
+
+        /// <summary>How high the open air over a surface goes: as good as without end under the sky.</summary>
+        internal static float Top(float under) => float.IsNaN(under) ? 1e5f : under;
 
         private static void TakeHighest(bool[] reached, byte[] shown)
         {
@@ -409,7 +680,7 @@ namespace Minimap
                     for (int k = 0; k < L; k++)
                     {
                         int m = j * L + k;
-                        if (reached[m] || !Valid(c, m) || Mathf.Abs(c.Surface[m] - height) > step)
+                        if (reached[m] || !Valid(c, m) || Mathf.Abs(c.Surface[m] - height) > step || c.Walled(node, m))
                             continue;
                         reached[m] = true;
                         queue.Enqueue(m);
@@ -426,7 +697,7 @@ namespace Minimap
         }
 
         /// <summary>A surface that could be stood on: the highest, or one with open air over it.</summary>
-        private static bool Valid(RoofColumns c, int node) =>
+        internal static bool Valid(RoofColumns c, int node) =>
             !float.IsNaN(c.Surface[node]) && (node % L == 0 || c.Under[node] - c.Surface[node] >= MinClearance);
 
         private static bool HasLower(RoofColumns c, int cell)

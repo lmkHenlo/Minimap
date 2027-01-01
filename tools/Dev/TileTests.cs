@@ -142,6 +142,10 @@ namespace Minimap.Dev
             string nowhere = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "minimap-no-such-render-" + System.Guid.NewGuid().ToString("N") + ".png");
             Color32[] drawnPx = Pattern(n, 11), with = Pattern(n, 12), without = Pattern(n, 13);
 
+            // A render as it comes: some of its pixels objects, some shaded.
+            var cut = (Color32[])with.Clone();
+            for (int i = 0; i < n; i++) cut[i].a = (byte)(with[i].Equals(without[i]) ? i % 100 : 255);
+
             // WaitingTileNotStored, then StoredOnceComposed.
             RenderPair asked = null;
             var saved = new List<string>();
@@ -156,15 +160,12 @@ namespace Minimap.Dev
             for (int k = 0; k < 20; k++) job.Step();
             Check(!job.Ready && job.Output == null && !DetailTiles.MayStoreStyled(job, 5, drawn, drawn),
                 "a tile waiting for its render is not stored (the whole-hole map shows under it)");
-            asked.With = (Color32[])with.Clone();
-            asked.Without = (Color32[])without.Clone();
+            asked.Picture = (Color32[])cut.Clone();
             asked.Done = true;
             Check(Wait(() => { job.Step(); return job.Ready || job.Failed; }) && job.Ready, "once rendered, the tile is composed");
-            var cut = new Color32[n];
-            SceneImage.Cutout(with, without, cut);
             var expected = new Color32[n];
             SceneImage.ComposeDrawn(drawnPx, cut, false, expected);
-            Check(SameImage(job.Output, expected), "the stored tile is the drawn tile with the cut-out over it");
+            Check(SameImage(job.Output, expected), "the stored tile is the drawn tile with the objects and their shadows on it");
             Check(saved.Count == 1 && saved[0] == nowhere, "the tile's render pair is saved for next time");
             Check(DetailTiles.MayStoreStyled(job, 5, drawn, drawn), "a composed tile for this hole and grid is stored");
             Check(!DetailTiles.MayStoreStyled(job, 6, drawn, drawn), "a composed tile for the last hole is not stored");
@@ -173,7 +174,7 @@ namespace Minimap.Dev
             // Satellite tiles need no drawn pixels and use the boundary shade when given.
             RenderPair satAsked = null;
             var satJob = new TileStyleJob(MapView.Satellite, 5, 9, world, px, true, null, nowhere,
-                (r, w, h, g, wk) => satAsked = new RenderPair(r, w, h, g, wk) { With = (Color32[])with.Clone(), Without = (Color32[])without.Clone(), Done = true },
+                (r, w, h, g, wk) => satAsked = new RenderPair(r, w, h, g, wk) { Picture = (Color32[])cut.Clone(), Done = true },
                 (path, picture, w, h) => { });
             Check(!satJob.NeedsDrawn, "a Satellite tile needs no drawn pixels");
             Check(Wait(() => { satJob.Step(); return satJob.Ready || satJob.Failed; }) && satJob.Ready, "a Satellite tile is composed from its render alone");
@@ -190,8 +191,7 @@ namespace Minimap.Dev
             late.SetDrawn(drawnPx);
             Check(Wait(() => { late.Step(); return lateAsked != null; }), "the replaced tile had asked for its render");
             late.Cancel();
-            lateAsked.With = (Color32[])with.Clone();
-            lateAsked.Without = (Color32[])without.Clone();
+            lateAsked.Picture = (Color32[])cut.Clone();
             lateAsked.Done = true;
             for (int k = 0; k < 50; k++) { late.Step(); System.Threading.Thread.Sleep(1); }
             Check(!late.Ready && late.Output == null && lateSaved.Count == 0 && !DetailTiles.MayStoreStyled(late, 5, drawn, drawn),
@@ -203,7 +203,7 @@ namespace Minimap.Dev
                 var stale = new TileStyleJob(MapView.Drawn, 5, 9, world, px, false, null, nowhere,
                     (r, w, h, _, __) =>
                     {
-                        var p = new RenderPair(r, w, h, g, wk) { With = (Color32[])with.Clone(), Without = (Color32[])without.Clone(), Done = true };
+                        var p = new RenderPair(r, w, h, g, wk) { Picture = (Color32[])cut.Clone(), Done = true };
                         if (fail) p.Fail();
                         return p;
                     },
@@ -217,7 +217,7 @@ namespace Minimap.Dev
             // PairOutcome: what a finished pair means for its tile.
             RenderPair Landed(int g, int wk, int size)
             {
-                var p = new RenderPair(world, size, size, g, wk) { With = new Color32[size * size], Without = new Color32[size * size], Done = true };
+                var p = new RenderPair(world, size, size, g, wk) { Picture = new Color32[size * size], Done = true };
                 return p;
             }
             Check(TileStyleJob.PairOutcome(Landed(5, 9, px), 5, 9, px) == TilePairOutcome.Use, "a finished pair for this tile is used");
@@ -230,8 +230,8 @@ namespace Minimap.Dev
                 "a pair for another hole or water level is dropped");
             Check(TileStyleJob.PairOutcome(Landed(5, 9, px + 1), 5, 9, px) == TilePairOutcome.Broken, "a pair of the wrong size is broken");
             RenderPair halfPair = Landed(5, 9, px);
-            halfPair.Without = null;
-            Check(TileStyleJob.PairOutcome(halfPair, 5, 9, px) == TilePairOutcome.Broken, "a finished pair missing a layer is broken");
+            halfPair.Picture = null;
+            Check(TileStyleJob.PairOutcome(halfPair, 5, 9, px) == TilePairOutcome.Broken, "a finished pair without its picture is broken");
 
             // AfterStyleFailure: only real errors turn the hole's tiles plain; a dropped pair redoes its tile (a bounded number of times).
             Check(DetailTiles.AfterStyleFailure(true, true, 0) == StyleFailure.Retry, "a first dropped pair: the tile is redone");
