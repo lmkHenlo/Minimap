@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Detour and No Man's Land were drawn small on the full map, to fit in a long thin strip of their playable area that reaches hundreds of metres from the hole. The map now leaves that strip out.
+- Moving, resizing or zooming the minimap in layout editing could stutter or freeze the game for a moment: the settings file was written at every step. It is now written once, when you leave layout editing.
 - `TeammatesOnly` hid every other player in matches without teams (and while spectating); it now only applies in team matches.
 - The minimap's keys and gamepad buttons (layout editing, full map, hide, dump) and its zoom no longer act while you type in the text chat, the dev console or any text box. Typing a word with a C in it no longer opens the full map.
 

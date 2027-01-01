@@ -33,6 +33,26 @@ namespace Minimap.Dev
             Check(Settings.MapStyleChoice.Value == MapView.Drawn, "the map style is Drawn by default");
             Check(Settings.MapStyleChoice.Definition.Section == "4. Map" && Settings.MapStyleChoice.Definition.Key == "MapStyle", "MapStyle is in the Map section");
             Check(Settings.MapStyleKey.Value == "F6" && Settings.MapStyleKey.Definition.Section == "4. Map", "the style key defaults to F6 in the Map section");
+
+            // Dragging the minimap changes its place every frame; the file is written once, when layout editing ends.
+            Check(File.Exists(path), "the settings file is there");
+            File.Delete(path);
+            int moves = 0;
+            void Moved(object _, System.EventArgs __) => moves++;
+            Settings.AnchorX.SettingChanged += Moved;
+            Settings.HoldSaves(true);
+            for (int k = 1; k <= 100; k++)
+                Settings.AnchorX.Value = 0.02f + k * 0.005f;
+            Settings.AnchorX.SettingChanged -= Moved;
+            Check(moves == 100 && Near(Settings.AnchorX.Value, 0.52f), $"every move still takes effect at once ({moves})");
+            Check(!File.Exists(path), "and none of them writes the settings file");
+            Settings.HoldSaves(false);
+            Settings.File.Save();
+            Check(File.Exists(path) && File.ReadAllText(path).Contains("AnchorX = 0.52"), "the last place is saved at the end");
+            File.Delete(path);
+            Settings.AnchorX.Value = 0.02f;
+            Check(File.Exists(path), "from then on a changed setting is saved at once again");
+
             int styleEvents = 0;
             Settings.MapStyleChanged += () => styleEvents++;
             Settings.MapStyleChoice.Value = MapView.Satellite;
