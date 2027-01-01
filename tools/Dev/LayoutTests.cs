@@ -19,6 +19,12 @@ namespace Minimap.Dev
                 Vector2 moved = LayoutMath.Drag(a, delta, 22f, 1.3333f, screen);
                 Check(OnScreen(LayoutMath.ToScreen(moved, 22f, 1.3333f, screen), screen), $"dragging by {delta} keeps it on screen");
             }
+            // The game's quick chat at 1080p, and the minimap (with the line under it) where it starts and elsewhere.
+            var chat = new Rect(48f, 144f, 413f, 376f);
+            Check(LayoutMath.Touch(new Rect(38f, 346f, 317f, 238f), chat, 30f), "the minimap in its default place is in the quick chat's way");
+            Check(!LayoutMath.Touch(new Rect(38f, 760f, 317f, 238f), chat, 30f) && !LayoutMath.Touch(new Rect(1500f, 346f, 317f, 238f), chat, 30f), "above it or on the other side it is not");
+            Check(LayoutMath.Touch(new Rect(38f, 540f, 317f, 238f), chat, 30f) && !LayoutMath.Touch(new Rect(38f, 560f, 317f, 238f), chat, 30f), "the line under the map counts too");
+
             Vector2 small = LayoutMath.Drag(a, new Vector2(256f, 144f), 22f, 1.3333f, screen);
             Check(Near(small.x, 0.6f) && Near(small.y, 0.6f), "a small drag moves by the dragged fraction");
 

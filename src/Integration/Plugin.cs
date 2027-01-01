@@ -348,7 +348,7 @@ namespace Minimap
         private void TickEditor()
         {
             // Leave layout editing if the minimap can't be seen (no local player, switched off, the scoreboard up at the end of a hole).
-            if (LayoutEditor.Active && (GameManager.LocalPlayerInfo == null || !Settings.Enabled.Value || _view.Hidden || GameAccess.ScreenCovered()))
+            if (LayoutEditor.Active && (GameManager.LocalPlayerInfo == null || !Settings.Enabled.Value || _view.Hidden || _view.Covered))
                 _editor.Exit();
             _editor.Tick();
         }
@@ -430,8 +430,8 @@ namespace Minimap
             bool held = Keys.Held(keyName) || Keys.ButtonHeld(button);
             bool pressed = Keys.Pressed(keyName) || Keys.ButtonPressed(button);
             bool open = _fullMapInput.Update(allowed, held, pressed, Settings.FullMapMode.Value);
-            // While the scoreboard hides it, the wheel and the stick are the game's again.
-            bool seen = open && !GameAccess.ScreenCovered();
+            // While the scoreboard or the quick chat hides it, the wheel and the stick are the game's again.
+            bool seen = open && !_view.Covered;
             Patches.FullMapGate.Open.Set(seen, Time.frameCount);
             Patches.FullMapGate.BlockLook.Set(seen && _gamepadLookGate && UsingGamepad(), Time.frameCount);
             if (!open)

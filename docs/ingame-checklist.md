@@ -244,6 +244,8 @@ With `DebugDumpKey` set:
 - [ ] Full map open (held, and with `FullMapMode = Toggle`), then the scoreboard: the full map goes too, and is back at the same zoom after. While the scoreboard is up the wheel doesn't zoom it.
 - [ ] Zoomed in close on a saved hole: the map is as sharp as before right after the scoreboard goes, with no new `Rendered` lines in the log.
 - [ ] End of a hole: the scoreboard comes up by itself and no map shows over it, nor over the loading screen, until the next hole.
+- [ ] Minimap in its default place, open the quick chat (left or right arrow, or left or right on the D-pad): the map goes while it is open and comes back. With the minimap dragged to the right side of the screen it stays.
+- [ ] Full map open on the left, then the quick chat: the full map goes, and is back at the same zoom after.
 - [ ] Layout editing when a hole ends: it closes, keeping the changes.
 - [ ] `LogTimings` on, drag, resize and zoom the minimap in layout editing for 10 seconds: no `Slow step: layout editing` but for one at most on leaving it (the file is written then). Restart the game: it is where you left it.
 - [ ] The log has no line saying that hiding while the scoreboard or the loading screen is up was turned off.

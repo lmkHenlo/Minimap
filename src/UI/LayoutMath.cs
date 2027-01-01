@@ -14,6 +14,10 @@ namespace Minimap
         private const float EdgeSnapPixels = 12f;
         private const float Grid = 0.01f;
 
+        /// <summary>Whether <paramref name="map"/>, with this much room around it, lies over <paramref name="other"/>.</summary>
+        internal static bool Touch(Rect map, Rect other, float room) =>
+            map.xMin - room < other.xMax && map.xMax + room > other.xMin && map.yMin - room < other.yMax && map.yMax + room > other.yMin;
+
         /// <summary>
         /// The fresh-install spot: the middle of the left edge, between the game's progress bar (top-left) and its
         /// control prompts (bottom-left), and left of the swing power meter.
