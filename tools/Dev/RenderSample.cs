@@ -32,7 +32,7 @@ namespace Minimap.Dev
             for (int k = 0; k < poly.Count; k++) poly[k] *= s;
             r.DrawBoundary(poly);
             var style = new MapStyle { WaterHeight = 3f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Boundary = true, Night = false };
-            var output = new Color32[size * size];
+            BigArray<Color32> output = new Color32[size * size];
             var sw = Stopwatch.StartNew();
             int steps = 0, firstPhase = (size + 63) / 64;
             long phase1 = 0;

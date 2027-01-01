@@ -35,7 +35,7 @@ namespace Minimap.Dev
             for (int y = 0; y < 20; y++)
             for (int x = 15; x < 20; x++)
                 field.Height[y * 20 + x] = 7f; // high ground in the east, also inside nothing
-            Color32[] o = Compose(field, style);
+            BigArray<Color32> o = Compose(field, style);
             Color32 lava = Palette.Water(OutOfBoundsHazard.Lava, false), water = Palette.Water(OutOfBoundsHazard.Water, false);
             Check(Same(o[10 * 20 + 10], lava), "ground below a pool's surface inside its area is the pool (lava here)");
             Check(Same(o[2 * 20 + 2], water), "outside every pool, the main water level applies as before");

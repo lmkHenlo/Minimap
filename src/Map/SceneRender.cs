@@ -25,12 +25,16 @@ namespace Minimap
         /// <summary>The highest the main water or lava of that hole gets; minus infinity when it stays where it is.</summary>
         private static float _highest;
         private static HoleProbe _probe;
+        /// <summary>The hole whose <see cref="Ground"/> is wanted though nothing is to be rendered.</summary>
+        private static int _groundWanted = -1;
         /// <summary>The pair being rendered, a few renders a frame, and what is left of it.</summary>
         private static RenderPair _current;
         private static readonly Queue<(Part part, Layer layer)> Passes = new Queue<(Part, Layer)>();
         /// <summary>Parts begun and not put together yet; few at once, each takes five pictures of the hole.</summary>
         private static int _openParts;
-        private const int MostOpenParts = 2, PassesPerFrame = 2;
+        private const int MostOpenParts = 2, SmallPassesPerFrame = 2;
+        /// <summary>Parts bigger than this (pixels) are made one at a time: each holds five pictures.</summary>
+        private const int BigPart = 5_000_000, SmallPart = 1_000_000;
         private static bool _broken;
         private static int _readbackErrors;
         /// <summary>Whether this graphics device reads textures back without stalling: 0 not asked yet, 1 yes, 2 no.</summary>
@@ -57,18 +61,16 @@ namespace Minimap
         internal static bool ReadbackErrorDisables(int errors) => errors >= MaxReadbackErrors;
 
         /// <summary>
-        /// What a landing readback does: nothing for a pair already failed, replaced or abandoned (not even the copy); drop
-        /// a pair for an earlier hole; count an error; turn renders off for the wrong size; else copy the pixels.
+        /// What a render that has landed does: nothing for a pair already failed, replaced or abandoned; drop a pair for an
+        /// earlier hole; count an error; else its pixels are used.
         /// </summary>
-        internal static Readback OnLanded(bool failed, bool stale, bool hasError, int length, int expected)
+        internal static Readback OnLanded(bool failed, bool stale, bool hasError)
         {
             if (failed)
                 return Readback.Ignore;
             if (stale)
                 return Readback.Drop;
-            if (hasError)
-                return Readback.Error;
-            return length == expected ? Readback.Copy : Readback.WrongSize;
+            return hasError ? Readback.Error : Readback.Use;
         }
 
         /// <summary>Asked once: a device without async readback would leave every render waiting, so the map stays drawn.</summary>
@@ -97,6 +99,9 @@ namespace Minimap
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool ReadSupportsAsyncReadback() => SystemInfo.supportsAsyncGPUReadback;
+
+        /// <summary>Renders being made or read back, or the hole still being looked over before the first.</summary>
+        internal static bool Working => Readbacks.Busy || _groundWanted == HoleContext.Generation || _current != null || Queue.Count > 0 || InFlight.Count > 0 || (_roofs != null && !_roofs.Done) || (_probe != null && !_probe.Done);
 
         /// <summary>
         /// Asks for a render of the world rect at w × h for this generation and water level. Returns the pair to
@@ -131,17 +136,19 @@ namespace Minimap
         /// </summary>
         internal static void Tick()
         {
+            Readbacks.Tick();
             for (int k = InFlight.Count - 1; k >= 0; k--)
                 if (InFlight[k].Done || InFlight[k].Failed)
                     InFlight.RemoveAt(k);
             if (_current != null && (_current.Failed || _current.Generation != HoleContext.Generation))
                 StopCurrent();
-            if (_current == null && Queue.Count == 0)
+            if (_current == null && Queue.Count == 0 && _groundWanted != HoleContext.Generation)
                 return;
             if (!Works)
             {
                 StopCurrent();
                 Queue.Clear();
+                _groundWanted = -1;
                 return;
             }
             try
@@ -150,20 +157,27 @@ namespace Minimap
                 {
                     if (!HoleKnown())
                         return;
+                    _groundWanted = -1;
                     _current = Queue.Next(HoleContext.Generation);
                     if (_current == null)
                         return;
                     MakeParts(_current);
                 }
-                for (int k = 0; k < PassesPerFrame && Passes.Count > 0; k++)
+                // One a frame, since each draws the whole hole (two of a zoomed-in tile's), and only once the last ones have been asked back.
+                for (int k = 0; k < SmallPassesPerFrame && Passes.Count > 0 && !Readbacks.Full; k++)
                 {
                     (Part part, Layer layer) = Passes.Peek();
-                    if (!part.Begun && System.Threading.Volatile.Read(ref _openParts) >= MostOpenParts)
+                    int pixels = part.Area.width * part.Area.height;
+                    if (k > 0 && pixels > SmallPart)
+                        break;
+                    if (!part.Begun && System.Threading.Volatile.Read(ref _openParts) >= (pixels > BigPart ? 1 : MostOpenParts))
                         return;
                     Passes.Dequeue();
                     Submit(part, layer);
                     if (part.Pair.Failed)
                         Close(part); // stopped at its last render, with the others landed: nothing else would
+                    if (pixels > SmallPart)
+                        break;
                 }
                 if (Passes.Count == 0)
                     _current = null; // all of it is on its way
@@ -197,7 +211,7 @@ namespace Minimap
             internal readonly bool LavaOnly;
             /// <summary>The part of the pair's picture it covers.</summary>
             internal readonly RectInt Area;
-            internal readonly Color32[][] Renders = new Color32[5][];
+            internal readonly BigArray<Color32>[] Renders = new BigArray<Color32>[5];
             /// <summary>Renders still to land.</summary>
             internal int Left;
             internal bool Begun, Closed;
@@ -262,6 +276,9 @@ namespace Minimap
             return true;
         }
 
+        /// <summary>Time per frame for the roof search: a little, since it comes on top of whatever else the map needs then.</summary>
+        internal static float ScanBudgetMs(float settingMs, bool hurrying) => Mathf.Max(0.5f, hurrying ? settingMs : settingMs * 0.25f);
+
         /// <summary>Whether this hole's roofs and light are known; steps the search for them until they are.</summary>
         private static bool HoleKnown()
         {
@@ -281,12 +298,12 @@ namespace Minimap
                     pools.Add(pool.At(LavaSurface.Highest(pool.Height)));
                 float highest = LavaSurface.Highest(HoleContext.WaterHeight);
                 _highest = highest > HoleContext.WaterHeight ? highest : float.NegativeInfinity;
-                _roofs = new RoofScan(generation, HoleContext.BoundsWorld, cover.Solid, cover.Raised, SceneLayers.TerrainMask(),
+                using (Hitches.Measure(Hitches.LookingUnderRoofs)) _roofs = new RoofScan(generation, HoleContext.BoundsWorld, cover.Solid, cover.Raised, SceneLayers.TerrainMask(),
                                       HoleContext.Cup.y + OverheadCamera.Height - 1f, ground, highest, pools, HoleContext.Polygons);
             }
             if (!_roofs.Done)
             {
-                _roofs.Step(Mathf.Max(0.5f, HoleCaching.BudgetMs));
+                using (Hitches.Measure(Hitches.LookingUnderRoofs)) _roofs.Step(ScanBudgetMs(HoleCaching.BudgetMs, HoleCaching.Hurrying));
                 if (!_roofs.Done)
                     return false;
                 if (_roofs.Error != null)
@@ -312,6 +329,13 @@ namespace Minimap
             if (_probe.Light < 1f)
                 Plugin.Log?.LogInfo(LightLine(HoleContext.SceneName, _probe.Light));
             return true;
+        }
+
+        /// <summary>Looks at a hole's ground even if nothing of it is to be rendered (see <see cref="Ground"/>).</summary>
+        internal static void WantGround(int generation)
+        {
+            if (Works && Ground(generation) == null && (_roofs == null || _roofs.Generation != generation || !_roofs.Done))
+                _groundWanted = generation;
         }
 
         /// <summary>The ground of this hole as the roofs' grid has it, or null when that isn't known (yet).</summary>
@@ -360,6 +384,7 @@ namespace Minimap
             _roofs?.Cancel();
             _roofs = null;
             _probe = null;
+            Readbacks.Shutdown();
             OverheadCamera.Destroy();
         }
 
@@ -380,6 +405,8 @@ namespace Minimap
         /// <summary>Makes one of a part's renders and starts reading it back.</summary>
         private static void Submit(Part part, Layer layer)
         {
+            using Hitches.Scope timed = Hitches.Measure(Hitches.MakingRenders);
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
             RenderPair pair = part.Pair;
             if (!Masks(out int with, out int objects))
             {
@@ -410,7 +437,8 @@ namespace Minimap
                      : layer == Layer.Objects ? objects
                      : layer == Layer.Flat || layer == Layer.Lit ? with : with & ~objects,
             };
-            RenderTexture rt = OverheadCamera.NewTarget(part.Area.width, part.Area.height);
+            int w = part.Area.width, h = part.Area.height, whole = pair.Width * pair.Height;
+            RenderTexture rt = Readbacks.Target(w, h);
             try
             {
                 if (!OverheadCamera.Supported(rt))
@@ -434,14 +462,15 @@ namespace Minimap
                     OverheadCamera.Render(shot, rt);
                 if (!InFlight.Contains(pair))
                     InFlight.Add(pair);
-                // Once a readback is started its callback owns the texture.
-                RenderTexture reading = rt;
-                AsyncGPUReadback.Request(reading, 0, TextureFormat.RGBA32, request => Landed(part, reading, layer, request));
-                rt = null;
+                // Parts of a whole-hole picture use arrays of its full size, so that they can be used again.
+                BigArray<Color32> px = PictureArrays.Rent(whole >= PictureArrays.Smallest ? whole : w * h);
+                Readbacks.Read(rt, w, h, px, () => !pair.Failed && pair.Generation == HoleContext.Generation, read => Landed(part, layer, px, read));
+                rt = null; // theirs from now on
             }
             finally
             {
-                OverheadCamera.Release(rt); // not handed over: something threw first
+                Readbacks.GiveBack(rt); // not handed over: something threw first
+                pair.AddMainMs((System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
             }
         }
 
@@ -457,31 +486,18 @@ namespace Minimap
             System.Threading.Interlocked.Decrement(ref _openParts);
         }
 
-        /// <summary>
-        /// A render's readback has landed (on the main thread). The time spent here is added to the pair, so the
-        /// once-per-hole render log line shows the main thread's share.
-        /// </summary>
-        private static void Landed(Part part, RenderTexture rt, Layer layer, AsyncGPUReadbackRequest request)
+        /// <summary>A render has landed in memory (told on the main thread), or never will.</summary>
+        private static void Landed(Part part, Layer layer, BigArray<Color32> px, bool read)
         {
             RenderPair pair = part.Pair;
-            long start = System.Diagnostics.Stopwatch.GetTimestamp();
             bool going = false;
             try
             {
                 bool failed = pair.Failed, stale = pair.Generation != HoleContext.Generation;
-                bool error = !failed && !stale && request.hasError;
-                NativeArray<Color32> data = default;
-                int length = 0;
-                if (!failed && !stale && !error)
-                {
-                    data = request.GetData<Color32>();
-                    length = data.Length;
-                }
-                int expected = part.Area.width * part.Area.height;
-                switch (OnLanded(failed, stale, error, length, expected))
+                switch (OnLanded(failed, stale, !failed && !stale && !read))
                 {
                     case Readback.Ignore:
-                        InFlight.Remove(pair); // cleared, replaced or abandoned while in flight: never copied or shown
+                        InFlight.Remove(pair); // cleared, replaced or abandoned while in flight: never shown
                         return;
                     case Readback.Drop:
                         Drop(pair);
@@ -494,15 +510,7 @@ namespace Minimap
                         else
                             Plugin.Log?.LogInfo("An overhead render couldn't be read back; it is dropped and asked for again.");
                         return;
-                    case Readback.WrongSize:
-                        Drop(pair);
-                        Disable($"An overhead render came back the wrong size ({length} pixels for {part.Area.width} x {part.Area.height}), so the map shows the plain drawn style.");
-                        return;
                 }
-                // Parts of a whole-hole picture use arrays of its full size, so that they can be used again.
-                int whole = pair.Width * pair.Height;
-                Color32[] px = PictureArrays.Rent(whole >= PictureArrays.Smallest ? whole : expected);
-                NativeArray<Color32>.Copy(data, px, expected);
                 part.Renders[(int)layer] = px;
                 going = true;
                 if (--part.Left == 0)
@@ -516,9 +524,10 @@ namespace Minimap
             finally
             {
                 if (!going)
+                {
+                    PictureArrays.Return(px);
                     Close(part); // the pair was dropped
-                OverheadCamera.Release(rt);
-                pair.AddReadbackMs((System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+                }
             }
         }
 
@@ -526,14 +535,14 @@ namespace Minimap
         private static void PutTogether(Part part)
         {
             RenderPair pair = part.Pair;
-            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            Workers.Run(() =>
             {
                 try
                 {
                     if (pair.Failed)
                         return; // dropped meanwhile
-                    Color32[][] renders = part.Renders;
-                    Color32[] lit = renders[(int)Layer.Lit], litGround = renders[(int)Layer.LitGround], made;
+                    BigArray<Color32>[] renders = part.Renders;
+                    BigArray<Color32> lit = renders[(int)Layer.Lit], litGround = renders[(int)Layer.LitGround], made;
                     int count = part.Area.width * part.Area.height;
                     float metres = pair.World.width / pair.Width;
                     if (part.LavaOnly)
@@ -578,5 +587,5 @@ namespace Minimap
     }
 
     /// <summary>What a landing readback does (see <see cref="SceneRender.OnLanded"/>).</summary>
-    internal enum Readback { Ignore, Drop, Error, WrongSize, Copy }
+    internal enum Readback { Ignore, Drop, Error, Use }
 }

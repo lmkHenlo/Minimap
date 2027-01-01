@@ -33,7 +33,7 @@ namespace Minimap.Dev
                         Check(RenderCache.KeyFor(1, "Course", "1.0", cup, 1f, 5) != RenderCache.KeyFor(2, "Course", "1.0", cup, 1f, 5), "render key differs by render version");
 
             const int w = 6, h = 4;
-            Color32[] first = RcPixels(w * h, 1), second = RcPixels(w * h, 3);
+            BigArray<Color32> first = RcPixels(w * h, 1), second = RcPixels(w * h, 3);
             string dir = Path.Combine(Path.GetTempPath(), "hm_rendercache_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
@@ -87,9 +87,9 @@ namespace Minimap.Dev
             }
         }
 
-        private static Color32[] RcPixels(int n, int seed)
+        private static BigArray<Color32> RcPixels(int n, int seed)
         {
-            var px = new Color32[n];
+            BigArray<Color32> px = new Color32[n];
             for (int i = 0; i < n; i++)
                 px[i] = new Color32((byte)(i * 9 + seed), (byte)(i * 5 + seed * 7), (byte)(200 - i + seed), (byte)(i * 10 + seed));
             return px;

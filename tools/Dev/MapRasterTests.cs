@@ -21,14 +21,14 @@ namespace Minimap.Dev
 
         private static MapStyle Plain => new MapStyle { WaterHeight = -1000f, WaterType = OutOfBoundsHazard.Water, Hillshade = false, Boundary = false, Night = false };
 
-        private static Color32[] Compose(MapRaster r, MapStyle style, int rowsPerStep = 10000)
+        private static BigArray<Color32> Compose(MapRaster r, MapStyle style, int rowsPerStep = 10000)
         {
-            var output = new Color32[r.Width * r.Rows];
+            BigArray<Color32> output = new Color32[r.Width * r.Rows];
             foreach (bool _ in r.ComposeSteps(style, output, rowsPerStep)) { }
             return output;
         }
 
-        private static bool SameBytes(byte[] a, byte[] b)
+        private static bool SameBytes(BigArray<byte> a, BigArray<byte> b)
         {
             if (a == null || b == null || a.Length != b.Length) return false;
             for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
@@ -64,7 +64,7 @@ namespace Minimap.Dev
                 water.Height[y * 20 + x] = 0f;
             MapStyle wet = Plain;
             wet.WaterHeight = 2f;
-            Color32[] wetOut = Compose(water, wet);
+            BigArray<Color32> wetOut = Compose(water, wet);
             Color32 waterColour = Palette.Water(OutOfBoundsHazard.Water, false);
             Check(Same(wetOut[5 * 20 + 3], waterColour), "below the water level is water");
             Check(Same(wetOut[5 * 20 + 15], Palette.ForLayer(TerrainLayer.Fairway, false)), "above it is fairway");
@@ -79,7 +79,7 @@ namespace Minimap.Dev
             for (int y = 0; y < 10; y++)
             for (int x = 10; x < 20; x++)
                 split.Layer[y * 20 + x] = (byte)TerrainLayer.Green;
-            Color32[] splitOut = Compose(split, Plain);
+            BigArray<Color32> splitOut = Compose(split, Plain);
             Color32 fw = Palette.ForLayer(TerrainLayer.Fairway, false), gr = Palette.ForLayer(TerrainLayer.Green, false);
             float m9 = Mix(splitOut[5 * 20 + 9], fw, gr), m10 = Mix(splitOut[5 * 20 + 10], fw, gr);
             Check(m9 > 0.05f && m9 < 0.95f && m10 > 0.05f && m10 < 0.95f && m9 < m10, $"where fairway meets green the colours blend ({m9:0.00}, {m10:0.00})");
@@ -114,8 +114,8 @@ namespace Minimap.Dev
             }
             busy.DrawBoundary(new List<Vector2> { new Vector2(3, 3), new Vector2(33, 4), new Vector2(30, 37), new Vector2(4, 35), new Vector2(3, 3) });
             MapStyle everything = new MapStyle { WaterHeight = 1f, WaterType = OutOfBoundsHazard.Lava, Hillshade = true, Boundary = true, Night = true };
-            Color32[] oneShot = Compose(busy, everything);
-            var stepped = new Color32[oneShot.Length];
+            BigArray<Color32> oneShot = Compose(busy, everything);
+            BigArray<Color32> stepped = new Color32[oneShot.Length];
             int steps = 0;
             foreach (bool _ in busy.ComposeSteps(everything, stepped, 7)) steps++;
             bool equal = true;
@@ -129,7 +129,7 @@ namespace Minimap.Dev
             bounded.DrawBoundary(new List<Vector2> { new Vector2(5, 5), new Vector2(15, 5), new Vector2(15, 15), new Vector2(5, 15), new Vector2(5, 5) });
             MapStyle withBoundary = Plain;
             withBoundary.Boundary = true;
-            Color32[] boundedOut = Compose(bounded, withBoundary);
+            BigArray<Color32> boundedOut = Compose(bounded, withBoundary);
             Check(Same(boundedOut[0], Palette.OutOfBounds) && Same(boundedOut[19 * 20 + 19], Palette.OutOfBounds), "corners outside the boundary are out of bounds");
             Check(Same(boundedOut[10 * 20 + 10], Palette.ForLayer(TerrainLayer.Fairway, false)), "the middle is fairway");
             Color32 plainFairway = Palette.ForLayer(TerrainLayer.Fairway, false);
@@ -137,10 +137,10 @@ namespace Minimap.Dev
                 "no white line at the edge: just inside it the ground is shaded darker");
 
             // EdgeShade: the band's darkening factor (x255), 255 elsewhere, null without the boundary shadow
-            Color32[] offOut = Compose(bounded, Plain);
+            BigArray<Color32> offOut = Compose(bounded, Plain);
             Check(bounded.EdgeShade == null, "no boundary shadow: EdgeShade is null");
             Compose(bounded, withBoundary);
-            byte[] shade = (byte[])bounded.EdgeShade.Clone();
+            BigArray<byte> shade = bounded.EdgeShade.Copy();
             Check(shade.Length == 20 * 20 && shade[10 * 20 + 10] == 255 && shade[0] == 255, "EdgeShade is Width x Rows and 255 away from the edge");
             int banded = 0, wrong = 0;
             for (int i = 0; i < boundedOut.Length; i++)
@@ -164,7 +164,7 @@ namespace Minimap.Dev
             MapStyle low = Plain; low.Boundary = true; low.WaterHeight = 1f;
             MapStyle high = low; high.WaterHeight = 3f;
             MapRaster patched = Wavy();
-            Color32[] patchedOut = Compose(patched, low);
+            BigArray<Color32> patchedOut = Compose(patched, low);
             bool canPatch = patched.CanRecolourInPlace(high, patchedOut);
             int turned = canPatch ? patched.RecolourInPlace(high, patchedOut, null) : -1;
             MapRaster fullRaster = Wavy();

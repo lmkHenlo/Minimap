@@ -1,16 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using Unity.Collections;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace Minimap
 {
     /// <summary>
     /// A first look at a hole from above, once, before its overhead renders: how bright its ground is, so that snow isn't
     /// washed out, and for each planned cut (<see cref="RoofPlan"/>) where something really is over it, so that the view
-    /// is cut open there and nowhere else, and where giant trees hide the hole. A few small renders, one or two a frame.
+    /// is cut open there and nowhere else, and where giant trees hide the hole. A few small renders, one a frame.
     /// What can't be seen is taken as planned, in full light (<see cref="Error"/>).
     /// </summary>
     internal sealed class HoleProbe
@@ -33,12 +31,13 @@ namespace Minimap
         private readonly List<Vector2> _ends;
         private readonly Rect _world;
         private readonly RoofMap _lightOutline;
-        private readonly Color32[][] _light = new Color32[2][];
-        private Color32[][] _over;
+        private readonly BigArray<Color32>[] _light = new BigArray<Color32>[2];
+        private BigArray<Color32>[] _over;
         private readonly Queue<int> _heights = new Queue<int>();
         private int _lightWidth, _lightHeight, _width, _height;
         private float _pixel;
-        private bool _lightAsked, _leavesAsked;
+        private int _lightsAsked;
+        private bool _leavesAsked;
         private readonly List<RoofPlan.Tree> _giants = new List<RoofPlan.Tree>();
         private int _waiting;
         private volatile bool _worked;
@@ -78,7 +77,7 @@ namespace Minimap
             _pixel = Mathf.Max(Finest, Mathf.Sqrt(world.width * world.height / MostPixels));
             _width = Mathf.CeilToInt(world.width / _pixel);
             _height = Mathf.CeilToInt(world.height / _pixel);
-            _lightOutline = new RoofMap(world.min, 1f, 1, 1, new byte[1], new float[0], outline);
+            _lightOutline = new RoofMap(world.min, 1f, 1, 1, new BigArray<byte>(1), new float[0], outline);
         }
 
         /// <summary>One frame's share. Never throws.</summary>
@@ -93,22 +92,26 @@ namespace Minimap
                     Done = _worked;
                     return;
                 }
-                if (!_lightAsked)
+                if (Readbacks.Full)
+                    return; // as many renders are on their way back as may be
+                if (_lightsAsked == 0)
                 {
-                    _lightAsked = true;
                     float side = Mathf.Max(_world.width, _world.height);
                     _lightWidth = Mathf.Max(1, Mathf.RoundToInt(_world.width / side * LightPixels));
                     _lightHeight = Mathf.Max(1, Mathf.RoundToInt(_world.height / side * LightPixels));
-                    AskLight(0, Dim);
-                    AskLight(1, Brighter);
+                }
+                if (_lightsAsked < _light.Length)
+                {
+                    int k = _lightsAsked++;
+                    AskLight(k, k == 0 ? Dim : Brighter);
                     return;
                 }
                 if (!_leavesAsked)
                 {
                     _leavesAsked = true;
-                    FindGiants();
+                    using (Hitches.Measure(Hitches.LookingUnderRoofs)) FindGiants();
                     int cuts = _plan?.Heights.Length ?? 0;
-                    _over = new Color32[cuts + _treeCuts.Length][];
+                    _over = new BigArray<Color32>[cuts + _treeCuts.Length];
                     if (_plan != null)
                         foreach (int k in _plan.UsedIn(_world))
                             _heights.Enqueue(k);
@@ -126,7 +129,7 @@ namespace Minimap
                 if (_waiting > 0)
                     Error ??= "its first renders never came back";
                 _working = true;
-                ThreadPool.QueueUserWorkItem(_ =>
+                Workers.Run(() =>
                 {
                     try { WorkOut(); }
                     catch (Exception e) { Error = $"{e.GetType().Name}: {e.Message}"; }
@@ -174,46 +177,40 @@ namespace Minimap
             _treeCuts = RoofPlan.TreeCuts(_giants);
         }
 
-        private void Ask(OverheadShot shot, int w, int h, float strength, Action<Color32[]> take)
+        private void Ask(OverheadShot shot, int w, int h, float strength, Action<BigArray<Color32>> take)
         {
-            RenderTexture rt = OverheadCamera.NewTarget(w, h);
+            using Hitches.Scope timed = Hitches.Measure(Hitches.MakingRenders);
+            RenderTexture rt = Readbacks.Target(w, h);
             try
             {
                 if (!OverheadCamera.Supported(rt))
                     return; // the renders themselves will say so
                 using (new OverheadCamera.FixedLight(strength))
                     OverheadCamera.Render(shot, rt);
-                RenderTexture reading = rt;
+                BigArray<Color32> px = PictureArrays.Rent(w * h);
                 _waiting++;
-                AsyncGPUReadback.Request(reading, 0, TextureFormat.RGBA32, request =>
+                Readbacks.Read(rt, w, h, px, Wanted, read =>
                 {
                     _waiting--;
-                    try
+                    bool wanted = Wanted();
+                    if (wanted && read)
                     {
-                        if (Done || _working || Generation != HoleContext.Generation)
-                            return;
-                        NativeArray<Color32> data = request.hasError ? default : request.GetData<Color32>();
-                        if (data.Length != w * h)
-                        {
-                            Error ??= "a first render could not be read back";
-                            return;
-                        }
-                        Color32[] px = PictureArrays.Rent(w * h);
-                        data.CopyTo(px);
                         take(px);
+                        return;
                     }
-                    finally
-                    {
-                        OverheadCamera.Release(reading);
-                    }
+                    if (wanted)
+                        Error ??= "a first render could not be read back";
+                    PictureArrays.Return(px);
                 });
-                rt = null;
+                rt = null; // theirs from now on
             }
             finally
             {
-                OverheadCamera.Release(rt);
+                Readbacks.GiveBack(rt);
             }
         }
+
+        private bool Wanted() => !Done && !_working && Generation == HoleContext.Generation;
 
         private void WorkOut()
         {
@@ -233,13 +230,13 @@ namespace Minimap
             RoofMap refined = plan == null ? null : RoofPlan.Refine(plan, _width, _height, _pixel, trees || _plan == null ? _over : First(_over, cuts), _ends);
             Roofs = RoofPlan.KeepTrees(refined, out float covered);
             UnderTrees = covered;
-            foreach (Color32[] seen in _over)
+            foreach (BigArray<Color32> seen in _over)
                 PictureArrays.Return(seen);
         }
 
-        private static Color32[][] First(Color32[][] pictures, int count)
+        private static BigArray<Color32>[] First(BigArray<Color32>[] pictures, int count)
         {
-            var first = new Color32[count][];
+            var first = new BigArray<Color32>[count];
             Array.Copy(pictures, first, count);
             return first;
         }
@@ -258,7 +255,7 @@ namespace Minimap
         }
 
         /// <summary>How bright (0..1, as light adds up) all but the brightest tenth of the ground in play is; 0 when there is none.</summary>
-        internal static float Brightness(Color32[] picture, bool[] play)
+        internal static float Brightness(BigArray<Color32> picture, bool[] play)
         {
             const int steps = 1000;
             var count = new int[steps + 1];

@@ -27,11 +27,12 @@ namespace Minimap
         private readonly ICoverPass _cover;
         private readonly bool _fullCompose;
 
+        private readonly GroundReader _ground;
         private volatile bool _cancelled;
         private volatile bool _workerDone;
         private Exception _workerError;
-        private Color32[] _workerOutput;
-        private Color32[][] _workerMips;
+        private BigArray<Color32> _workerOutput;
+        private BigArray<Color32>[] _workerMips;
         private bool _workerInPlace;
         private int _workerChanged;
         private int _workerScanned;
@@ -42,9 +43,9 @@ namespace Minimap
         /// <summary>Why the worker failed, if it did.</summary>
         internal Exception Error { get; private set; }
         /// <summary>The finished image (Raster.Width x Raster.Rows, bottom row first), or null until completed.</summary>
-        internal Color32[] Output { get; private set; }
+        internal BigArray<Color32> Output { get; private set; }
         /// <summary>With buildMips: the smaller levels, half size each down to 1 x 1 (level 1 first).</summary>
-        internal Color32[][] Mips { get; private set; }
+        internal BigArray<Color32>[] Mips { get; private set; }
         /// <summary>The level change was drawn by patching the shown picture (only the shoreline), not in full.</summary>
         internal bool InPlace { get; private set; }
         /// <summary>With <see cref="InPlace"/>: how many pixels turned to or from water.</summary>
@@ -54,12 +55,14 @@ namespace Minimap
         /// <summary>With <see cref="InPlace"/>: the 32 x 32 blocks that changed (for uploading only those).</summary>
         internal bool[] ChangedBlocks { get; private set; }
 
+        /// <param name="ground">Reads the ground on the worker instead of <paramref name="sample"/>, when there is one.</param>
         /// <param name="buffers">Arrays from a finished job of the same size to fill again, instead of allocating.</param>
         internal BakeJob(int generation, MapRaster raster, Func<int, int, (byte layer, float height)> sample,
                          MapStyle style, IReadOnlyList<IReadOnlyList<Vector2>> polygons, Func<bool> stillValid = null,
                          bool buildMips = false, BakeBuffers buffers = null,
-                         ICoverPass cover = null, bool fullCompose = false)
+                         ICoverPass cover = null, bool fullCompose = false, GroundReader ground = null)
         {
+            _ground = ground;
             _cover = cover;
             _fullCompose = fullCompose;
             _stillValid = stillValid;
@@ -108,19 +111,19 @@ namespace Minimap
         internal IEnumerable<bool> Steps(Stopwatch budget, float budgetMs)
         {
             if (Gone()) yield break;
-            if (_sample != null && !Raster.SamplesReady)
+            if (_sample != null && (_ground != null || !Raster.SamplesReady))
             {
-                foreach (bool _ in RunOnWorker(Raster.EnsureSamples))
+                foreach (bool _ in RunOnWorker(MakeSamples))
                     yield return true;
                 if (Gone() || Error != null) yield break;
             }
 
             int w = Raster.Width;
-            byte[] layers = _sample != null ? Raster.Layer : null;
-            float[] heights = _sample != null ? Raster.Height : null;
-            bool[] sampled = _sample != null ? Raster.Sampled : null;
+            BigArray<byte> layers = _sample != null ? Raster.Layer : null;
+            BigArray<float> heights = _sample != null ? Raster.Height : null;
+            BigArray<bool> sampled = _sample != null ? Raster.Sampled : null;
             // A null sampler reuses the raster's samples (a new water level only needs new colours).
-            for (int y = 0; _sample != null && y < Raster.Rows; y++)
+            for (int y = 0; _sample != null && _ground == null && y < Raster.Rows; y++)
             {
                 // A row can be slow (the game's lookups cost more on some holes), so the budget is checked within it.
                 int x = 0;
@@ -171,12 +174,21 @@ namespace Minimap
             Completed = true;
         }
 
+        /// <summary>Worker: the arrays for the samples, and the samples themselves where they can be read here.</summary>
+        private void MakeSamples()
+        {
+            Raster.EnsureSamples();
+            for (int y = 0; _ground != null && y < Raster.Rows && !_cancelled; y++)
+                if (!_ground.Row(Raster, y))
+                    _cancelled = true; // the game is unloading the hole
+        }
+
         /// <summary>
         /// Samples row <paramref name="y"/> from <paramref name="x"/> until the row ends or the budget is spent;
         /// returns where it stopped, or -1 (with <see cref="Error"/> set) when the sampler throws, which most likely
         /// means a game update changed what it reads. The job then ends without completing.
         /// </summary>
-        private int SampleSpan(int y, int x, int w, byte[] layers, float[] heights, bool[] sampled, Stopwatch budget, float budgetMs)
+        private int SampleSpan(int y, int x, int w, BigArray<byte> layers, BigArray<float> heights, BigArray<bool> sampled, Stopwatch budget, float budgetMs)
         {
             try
             {
@@ -206,7 +218,7 @@ namespace Minimap
             _workerDone = false;
             _workerError = null;
             Raster.SetBusy(true);
-            ThreadPool.QueueUserWorkItem(_ =>
+            Workers.Run(() =>
             {
                 try
                 {
@@ -236,13 +248,13 @@ namespace Minimap
         private void Compose()
         {
             int n = Raster.Width * Raster.Rows;
-            Color32[] shown = _buffers?.Output;
+            BigArray<Color32> shown = _buffers?.Output;
             if (_sample == null && !_fullCompose && shown != null && shown.Length == n && Raster.CanRecolourInPlace(_style, shown))
             {
                 int changed = Raster.RecolourInPlace(_style, shown, () => _cancelled);
                 if (changed < 0)
                     return; // cancelled: the raster now asks for a full recolour next time
-                Color32[][] patched = null;
+                BigArray<Color32>[] patched = null;
                 if (_buildMips)
                 {
                     patched = _buffers.Mips;
@@ -268,11 +280,11 @@ namespace Minimap
             if (_polygons != null)
                 foreach (Vector2[] polygon in _polygons)
                     Raster.DrawBoundary(polygon);
-            Color32[] output = _buffers?.Output != null && _buffers.Output.Length == n ? _buffers.Output : new Color32[n];
+            BigArray<Color32> output = _buffers?.Output != null && _buffers.Output.Length == n ? _buffers.Output : new BigArray<Color32>(n);
             foreach (bool _ in Raster.ComposeSteps(_style, output, WorkerRowsPerCheck))
                 if (_cancelled)
                     return;
-            Color32[][] mips = null;
+            BigArray<Color32>[] mips = null;
             if (_buildMips)
                 mips = MipChain.Build(output, Raster.Width, Raster.Rows, _buffers?.Mips);
             _workerOutput = output;
@@ -283,10 +295,10 @@ namespace Minimap
     /// <summary>A finished picture's arrays, handed to the next job of the same size to fill again.</summary>
     internal sealed class BakeBuffers
     {
-        internal readonly Color32[] Output;
-        internal readonly Color32[][] Mips;
+        internal readonly BigArray<Color32> Output;
+        internal readonly BigArray<Color32>[] Mips;
 
-        internal BakeBuffers(Color32[] output, Color32[][] mips)
+        internal BakeBuffers(BigArray<Color32> output, BigArray<Color32>[] mips)
         {
             Output = output;
             Mips = mips;
@@ -311,7 +323,7 @@ namespace Minimap
         }
 
         /// <summary>Whether <paramref name="levels"/> is a full chain for a picture of this size (as Build makes).</summary>
-        internal static bool Fits(Color32[][] levels, int width, int height)
+        internal static bool Fits(BigArray<Color32>[] levels, int width, int height)
         {
             if (levels == null)
                 return false;
@@ -331,15 +343,15 @@ namespace Minimap
         /// Recomputes, in every level, only the pixels under the marked blocks of <paramref name="pixels"/>, exactly as
         /// <see cref="Build"/> would. The blocks are left marked (the caller clears them).
         /// </summary>
-        internal static void Update(Color32[][] levels, Color32[] pixels, int width, int height, bool[] blocks)
+        internal static void Update(BigArray<Color32>[] levels, BigArray<Color32> pixels, int width, int height, bool[] blocks)
         {
             int across = BlocksAcross(width), down = BlocksAcross(height);
-            Color32[] src = pixels;
+            BigArray<Color32> src = pixels;
             int w = width, h = height;
             for (int k = 0; k < levels.Length; k++)
             {
                 int nw = Math.Max(1, w >> 1), nh = Math.Max(1, h >> 1), shift = k + 1;
-                Color32[] dst = levels[k];
+                BigArray<Color32> dst = levels[k];
                 for (int by = 0; by < down; by++)
                 for (int bx = 0; bx < across; bx++)
                 {
@@ -370,16 +382,16 @@ namespace Minimap
         /// the last (rounded down, at least 1), each pixel the average of the 2 x 2 it covers. Arrays in
         /// <paramref name="reuse"/> of the right sizes are filled instead of new ones.
         /// </summary>
-        internal static Color32[][] Build(Color32[] pixels, int width, int height, Color32[][] reuse = null)
+        internal static BigArray<Color32>[] Build(BigArray<Color32> pixels, int width, int height, BigArray<Color32>[] reuse = null)
         {
-            var levels = new List<Color32[]>();
-            Color32[] src = pixels;
+            var levels = new List<BigArray<Color32>>();
+            BigArray<Color32> src = pixels;
             int w = width, h = height;
             while (w > 1 || h > 1)
             {
                 int nw = Math.Max(1, w >> 1), nh = Math.Max(1, h >> 1);
                 int k = levels.Count;
-                Color32[] dst = reuse != null && k < reuse.Length && reuse[k] != null && reuse[k].Length == nw * nh ? reuse[k] : new Color32[nw * nh];
+                BigArray<Color32> dst = reuse != null && k < reuse.Length && reuse[k] != null && reuse[k].Length == nw * nh ? reuse[k] : new BigArray<Color32>(nw * nh);
                 for (int y = 0; y < nh; y++)
                 {
                     int y0 = Math.Min(y * 2, h - 1), y1 = Math.Min(y * 2 + 1, h - 1);

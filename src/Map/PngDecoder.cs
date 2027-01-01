@@ -14,48 +14,42 @@ namespace Minimap
     {
         private static readonly byte[] Signature = { 137, 80, 78, 71, 13, 10, 26, 10 };
 
-        /// <summary>The image's pixels, bottom row first (as a texture holds them), or false.</summary>
-        internal static bool TryDecode(byte[] file, out Color32[] pixels, out int width, out int height)
+        /// <summary>The image's pixels, bottom row first (as a texture holds them), or false. Any size.</summary>
+        internal static bool TryDecode(Stream file, out BigArray<Color32> pixels, out int width, out int height)
         {
-            pixels = null;
             width = height = 0;
-            try
-            {
-                if (!ReadHeader(file, out width, out height, out int bpp, out int[] idat))
-                    return false;
-                var all = new Color32[width * height];
-                if (!Inflate(file, idat, width, height, bpp, all))
-                    return false;
-                pixels = all;
-                return true;
-            }
-            catch (Exception e) when (IsBadFile(e))
-            {
-                pixels = null;
-                return false;
-            }
+            return Decode(file, ref width, ref height, out pixels, out _);
         }
 
         /// <summary>
-        /// As <see cref="TryDecode(byte[], out Color32[], out int, out int)"/> for a picture that must be this size: another is
+        /// As <see cref="TryDecode(Stream, out BigArray{Color32}, out int, out int)"/> for a picture that must be this size: another is
         /// refused before anything is decoded. <paramref name="error"/> says why it was refused.
         /// </summary>
-        internal static bool TryDecode(byte[] file, int width, int height, out Color32[] pixels, out string error)
+        internal static bool TryDecode(Stream file, int width, int height, out BigArray<Color32> pixels, out string error) =>
+            Decode(file, ref width, ref height, out pixels, out error);
+
+        /// <summary>Opens a saved picture to be read from start to end.</summary>
+        internal static FileStream Open(string path) => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 64 * 1024, FileOptions.SequentialScan);
+
+        private static bool Decode(Stream file, ref int width, ref int height, out BigArray<Color32> pixels, out string error)
         {
             pixels = null;
             error = "not a PNG the mod can read";
             try
             {
-                if (!ReadHeader(file, out int w, out int h, out int bpp, out int[] idat))
+                var chunks = new ChunkStream(file);
+                if (!chunks.ReadHeader(out int w, out int h, out int bpp))
                     return false;
-                if (w != width || h != height)
+                if (width != 0 && (w != width || h != height))
                 {
                     error = $"saved at {w}x{h}, wanted {width}x{height}";
                     return false;
                 }
-                Color32[] all = PictureArrays.Rent(width * height);
-                if (!Inflate(file, idat, w, h, bpp, all))
+                BigArray<Color32> all = PictureArrays.Rent(w * h);
+                if (!Inflate(chunks, w, h, bpp, all) || !chunks.EndsWell())
                     return false;
+                width = w;
+                height = h;
                 pixels = all;
                 error = null;
                 return true;
@@ -69,70 +63,15 @@ namespace Minimap
         private static bool IsBadFile(Exception e) =>
             e is IOException || e is InvalidDataException || e is IndexOutOfRangeException || e is ArgumentException;
 
-        /// <summary>Checks the signature and header and finds the image data chunks (as offset, length pairs), without copying them.</summary>
-        private static bool ReadHeader(byte[] file, out int width, out int height, out int bpp, out int[] idat)
-        {
-            width = height = bpp = 0;
-            idat = null;
-            if (file == null || file.Length < 8)
-                return false;
-            for (int i = 0; i < 8; i++)
-                if (file[i] != Signature[i])
-                    return false;
-
-            var chunks = new System.Collections.Generic.List<int>();
-            int at = 8;
-            bool ended = false;
-            long idatBytes = 0;
-            while (at + 8 <= file.Length)
-            {
-                int len = ReadBE(file, at);
-                int data = at + 8;
-                if (len < 0 || data + (long)len > file.Length)
-                    return false;
-                if (IsType(file, at + 4, 'I', 'H', 'D', 'R'))
-                {
-                    if (len < 13)
-                        return false;
-                    width = ReadBE(file, data);
-                    height = ReadBE(file, data + 4);
-                    byte depth = file[data + 8], colour = file[data + 9], interlace = file[data + 12];
-                    if (depth != 8 || interlace != 0 || (colour != 6 && colour != 2) || width <= 0 || height <= 0)
-                        return false;
-                    bpp = colour == 6 ? 4 : 3;
-                }
-                else if (IsType(file, at + 4, 'I', 'D', 'A', 'T'))
-                {
-                    chunks.Add(data);
-                    chunks.Add(len);
-                    idatBytes += len;
-                }
-                else if (IsType(file, at + 4, 'I', 'E', 'N', 'D'))
-                {
-                    ended = true;
-                    break;
-                }
-                at = data + len + 4; // skip the CRC
-            }
-            if (!ended || bpp == 0 || idatBytes < 2 || (long)width * height > int.MaxValue / 8)
-                return false;
-            idat = chunks.ToArray();
-            return true;
-        }
-
-        private static bool IsType(byte[] b, int at, char c0, char c1, char c2, char c3) =>
-            b[at] == c0 && b[at + 1] == c1 && b[at + 2] == c2 && b[at + 3] == c3;
-
         /// <summary>Inflates the image data one row at a time and writes the pixels, bottom row first.</summary>
-        private static bool Inflate(byte[] file, int[] idat, int width, int height, int bpp, Color32[] pixels)
+        private static bool Inflate(ChunkStream source, int width, int height, int bpp, BigArray<Color32> pixels)
         {
             int stride = width * bpp;
             var prev = new byte[stride];
             var line = new byte[stride + 1]; // the filter byte, then the row
             var row = new byte[stride];
-            var source = new ChunkStream(file, idat);
             source.Skip(2); // the zlib header; DeflateStream reads the raw deflate data after it
-            using (var inflate = new DeflateStream(source, CompressionMode.Decompress))
+            using (var inflate = new DeflateStream(source, CompressionMode.Decompress, true))
             {
                 for (int r = 0; r < height; r++)
                 {
@@ -180,31 +119,106 @@ namespace Minimap
 
         private static int ReadBE(byte[] b, int at) => (b[at] << 24) | (b[at + 1] << 16) | (b[at + 2] << 8) | b[at + 3];
 
-        /// <summary>Reads the image data chunks of a file in place, one after another, as one stream.</summary>
+        /// <summary>A PNG read from start to end: its header, then the image data of all its chunks as one stream.</summary>
         private sealed class ChunkStream : Stream
         {
-            private readonly byte[] _file;
-            private readonly int[] _chunks;
-            private int _chunk, _at, _left;
+            private readonly Stream _file;
+            private readonly byte[] _small = new byte[16];
+            private int _left;
+            private bool _over;
+            private string _type;
 
-            internal ChunkStream(byte[] file, int[] chunks)
+            internal ChunkStream(Stream file) => _file = file;
+
+            /// <summary>Checks the signature and header and goes to the image data; false for anything the mod doesn't write.</summary>
+            internal bool ReadHeader(out int width, out int height, out int bpp)
             {
-                _file = file;
-                _chunks = chunks;
-                _chunk = -2;
-                NextChunk();
+                width = height = bpp = 0;
+                if (!Fill(8))
+                    return false;
+                for (int i = 0; i < 8; i++)
+                    if (_small[i] != Signature[i])
+                        return false;
+                while (NextChunk())
+                {
+                    if (_type == "IDAT")
+                        return bpp != 0;
+                    if (_type == "IEND")
+                        return false;
+                    int length = _left;
+                    if (_type == "IHDR")
+                    {
+                        if (length < 13 || !Fill(13))
+                            return false;
+                        width = ReadBE(_small, 0);
+                        height = ReadBE(_small, 4);
+                        byte depth = _small[8], colour = _small[9], interlace = _small[12];
+                        if (depth != 8 || interlace != 0 || (colour != 6 && colour != 2) || width <= 0 || height <= 0 || (long)width * height > int.MaxValue / 8)
+                            return false;
+                        bpp = colour == 6 ? 4 : 3;
+                        length -= 13;
+                    }
+                    if (!Pass(length + 4)) // with its check sum
+                        return false;
+                }
+                return false;
             }
 
-            private void NextChunk()
+            /// <summary>After the last row: the rest of the file is there too, so it was not cut short.</summary>
+            internal bool EndsWell()
             {
-                _chunk += 2;
-                if (_chunk < _chunks.Length)
+                while (!_over)
                 {
-                    _at = _chunks[_chunk];
-                    _left = _chunks[_chunk + 1];
-                }
-                else
+                    if (!Pass(_left))
+                        return false;
                     _left = 0;
+                    AfterData();
+                }
+                return _type == "IEND";
+            }
+
+            /// <summary>Reads a chunk's length and type.</summary>
+            private bool NextChunk()
+            {
+                _type = null;
+                if (!Fill(8))
+                    return false;
+                _left = ReadBE(_small, 0);
+                _type = "" + (char)_small[4] + (char)_small[5] + (char)_small[6] + (char)_small[7];
+                return _left >= 0;
+            }
+
+            private void AfterData()
+            {
+                if (Pass(4) && NextChunk() && _type == "IDAT")
+                    return;
+                _left = 0;
+                _over = true;
+            }
+
+            private bool Fill(int count)
+            {
+                int got = 0;
+                while (got < count)
+                {
+                    int r = _file.Read(_small, got, count - got);
+                    if (r <= 0)
+                        return false;
+                    got += r;
+                }
+                return true;
+            }
+
+            private bool Pass(int count)
+            {
+                while (count > 0)
+                {
+                    int step = Math.Min(count, _small.Length);
+                    if (!Fill(step))
+                        return false;
+                    count -= step;
+                }
+                return true;
             }
 
             internal void Skip(int n)
@@ -222,13 +236,18 @@ namespace Minimap
 
             public override int Read(byte[] buffer, int offset, int count)
             {
-                while (_left == 0 && _chunk < _chunks.Length)
-                    NextChunk();
-                if (_left == 0)
+                while (_left == 0 && !_over)
+                    AfterData();
+                if (_left == 0 || count == 0)
                     return 0;
-                int n = Math.Min(count, _left);
-                Buffer.BlockCopy(_file, _at, buffer, offset, n);
-                _at += n;
+                int n = _file.Read(buffer, offset, Math.Min(count, _left));
+                if (n <= 0)
+                {
+                    _over = true;
+                    _left = 0;
+                    _type = null;
+                    return 0;
+                }
                 _left -= n;
                 return n;
             }
@@ -256,8 +275,8 @@ namespace Minimap
 
         internal bool Done => _done;
         internal bool Missing { get; private set; }
-        internal Color32[] Pixels { get; private set; }
-        internal Color32[][] Mips { get; private set; }
+        internal BigArray<Color32> Pixels { get; private set; }
+        internal BigArray<Color32>[] Mips { get; private set; }
         internal string Error { get; private set; }
         /// <summary>The worker failed because this runtime lacks something (zlib, a type or method), not because of the file.</summary>
         internal bool RuntimeFailure { get; private set; }
@@ -283,7 +302,7 @@ namespace Minimap
         internal static MapLoad Start(string path, int width, int height, float metresPerPixel = 1f, Vector2 originWorld = default)
         {
             var load = new MapLoad(path, width, height, metresPerPixel, originWorld);
-            System.Threading.ThreadPool.QueueUserWorkItem(_ => load.Run());
+            Workers.Run(() => load.Run());
             return load;
         }
 
@@ -302,11 +321,14 @@ namespace Minimap
                     Missing = true;
                     return;
                 }
-                if (!PngDecoder.TryDecode(File.ReadAllBytes(Path), out Color32[] pixels, out int w, out int h))
-                {
-                    Error = "not a PNG the mod can read off the main thread";
-                    return;
-                }
+                BigArray<Color32> pixels;
+                int w, h;
+                using (FileStream file = PngDecoder.Open(Path))
+                    if (!PngDecoder.TryDecode(file, out pixels, out w, out h))
+                    {
+                        Error = "not a PNG the mod can read off the main thread";
+                        return;
+                    }
                 if (w != Width || h != Height)
                 {
                     Error = $"saved at {w}x{h}, wanted {Width}x{Height}";
@@ -314,15 +336,16 @@ namespace Minimap
                 }
                 Mips = MipChain.Build(pixels, w, h);
                 string samples = SampleFile.PathFor(Path);
-                if (File.Exists(samples) &&
-                    SampleFile.TryDecode(File.ReadAllBytes(samples), w, h, out byte[] layer, out float[] height, out byte[] cover, out byte[] coverTop, out float water, out int pools))
-                {
-                    var raster = new MapRaster(w, h, _mpp, _origin, layer, height, cover, coverTop);
-                    raster.EnsureSamples();
-                    Raster = raster;
-                    SavedWater = water;
-                    SavedPoolsKey = pools;
-                }
+                if (File.Exists(samples))
+                    using (FileStream file = PngDecoder.Open(samples))
+                        if (SampleFile.TryRead(file, w, h, out BigArray<byte> layer, out BigArray<float> height, out BigArray<byte> cover, out BigArray<byte> coverTop, out float water, out int pools))
+                        {
+                            var raster = new MapRaster(w, h, _mpp, _origin, layer, height, cover, coverTop);
+                            raster.EnsureSamples();
+                            Raster = raster;
+                            SavedWater = water;
+                            SavedPoolsKey = pools;
+                        }
                 Pixels = pixels;
             }
             catch (Exception e)

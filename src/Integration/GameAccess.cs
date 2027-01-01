@@ -40,6 +40,7 @@ namespace Minimap
         internal const string FanFeature = "reach area";
         internal const string MapFeature = "hole map";
         internal const string HazardSkipFeature = "skipping the game's level hazard check while reading terrain heights (used when building maps on holes with level hazards)";
+        internal const string GroundReaderFeature = "reading the ground of a new hole off the main thread";
         internal const string ViewFeature = "minimap view";
         internal const string LayoutFeature = "layout editing";
         internal const string HudFadeFeature = "fading with the game HUD";
@@ -80,6 +81,13 @@ namespace Minimap
             new Need("TerrainManager", "GetDominantGlobalLayerAtPoint", Kind.Method, MapFeature),
             new Need("TerrainManager", "GetWorldHeightAtPoint", Kind.Method, MapFeature),
             new Need("BoundsManager", "TryGetLevelHazardHeightAt", Kind.Method, HazardSkipFeature),
+            new Need("TerrainManager", "OnDestroy", Kind.Method, GroundReaderFeature),
+            new Need("TerrainManager", "Terrains", Kind.Property, GroundReaderFeature),
+            new Need("TerrainManager", "AllTerrainHeights", Kind.Property, GroundReaderFeature),
+            new Need("TerrainManager", "AllTerrainLayerWeights", Kind.Property, GroundReaderFeature),
+            new Need("TerrainManager", "AllTerrainHeightOverrides", Kind.Property, GroundReaderFeature),
+            new Need("TerrainManager", "SpatiallyHashedJobsTerrains", Kind.Property, GroundReaderFeature),
+            new Need("TerrainManager", "GlobalTerrainLayerIndicesPerLevelTerrainLayer", Kind.Property, GroundReaderFeature),
             new Need("BoundsManager", "LevelBoundsWorldCurves", Kind.Property, MapFeature),
             new Need("BoundsManager", "LevelBoundsCurveStartIndices", Kind.Property, MapFeature),
             new Need("MainOutOfBoundsHazard", "Height", Kind.Property, MapFeature),

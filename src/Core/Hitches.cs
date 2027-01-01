@@ -19,10 +19,17 @@ namespace Minimap
         /// <summary>Whether timing lines go to the log (the LogTimings setting). Off, nothing is written.</summary>
         internal static bool Enabled;
 
-        private static int _reports;
+        /// <summary>The parts of map work timed within the steps (also in <see cref="VisitTimes"/>).</summary>
+        internal const string MakingRenders = "making renders", CopyingRenders = "copying renders", LookingUnderRoofs = "looking under roofs";
+
+        private static int _reports, _depth, _collections;
+        private static long _frameStart;
+        private static bool _visitsOff;
         private static double _modMsThisFrame;
         private static int _frame = -1;
         private static readonly List<(string, double)> _parts = new List<(string, double)>();
+
+        internal static int InnerDepth => _depth;
 
         internal static bool ShouldReport(float ms, int reportsSoFar) => ms > StepMs && reportsSoFar < MaxReports;
 
@@ -45,6 +52,28 @@ namespace Minimap
         {
             if (frame == _frame)
                 return;
+            if (Enabled)
+            {
+                // Timed from here to here, so that it is the very frame the parts below were counted in.
+                long now = Stopwatch.GetTimestamp();
+                int collections = GC.CollectionCount(0);
+                if (_frameStart != 0 && !_visitsOff)
+                {
+                    try
+                    {
+                        VisitReport.Frame((now - _frameStart) * 1000.0 / Stopwatch.Frequency, _modMsThisFrame, _parts, collections - _collections);
+                    }
+                    catch (Exception e)
+                    {
+                        _visitsOff = true;
+                        Plugin.Log?.LogWarning($"The timing of each hole's map work stopped ({e.GetType().Name}: {e.Message}).");
+                    }
+                }
+                _frameStart = now;
+                _collections = collections;
+            }
+            else
+                _frameStart = 0;
             if (_frame >= 0 && IsLongFrame(lastFrameMs) && ShouldLog(Enabled, _reports))
                 Report(LongFrameLine(lastFrameMs, _modMsThisFrame, _parts));
             _frame = frame;
@@ -93,13 +122,17 @@ namespace Minimap
                 _what = what;
                 _start = start;
                 _collections = GC.CollectionCount(0);
+                _depth++;
             }
 
             public void Dispose()
             {
                 double ms = (Stopwatch.GetTimestamp() - _start) * 1000.0 / Stopwatch.Frequency;
-                _modMsThisFrame += ms;
+                _depth--;
                 AddPart(_what, ms);
+                if (_depth > 0)
+                    return; // part of a step that is timed itself
+                _modMsThisFrame += ms;
                 if (Enabled && ShouldReport((float)ms, _reports))
                     Report(SlowStepLine(_what, ms, GC.CollectionCount(0) != _collections));
             }

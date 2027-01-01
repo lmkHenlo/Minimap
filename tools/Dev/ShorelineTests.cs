@@ -57,14 +57,14 @@ namespace Minimap.Dev
             Check(!stranger.InPlace && SameAll(stranger.Output, redraw.Output), "someone else's buffer is never patched");
 
             // Mipmaps patched by block equal mipmaps built from scratch.
-            var pic = new Color32[100 * 70];
+            BigArray<Color32> pic = new Color32[100 * 70];
             for (int i = 0; i < pic.Length; i++) pic[i] = new Color32((byte)(i * 7), (byte)(i * 3), (byte)i, 255);
-            Color32[][] mips = MipChain.Build(pic, 100, 70);
+            BigArray<Color32>[] mips = MipChain.Build(pic, 100, 70);
             var dirty = new bool[MipChain.BlocksAcross(100) * MipChain.BlocksAcross(70)];
             for (int y = 33; y < 40; y++) for (int x = 60; x < 99; x++) pic[y * 100 + x] = new Color32(1, 2, 3, 255);
             MipChain.MarkDirty(dirty, 100, 60, 33, 98, 39);
             MipChain.Update(mips, pic, 100, 70, dirty);
-            Color32[][] fresh = MipChain.Build(pic, 100, 70);
+            BigArray<Color32>[] fresh = MipChain.Build(pic, 100, 70);
             bool patchSame = true;
             for (int k = 0; patchSame && k < fresh.Length; k++) patchSame = SameAll(mips[k], fresh[k]);
             Check(patchSame, "patched mipmaps equal freshly built ones (odd sizes too)");

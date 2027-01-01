@@ -39,6 +39,7 @@ $trees = [Microsoft.CodeAnalysis.SyntaxTree[]]@($files | ForEach-Object {
 
 $opts = [Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions]::new([Microsoft.CodeAnalysis.OutputKind]::DynamicallyLinkedLibrary)
 $opts = $opts.WithOptimizationLevel([Microsoft.CodeAnalysis.OptimizationLevel]::Release).
+              WithAllowUnsafe($true).
               WithNullableContextOptions([Microsoft.CodeAnalysis.NullableContextOptions]::Disable).
               WithDeterministic($true)
 $comp = [Microsoft.CodeAnalysis.CSharp.CSharpCompilation]::Create('Minimap', $trees, $refs, $opts)

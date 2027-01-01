@@ -83,14 +83,13 @@ namespace Minimap
         /// Saves pixels (bottom row first, like a texture) as a PNG; encoding takes tens of milliseconds for a big map,
         /// so it and the write happen on a worker. <paramref name="pixels"/> must not change until it is done.
         /// </summary>
-        internal static void SaveInBackground(string path, Color32[] pixels, int width, int height)
+        internal static void SaveInBackground(string path, BigArray<Color32> pixels, int width, int height)
         {
-            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            Workers.Run(() =>
             {
                 try
                 {
-                    byte[] png = ImageConversion.EncodeArrayToPNG(pixels, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, (uint)width, (uint)height);
-                    WriteAtomic(path, png);
+                    WriteAtomic(path, s => PngEncoder.Write(s, pixels, width, height));
                 }
                 catch (Exception e)
                 {
@@ -170,7 +169,7 @@ namespace Minimap
         {
             if (System.Threading.Interlocked.CompareExchange(ref _pruning, 1, 0) != 0)
                 return;
-            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            Workers.Run(() =>
             {
                 try { PruneTiles(limitBytes); PruneFolder(RenderCache.Folder, RenderCache.FolderLimitBytes); }
                 finally { System.Threading.Interlocked.Exchange(ref _pruning, 0); }

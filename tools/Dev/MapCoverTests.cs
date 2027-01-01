@@ -21,7 +21,7 @@ namespace Minimap.Dev
             return r;
         }
 
-        private static Color32 At(Color32[] img, int x, int y) => img[y * 16 + x];
+        private static Color32 At(BigArray<Color32> img, int x, int y) => img[y * 16 + x];
 
         private static Color32 Scaled(Color32 c, float f) =>
             new Color32((byte)Mathf.Clamp(Mathf.RoundToInt(c.r * f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(c.g * f), 0, 255),
@@ -41,7 +41,7 @@ namespace Minimap.Dev
         private static float Warmth(Color32 c) => (c.r - c.b) / (float)Mathf.Max(1, c.r + c.g + c.b);
 
         /// <summary>A 5 x 5 rock on the given ground; with <paramref name="dome"/> its tops rise to the middle.</summary>
-        private static Color32[] RockOn(TerrainLayer layer, bool dome, bool night)
+        private static BigArray<Color32> RockOn(TerrainLayer layer, bool dome, bool night)
         {
             MapRaster r = Flat(16, 16, layer);
             r.EnsureCover();
@@ -63,7 +63,7 @@ namespace Minimap.Dev
             for (int y = 5; y <= 9; y++)
             for (int x = 6; x <= 17; x++)
                 r.SetCover(y * 32 + x, CoverKind.Structure, CoverRules.EncodeTop(4f));
-            Color32[] o = Compose(r, CoverStyle());
+            BigArray<Color32> o = Compose(r, CoverStyle());
             Color32 sandFill = StructureFill(Palette.ForLayer(TerrainLayer.Sand, false)), grassFill = StructureFill(Palette.ForLayer(TerrainLayer.Fairway, false));
             Check(Close(o[7 * 32 + 8], sandFill) && Close(o[7 * 32 + 11], sandFill) && Close(o[7 * 32 + 12], grassFill) && Close(o[7 * 32 + 15], grassFill),
                 $"a structure on a ground-type boundary: each side takes its own ground, no blend ({o[7 * 32 + 11]} {o[7 * 32 + 12]})");
@@ -88,13 +88,13 @@ namespace Minimap.Dev
 
         private static void StructureFromGroundTests()
         {
-            Color32[] onSand = RockOn(TerrainLayer.Sand, false, false), onGrass = RockOn(TerrainLayer.Fairway, false, false);
+            BigArray<Color32> onSand = RockOn(TerrainLayer.Sand, false, false), onGrass = RockOn(TerrainLayer.Fairway, false, false);
             Check(Warmth(onSand[7 * 16 + 7]) > Warmth(onGrass[7 * 16 + 7]) + 0.01f, "structures take their colour from the ground");
             Check(Same(onSand[7 * 16 + 7], StructureFill(Palette.ForLayer(TerrainLayer.Sand, false))), "a flat roof is the desaturated ground x 0.62");
             Color32 edge = onSand[7 * 16 + 5], fill = onSand[7 * 16 + 7];
             Check(Brightness(edge) < Brightness(fill) && Brightness(edge) > Brightness(fill) * 0.6f, "a soft darker edge, not black");
             Check(Close(edge, Scaled(fill, 0.7f)), "the edge is the fill x 0.7, with no false slope from the bare ground beside it");
-            Color32[] dome = RockOn(TerrainLayer.Sand, true, false);
+            BigArray<Color32> dome = RockOn(TerrainLayer.Sand, true, false);
             Check(Brightness(dome[8 * 16 + 6]) > Brightness(dome[6 * 16 + 8]),
                 $"rocks are lit from the north-west (north-west {dome[8 * 16 + 6]}, south-east {dome[6 * 16 + 8]})");
             Check(Close(dome[7 * 16 + 7], onSand[7 * 16 + 7]), "the crown of a dome is unshaded");
@@ -110,8 +110,8 @@ namespace Minimap.Dev
 
             // No cover: the picture is the same as before, whatever the settings.
             MapRaster bare = Flat(16, 16, TerrainLayer.Fairway);
-            Color32[] bareOn = Compose(bare, CoverStyle());
-            Color32[] bareOff = Compose(Flat(16, 16, TerrainLayer.Fairway), CoverStyle(foliage: false, structures: false));
+            BigArray<Color32> bareOn = Compose(bare, CoverStyle());
+            BigArray<Color32> bareOff = Compose(Flat(16, 16, TerrainLayer.Fairway), CoverStyle(foliage: false, structures: false));
             Check(!bare.HasCover && SameAll(bareOn, bareOff) && SameAll(bareOn, Compose(Flat(16, 16, TerrainLayer.Fairway), Plain)),
                 "no cover: same picture as before");
             Check(SameAll(Compose(Covered(), CoverStyle(foliage: false, structures: false)), bareOn),
@@ -163,7 +163,7 @@ namespace Minimap.Dev
                 "the constructor takes cover arrays (or none)");
 
             // Drawing.
-            Color32[] shown = Compose(Covered(), CoverStyle());
+            BigArray<Color32> shown = Compose(Covered(), CoverStyle());
             Color32 fill = StructureFill(ground);
             Check(!Same(At(shown, 8, 8), ground) && Same(At(shown, 8, 8), fill), "a structure is drawn from its ground (desaturated, x 0.62)");
             Check(Brightness(At(shown, 7, 8)) < Brightness(fill) && Close(At(shown, 7, 8), Scaled(fill, 0.7f)),
@@ -202,7 +202,7 @@ namespace Minimap.Dev
             edged.DrawBoundary(boundary);
             MapRaster edgedBare = Flat(16, 16, TerrainLayer.Fairway);
             edgedBare.DrawBoundary(boundary);
-            Color32[] edgedOut = Compose(edged, CoverStyle()), edgedBareOut = Compose(edgedBare, CoverStyle());
+            BigArray<Color32> edgedOut = Compose(edged, CoverStyle()), edgedBareOut = Compose(edgedBare, CoverStyle());
             Check(Same(At(edgedOut, 9, 8), At(edgedBareOut, 9, 8)) && Same(At(edgedOut, 8, 8), At(edgedBareOut, 8, 8)),
                 "cover outside the playable edge is not drawn");
             Check(!Same(At(edgedOut, 7, 8), At(edgedBareOut, 7, 8)), "cover just inside it is");
@@ -224,7 +224,7 @@ namespace Minimap.Dev
             // one's edge against it must appear the same way in place as in a full redraw.
             InPlaceMatchesFull(TwoStructures, CoverStyle(water: 11f), CoverStyle(water: 13f), "water covering one of two touching structures, in place as in full");
             InPlaceMatchesFull(TwoStructures, CoverStyle(water: 13f), CoverStyle(water: 11f), "and uncovering it again");
-            Color32[] half = Compose(TwoStructures(), CoverStyle(water: 13f));
+            BigArray<Color32> half = Compose(TwoStructures(), CoverStyle(water: 13f));
             // The ground is all under water here, so the tall one takes its colour from the dry fairway beneath, not the water.
             Color32 dry = StructureFill(ground);
             Check(Same(At(half, 4, 8), water) && Close(At(half, 10, 8), dry) && Close(At(half, 8, 8), Scaled(dry, 0.7f)),
@@ -235,7 +235,7 @@ namespace Minimap.Dev
             StructureBaseTests();
 
             MapRaster flags = Covered();
-            Color32[] flagsOut = Compose(flags, CoverStyle());
+            BigArray<Color32> flagsOut = Compose(flags, CoverStyle());
             Check(!flags.CanRecolourInPlace(CoverStyle(foliage: false), flagsOut) && !flags.CanRecolourInPlace(CoverStyle(structures: false), flagsOut) &&
                   flags.CanRecolourInPlace(CoverStyle(water: 3f), flagsOut),
                 "a change of the cover settings needs a full redraw");
@@ -324,7 +324,7 @@ namespace Minimap.Dev
 
             // Shape: a square canopy's corners round off; two canopies a pixel apart merge.
             MapRaster square = SquareCanopy();
-            Color32[] squareOut = Compose(square, CoverStyle());
+            BigArray<Color32> squareOut = Compose(square, CoverStyle());
             int Alpha(MapRaster r, int x, int y) => r.CanopyAlphaAt(y * r.Width + x);
             Check(Alpha(square, 8, 8) < Alpha(square, 15, 8) && Alpha(square, 15, 15) == 255 && Alpha(square, 2, 2) == 0,
                 $"canopy corners are rounded (corner {Alpha(square, 8, 8)}, edge {Alpha(square, 15, 8)}, middle {Alpha(square, 15, 15)})");
@@ -353,7 +353,7 @@ namespace Minimap.Dev
 
             // A trunk under leaves is drawn as the canopy there (0.25 m/px, with either structures setting), not as a dot.
             MapRaster trunked = TrunkInCanopy(true);
-            Color32[] trunkOn = Compose(trunked, CoverStyle());
+            BigArray<Color32> trunkOn = Compose(trunked, CoverStyle());
             int centre = 24 * 48 + 24;
             Check(trunked.Cover[centre] == (byte)CoverKind.Trunk && trunked.CanopyAlphaAt(centre) > 127 &&
                   SameAll(trunkOn, Compose(TrunkInCanopy(false), CoverStyle())) && !Same(trunkOn[centre], Scaled(ground, 0.45f)),
@@ -392,7 +392,7 @@ namespace Minimap.Dev
                 "structures off: a trunk in the rim goes under with the canopy");
             InPlaceMatchesFull(RimAcrossBlocks, CoverStyle(water: 11f), CoverStyle(water: 14f), "a short tree beside a tall one goes under, in place as in full");
             InPlaceMatchesFull(RimAcrossBlocks, CoverStyle(water: 14f), CoverStyle(water: 11f), "and comes back");
-            Color32[] shortUnder = Compose(RimAcrossBlocks(), CoverStyle(water: 14f));
+            BigArray<Color32> shortUnder = Compose(RimAcrossBlocks(), CoverStyle(water: 14f));
             Check(Same(shortUnder[52 * 64 + 56], water) && !Same(shortUnder[52 * 64 + 41], water), "the short tree is under, the tall one is not");
             // The canopy's top is the highest leaves' within the blur's reach (twice the radius, 4 px here): x = 51 is
             // within reach of the tall tree (x 47), the short tree's x = 52 is not.
@@ -411,7 +411,7 @@ namespace Minimap.Dev
                 return r;
             };
             MapRaster cleared = clearing();
-            Color32[] flooded = Compose(cleared, CoverStyle(water: 11f));
+            BigArray<Color32> flooded = Compose(cleared, CoverStyle(water: 11f));
             int glade = 16 * 32 + 16;
             Check(cleared.Cover[glade] == 0 && cleared.CanopyAlphaAt(glade) > 0 && !Same(flooded[glade], water),
                 $"a clearing's soft centre keeps its canopy over flooded ground (alpha {cleared.CanopyAlphaAt(glade)})");
@@ -478,10 +478,10 @@ namespace Minimap.Dev
             var style = new MapStyle { WaterHeight = -1000f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Foliage = false, Structures = true };
             var whole = new MapRaster(4 * tile, 4 * tile, mpp, origin);
             Paint(whole);
-            Color32[] wholeOut = Compose(whole, style);
+            BigArray<Color32> wholeOut = Compose(whole, style);
             MapRaster tileRaster = grid.NewRaster(new TileKey(1, 1));
             Paint(tileRaster);
-            Color32[] cut = grid.Crop(Compose(tileRaster, style));
+            BigArray<Color32> cut = grid.Crop(Compose(tileRaster, style));
             int differ = 0, wallPixels = 0;
             for (int y = 0; y < tile; y++)
             for (int x = 0; x < tile; x++)
@@ -526,7 +526,7 @@ namespace Minimap.Dev
             var style = new MapStyle { WaterHeight = -1000f, WaterType = OutOfBoundsHazard.Water, Hillshade = true, Foliage = true, Structures = true };
             var whole = new MapRaster(4 * tile, 4 * tile, mpp, origin);
             Paint(whole);
-            Color32[] wholeOut = Compose(whole, style);
+            BigArray<Color32> wholeOut = Compose(whole, style);
             int worst = 0, rimNearEdge = 0;
             // The inner tiles: their borders lie inside the big map, so its own outer edge doesn't count.
             for (int ty = 1; ty <= 2; ty++)
@@ -534,7 +534,7 @@ namespace Minimap.Dev
             {
                 MapRaster raster = grid.NewRaster(new TileKey(tx, ty));
                 Paint(raster);
-                Color32[] cut = grid.Crop(Compose(raster, style));
+                BigArray<Color32> cut = grid.Crop(Compose(raster, style));
                 for (int y = 0; y < tile; y++)
                 for (int x = 0; x < tile; x++)
                 {
@@ -555,10 +555,10 @@ namespace Minimap.Dev
         private static void InPlaceMatchesFull(System.Func<MapRaster> make, MapStyle before, MapStyle after, string what)
         {
             MapRaster r = make();
-            Color32[] inPlace = Compose(r, before);
+            BigArray<Color32> inPlace = Compose(r, before);
             bool can = r.CanRecolourInPlace(after, inPlace);
             int changed = can ? r.RecolourInPlace(after, inPlace, null) : -1;
-            Color32[] full = Compose(make(), after);
+            BigArray<Color32> full = Compose(make(), after);
             Check(can && changed >= 0 && SameAll(inPlace, full), $"{what} (in place {can}, changed {changed})");
         }
     }

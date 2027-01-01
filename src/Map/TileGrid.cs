@@ -121,10 +121,10 @@ namespace Minimap
         }
 
         /// <summary>A raster over samples kept from an earlier build of the same tile.</summary>
-        internal MapRaster NewRaster(TileKey key, byte[] layer, float[] height) => NewRaster(key, layer, height, null, null);
+        internal MapRaster NewRaster(TileKey key, BigArray<byte> layer, BigArray<float> height) => NewRaster(key, layer, height, null, null);
 
         /// <summary>A raster over samples and cover (trees and structures; null if none) kept from an earlier build of the same tile.</summary>
-        internal MapRaster NewRaster(TileKey key, byte[] layer, float[] height, byte[] cover, byte[] coverTop)
+        internal MapRaster NewRaster(TileKey key, BigArray<byte> layer, BigArray<float> height, BigArray<byte> cover, BigArray<byte> coverTop)
         {
             int size = TilePx + 2 * Apron;
             return new MapRaster(size, size, MetresPerPixel, RasterOrigin(key), layer, height, cover, coverTop);
@@ -133,12 +133,13 @@ namespace Minimap
         private Vector2 RasterOrigin(TileKey key) => TileRect(key).min - new Vector2(Apron, Apron) * MetresPerPixel;
 
         /// <summary>The tile's own pixels from a composed tile raster (the border dropped), bottom row first.</summary>
-        internal Color32[] Crop(Color32[] rasterOutput)
+        internal BigArray<Color32> Crop(BigArray<Color32> rasterOutput)
         {
             int size = TilePx + 2 * Apron;
-            var tile = new Color32[TilePx * TilePx];
+            var tile = BigArray<Color32>.Unset(TilePx * TilePx);
             for (int y = 0; y < TilePx; y++)
-                System.Array.Copy(rasterOutput, (y + Apron) * size + Apron, tile, y * TilePx, TilePx);
+                rasterOutput.Span.Slice((y + Apron) * size + Apron, TilePx).CopyTo(tile.Span.Slice(y * TilePx, TilePx));
+            System.GC.KeepAlive(rasterOutput);
             return tile;
         }
 

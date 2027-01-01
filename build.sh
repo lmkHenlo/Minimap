@@ -10,6 +10,6 @@ REFS=()
 for f in "$MANAGED"/*.dll; do REFS+=("-r:$f"); done
 REFS+=("-r:$CORE/BepInEx.dll" "-r:$CORE/0Harmony.dll")
 mkdir -p "$HERE/bin"
-dotnet "$CSC" -nologo -nostdlib -noconfig -target:library -optimize+ -deterministic -langversion:9 -nullable:disable \
+dotnet "$CSC" -nologo -nostdlib -noconfig -target:library -unsafe -optimize+ -deterministic -langversion:9 -nullable:disable \
   -nowarn:CS1701,CS1702 -debug:embedded -out:"$HERE/bin/Minimap.dll" "${REFS[@]}" $(find "$HERE/src" -name '*.cs')
 echo "Built $HERE/bin/Minimap.dll"

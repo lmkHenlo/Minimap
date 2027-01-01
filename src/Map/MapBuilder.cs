@@ -21,6 +21,9 @@ namespace Minimap
         /// <summary>World x/z rectangle covered by <see cref="Current"/>.</summary>
         internal static Rect CurrentWorldRect { get; private set; }
         internal static bool Building => _job != null || _load != null;
+        internal static string SizeText => $"{_drawnWidth}x{_drawnHeight}";
+        /// <summary>Anything still to do for this hole's map, on any thread: reading, building, drawing its styles, showing or saving it.</summary>
+        internal static bool Working => _wanted || Building || _compose != null || _renderLoad != null || _renderPair != null || Uploader.Busy || RenderCache.Pending > 0 || LavaFollow.Working;
 
         private static BakeJob _job;
         private static IEnumerator<bool> _steps;
@@ -63,18 +66,18 @@ namespace Minimap
         /// <summary>Set if this runtime can't decode saved maps on a worker; they are then read the old way.</summary>
         private static bool _loadOnMainThread;
         /// <summary>Puts maps on the GPU a few MB per frame.</summary>
-        private static readonly MapUploader Uploader = new MapUploader();
+        private static readonly PieceUploader<Color32> Uploader = MapUploader.ForPictures();
         private static Rect _uploadRect;
         /// <summary>The shown map's pixels on the CPU (for the dump, and to refill a lost GPU texture).</summary>
-        private static Color32[] _shownPixels;
-        private static Color32[][] _shownMips;
+        private static BigArray<Color32> _shownPixels;
+        private static BigArray<Color32>[] _shownMips;
         private static int _shownWidth, _shownHeight;
 
         // ---- Map styles (see StepStyles) ----
 
         /// <summary>The drawn picture (what Plain shows and Drawn is built on), kept apart from what is shown.</summary>
-        private static Color32[] _drawnPixels;
-        private static Color32[][] _drawnMips;
+        private static BigArray<Color32> _drawnPixels;
+        private static BigArray<Color32>[] _drawnMips;
         private static int _drawnWidth, _drawnHeight;
         private static int _drawnGeneration = -1;
         /// <summary>Bumped for every new drawn picture (also one recoloured in place), so a composition of an older one is never shown.</summary>
@@ -90,7 +93,7 @@ namespace Minimap
         private static int _shownDrawnVersion, _shownRenderVersion;
 
         /// <summary>This hole's overhead render at hand (see <see cref="RenderCache"/>; never changed once made).</summary>
-        private static Color32[] _render;
+        private static BigArray<Color32> _render;
         private static int _rendersGeneration = -1;
         private static int _rendersWater;
         /// <summary>Bumped whenever the renders at hand change.</summary>
@@ -116,10 +119,10 @@ namespace Minimap
         private static ComposeJob _compose;
         private static int _composeDrawnVersion, _composeRenderVersion;
         /// <summary>The last composition's arrays, filled again by the next (never while they are on their way to the GPU).</summary>
-        private static Color32[] _composedPixels;
-        private static Color32[][] _composedMips;
+        private static BigArray<Color32> _composedPixels;
+        private static BigArray<Color32>[] _composedMips;
         /// <summary>The boundary shade for the satellite picture, worked out once per hole.</summary>
-        private static byte[] _edgeShade;
+        private static BigArray<byte> _edgeShade;
         private static int _edgeShadeGeneration = -1;
         private static bool _composeBroken, _fallbackLogged, _styleChanged;
 
@@ -521,9 +524,11 @@ namespace Minimap
             {
                 Vector2 c = raster.PixelCentreWorld(x, y);
                 return TerrainSampler.Sample(c.x, c.y);
-            }, p.Style, HoleContext.Polygons, () => StillValid(generation), buildMips: GroundNeedsMips(coverWanted, _showGround));
+            }, p.Style, HoleContext.Polygons, () => StillValid(generation), buildMips: GroundNeedsMips(coverWanted, _showGround),
+            ground: LiveTerrain.For(generation));
             Build.Restart();
             StartJob(job, p.Key, coverWanted ? JobKind.Ground : JobKind.Map);
+            VisitReport.FirstVisit();
             Plugin.Log.LogInfo($"Building the map for {HoleContext.SceneName} ({p.Width}x{p.Height} at {p.MetresPerPixel:0.##} m/px)...");
         }
 
@@ -664,7 +669,7 @@ namespace Minimap
         }
 
         /// <summary>Writes a new map's picture to disk; the saving worker reads it, so it is not handed on for reuse.</summary>
-        private static void SaveMap(Color32[] pixels, MapRaster r)
+        private static void SaveMap(BigArray<Color32> pixels, MapRaster r)
         {
             _spare = null;
             if (_key == null)
@@ -703,7 +708,13 @@ namespace Minimap
                 if (!File.Exists(render))
                     return null;
             }
-            return new HoleFiles(Path.GetFileName(map), Path.GetFileName(samples), Path.GetFileName(render));
+            // On a lava hole also what the overhead styles draw the moving lava with, where that is made.
+            if (render != null && LavaFollow.SceneryToCome && (MadeView != MapView.Plain || HoleCaching.Going))
+                return null;
+            (string dry, string lava) = render == null ? (null, null) : LavaFollow.SavedScenery;
+            if (dry != null && (!File.Exists(dry) || !File.Exists(lava)))
+                dry = lava = null; // it could not be written: it is made again on the next visit
+            return new HoleFiles(Path.GetFileName(map), Path.GetFileName(samples), Path.GetFileName(render), Path.GetFileName(dry), Path.GetFileName(lava));
         }
 
         /// <summary>
@@ -740,7 +751,7 @@ namespace Minimap
         /// once it is all there; a recolour copies only its changed blocks into the shown one), else all at once. Another
         /// kind of picture or style never goes into the shown one, where both would be seen mixed on the way.
         /// </summary>
-        private static void Show(Color32[] pixels, Color32[][] mips, int width, int height, Rect rect, bool[] changedBlocks, ShownPicture kind, MapView view)
+        private static void Show(BigArray<Color32> pixels, BigArray<Color32>[] mips, int width, int height, Rect rect, bool[] changedBlocks, ShownPicture kind, MapView view)
         {
             bool same = _shownKind == kind && _shownView == view;
             _shownKind = kind;
@@ -778,7 +789,7 @@ namespace Minimap
         /// Puts a finished picture on the GPU in one go (where pieces can't be used). Its mipmaps were made on the worker, so this is only copies: no
         /// mipmapping or new texture on the main thread when the current one is the same size (a recolour).
         /// </summary>
-        private static Texture2D Upload(Color32[] pixels, Color32[][] mips, int width, int height)
+        private static Texture2D Upload(BigArray<Color32> pixels, BigArray<Color32>[] mips, int width, int height)
         {
             Texture2D tex = Current as Texture2D;
             int levels = mips != null ? mips.Length + 1 : 0;
@@ -789,13 +800,13 @@ namespace Minimap
             }
             if (mips == null || tex.mipmapCount != levels)
             {
-                tex.SetPixels32(pixels);
+                tex.SetPixels32(pixels.ToArray());
                 tex.Apply(true, false);
                 return tex;
             }
-            tex.SetPixelData(pixels, 0);
+            MapUploader.Put(tex, 0, pixels);
             for (int m = 0; m < mips.Length; m++)
-                tex.SetPixelData(mips[m], m + 1);
+                MapUploader.Put(tex, m + 1, mips[m]);
             tex.Apply(false, false);
             return tex;
         }
@@ -863,7 +874,7 @@ namespace Minimap
         /// Keeps a new drawn picture (from a job or the cache) as the base of the styles, and shows it unless a composed
         /// style will replace it.
         /// </summary>
-        private static void ShowDrawn(Color32[] pixels, Color32[][] mips, int width, int height, Rect rect, bool[] changedBlocks)
+        private static void ShowDrawn(BigArray<Color32> pixels, BigArray<Color32>[] mips, int width, int height, Rect rect, bool[] changedBlocks)
         {
             int generation = HoleContext.Generation;
             bool pending = _pending.Generation == generation;
@@ -926,8 +937,9 @@ namespace Minimap
             bool follow = LavaFollow.Expected(made);
             // Renders of a level the lava is passing through would be out of date at once.
             FetchRenders(made != MapView.Plain || (HoleCaching.Going && works), generation, follow || WaterMoving);
-            if (follow && !HoleCaching.Going)
-                LavaFollow.Step(new LavaFollow.Inputs
+            if (follow)
+            {
+                var now = new LavaFollow.Inputs
                 {
                     Generation = generation,
                     Width = _drawnWidth,
@@ -942,7 +954,13 @@ namespace Minimap
                     Ground = GroundReady(generation) ? _lastRaster : null,
                     Style = DrawnStyle(generation),
                     EdgeShade = _edgeShadeGeneration == generation ? _edgeShade : null,
-                });
+                    Keep = HoleCaching.Going && works,
+                };
+                if (HoleCaching.Hurrying)
+                    LavaFollow.StepSaving(now);
+                else
+                    LavaFollow.Step(now);
+            }
 
             // A picture on its way to the GPU comes first; a recolour is writing the drawn picture.
             bool drawnBusy = _job != null && _jobKind == JobKind.Recolour;
@@ -959,7 +977,7 @@ namespace Minimap
                 return; // its lava is drawn live: nothing to do
             if (follow && LavaFollow.Ready(made))
             {
-                Color32[] last = _shownKind == ShownPicture.Following ? _shownPixels : null;
+                BigArray<Color32> last = _shownKind == ShownPicture.Following ? _shownPixels : null;
                 LavaFollow.Pictures p = LavaFollow.Publish();
                 Show(p.Ground, p.GroundMips, p.Width, p.Height, _drawnRect, null, ShownPicture.Following, made);
                 PictureArrays.Return(last); // the other style's, made for this alone
@@ -1009,7 +1027,7 @@ namespace Minimap
         private static void StartCompose(MapView view, int generation)
         {
             int n = _drawnWidth * _drawnHeight;
-            byte[] edge = null;
+            BigArray<byte> edge = null;
             BoundaryShape shape = null;
             if (view == MapView.Satellite && _drawnBoundary)
             {
@@ -1109,7 +1127,7 @@ namespace Minimap
                     if (!_renderTimeLogged)
                     {
                         _renderTimeLogged = true;
-                        Plugin.Log.LogInfo(RenderTimeLine(RenderTime.Elapsed.TotalMilliseconds, pair.ReadbackMs, HoleContext.SceneName, pair.Width, pair.Height));
+                        Plugin.Log.LogInfo(RenderTimeLine(RenderTime.Elapsed.TotalMilliseconds, pair.MainMs, HoleContext.SceneName, pair.Width, pair.Height));
                     }
                     // Saved only for the hole's first render (what a returning player sees first) and never while that
                     // hole's last save still runs, as the level it was really made at. Never changed after this, so the
@@ -1153,7 +1171,7 @@ namespace Minimap
         private static string RenderKey(int water) =>
             RenderCache.Key(HoleContext.SceneName, Application.version, HoleContext.Cup, _drawnMpp, water);
 
-        private static void KeepRenders(Color32[] picture, int water, int generation)
+        private static void KeepRenders(BigArray<Color32> picture, int water, int generation)
         {
             _render = picture;
             _rendersWater = water;
@@ -1222,7 +1240,7 @@ namespace Minimap
             }
             string path = Path.Combine(Paths.BepInExRootPath, $"Minimap_dump_{HoleContext.SceneName}.png");
             byte[] png = _shownPixels != null
-                ? ImageConversion.EncodeArrayToPNG(_shownPixels, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB, (uint)_shownWidth, (uint)_shownHeight)
+                ? ImageConversion.EncodeArrayToPNG(_shownPixels.ToArray(), UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB, (uint)_shownWidth, (uint)_shownHeight)
                 : (Current as Texture2D)?.EncodeToPNG();
             if (png == null)
             {

@@ -6,13 +6,17 @@ using System.Threading;
 
 namespace Minimap
 {
-    /// <summary>The files kept of one hole (names only; samples and render may be null).</summary>
+    /// <summary>The files kept of one hole (names only; all but the map may be null).</summary>
     internal sealed class HoleFiles
     {
         internal readonly string Map, Samples, Render;
+        /// <summary>The view without its lava, and the lava alone.</summary>
+        internal readonly string Dry, Lava;
 
-        internal HoleFiles(string map, string samples, string render)
+        internal HoleFiles(string map, string samples, string render, string dry = null, string lava = null)
         {
+            Dry = dry;
+            Lava = lava;
             Map = map;
             Samples = samples;
             Render = render;
@@ -21,7 +25,11 @@ namespace Minimap
         /// <summary>Whether all of them are still there.</summary>
         internal bool Exist(string folder, string renderFolder, Func<string, bool> exists) =>
             exists(Path.Combine(folder, Map)) && (Samples == null || exists(Path.Combine(folder, Samples))) &&
-            (Render == null || exists(Path.Combine(renderFolder, Render)));
+            (Render == null || exists(Path.Combine(renderFolder, Render))) &&
+            (Dry == null || exists(Path.Combine(renderFolder, Dry))) && (Lava == null || exists(Path.Combine(renderFolder, Lava)));
+
+        internal bool Same(HoleFiles other) =>
+            Map == other.Map && Samples == other.Samples && Render == other.Render && Dry == other.Dry && Lava == other.Lava;
     }
 
     /// <summary>
@@ -45,7 +53,7 @@ namespace Minimap
         internal bool Add(string look, string hole, HoleFiles files)
         {
             string key = KeyOf(look, hole);
-            if (_holes.TryGetValue(key, out HoleFiles known) && known.Map == files.Map && known.Samples == files.Samples && known.Render == files.Render)
+            if (_holes.TryGetValue(key, out HoleFiles known) && known.Same(files))
                 return false;
             _holes[key] = files;
             return true;
@@ -60,7 +68,7 @@ namespace Minimap
             var text = new StringBuilder();
             foreach (KeyValuePair<string, HoleFiles> hole in _holes)
                 text.Append(hole.Key).Append('\t').Append(hole.Value.Map).Append('\t').Append(hole.Value.Samples ?? "-").Append('\t')
-                    .Append(hole.Value.Render ?? "-").Append('\n');
+                    .Append(hole.Value.Render ?? "-").Append('\t').Append(hole.Value.Dry ?? "-").Append('\t').Append(hole.Value.Lava ?? "-").Append('\n');
             return text.ToString();
         }
 
@@ -70,11 +78,13 @@ namespace Minimap
             foreach (string line in (text ?? "").Split('\n'))
             {
                 string[] p = line.TrimEnd('\r').Split('\t');
-                if (p.Length == 5 && p[2].Length > 0)
-                    index._holes[p[0] + "\t" + p[1]] = new HoleFiles(p[2], p[3] == "-" ? null : p[3], p[4] == "-" ? null : p[4]);
+                if (p.Length == 7 && p[2].Length > 0)
+                    index._holes[p[0] + "\t" + p[1]] = new HoleFiles(p[2], Name(p[3]), Name(p[4]), Name(p[5]), Name(p[6]));
             }
             return index;
         }
+
+        private static string Name(string file) => file == "-" ? null : file;
 
         internal static HoleIndex Load(string folder)
         {
@@ -95,7 +105,7 @@ namespace Minimap
         {
             byte[] bytes = Encoding.UTF8.GetBytes(Write());
             int number = Interlocked.Increment(ref _asked);
-            ThreadPool.QueueUserWorkItem(_ =>
+            Workers.Run(() =>
             {
                 try
                 {

@@ -14,7 +14,7 @@ namespace Minimap
         internal readonly float Cell;
         internal readonly int Columns, Rows;
         /// <summary>Per cell: 0 for no cut, else 1 + an index into <see cref="Heights"/>.</summary>
-        internal readonly byte[] Cut;
+        internal readonly BigArray<byte> Cut;
         /// <summary>The world heights the view is cut at.</summary>
         internal readonly float[] Heights;
         /// <summary>The play boundary: nothing outside it is cut open. Null when it isn't known.</summary>
@@ -29,13 +29,13 @@ namespace Minimap
         /// <summary>How many cells are cut under trees (<see cref="CutCells"/> counts only those under roofs).</summary>
         internal readonly int TreeCells;
         /// <summary>Which cells have only water or lava (or nothing) to show under a cut; null when not known.</summary>
-        internal bool[] Wet;
+        internal BigArray<bool> Wet;
         /// <summary>The whole view is made without shadows: giant trees would put most of the hole in the dark, but for where they are opened.</summary>
         internal bool NoShadows => TreeCells > 0;
         /// <summary>How bright the ground in this opening is shown: under trees always a little darker, so that they can be told.</summary>
         internal float DimOf(int index) => index >= FirstTree ? Mathf.Min(Dim, RoofPlan.PartlyOpenDim) : Dim;
 
-        internal RoofMap(Vector2 origin, float cell, int columns, int rows, byte[] cut, float[] heights, Vector2[][] boundary = null, float dim = 1f, int firstTree = int.MaxValue)
+        internal RoofMap(Vector2 origin, float cell, int columns, int rows, BigArray<byte> cut, float[] heights, Vector2[][] boundary = null, float dim = 1f, int firstTree = int.MaxValue)
         {
             Dim = dim;
             FirstTree = Mathf.Min(firstTree, heights.Length);
@@ -161,7 +161,7 @@ namespace Minimap
         /// <paramref name="world"/>, bottom row first. The render shows just the picture's <paramref name="area"/>. Its ground
         /// (<see cref="SceneImage.Nothing"/> where there is none: left as it was) has no shadows, so it is shown a little darker where only parts of the hole are covered (<see cref="DimOf"/>).
         /// </summary>
-        internal void Blend(int index, Rect world, int w, int h, RectInt area, Color32[] cut, Color32[] into)
+        internal void Blend(int index, Rect world, int w, int h, RectInt area, BigArray<Color32> cut, BigArray<Color32> into)
         {
             if (cut.Length < area.width * area.height || into.Length != w * h || area.xMin < 0 || area.yMin < 0 || area.xMax > w || area.yMax > h)
                 throw new ArgumentException("The renders must fit together.");
@@ -235,32 +235,53 @@ namespace Minimap
         internal readonly float Cell;
         internal readonly int Columns, Rows;
         /// <summary>Surface heights, <see cref="Layers"/> per cell; not a number where there is none (the first also for a ceiling that is solid only from below).</summary>
-        internal readonly float[] Surface;
+        internal BigArray<float> Surface { get; private set; }
         /// <summary>The underside of whatever is over each surface; not a number for the highest one, or when it is inside something solid.</summary>
-        internal readonly float[] Under;
+        internal BigArray<float> Under { get; private set; }
         /// <summary>The height of the terrain, or of the highest piece of ground laid over it; negative infinity where there is none.</summary>
-        internal readonly float[] Ground;
+        internal BigArray<float> Ground { get; private set; }
         /// <summary>The ground each cell shows, once <see cref="RoofPlan.Make"/> has chosen it; negative infinity where there is none.</summary>
-        internal float[] Floor;
+        internal BigArray<float> Floor;
         /// <summary>Whether the cell's highest surface is the terrain itself.</summary>
-        internal readonly bool[] OpenTerrain;
-        /// <summary>Pairs of neighbouring surfaces something solid stands between (both ways round).</summary>
-        private readonly HashSet<long> _walls = new HashSet<long>();
+        internal BigArray<bool> OpenTerrain { get; private set; }
+        /// <summary>
+        /// Between which surfaces of a cell and its neighbour to the east (first) and north (second) something solid stands:
+        /// a bit for each two.
+        /// </summary>
+        private BigArray<ulong> _walls;
 
-        internal RoofColumns(Vector2 origin, float cell, int columns, int rows)
+        /// <param name="later">Without its arrays, which <see cref="Make"/> then makes (on a worker: they are big).</param>
+        internal RoofColumns(Vector2 origin, float cell, int columns, int rows, bool later = false)
         {
             Origin = origin;
             Cell = cell;
             Columns = columns;
             Rows = rows;
-            Surface = new float[columns * rows * Layers];
-            Under = new float[columns * rows * Layers];
-            OpenTerrain = new bool[columns * rows];
-            Ground = new float[columns * rows];
-            for (int i = 0; i < Ground.Length; i++)
-                Ground[i] = float.NegativeInfinity;
-            for (int i = 0; i < Surface.Length; i++)
-                Surface[i] = Under[i] = float.NaN;
+            if (!later)
+                Make();
+        }
+
+        internal void Make()
+        {
+            int n = Columns * Rows;
+            Surface = BigArray<float>.Unset(n * Layers);
+            Under = BigArray<float>.Unset(n * Layers);
+            Surface.Fill(float.NaN);
+            Under.Fill(float.NaN);
+            OpenTerrain = new BigArray<bool>(n);
+            Ground = BigArray<float>.Unset(n);
+            Ground.Fill(float.NegativeInfinity);
+            _walls = new BigArray<ulong>(n * 2);
+        }
+
+        /// <summary>Frees all but the <see cref="Floor"/>, which is all that is needed once the roofs are planned (some 40 MB).</summary>
+        internal void FreeSurfaces()
+        {
+            Surface.Dispose();
+            Under.Dispose();
+            OpenTerrain.Dispose();
+            Ground.Dispose();
+            _walls.Dispose();
         }
 
         /// <summary>
@@ -301,11 +322,23 @@ namespace Minimap
         /// <summary>Something solid stands between two neighbouring surfaces (see <see cref="DoubtfulSteps"/>).</summary>
         internal void SetWall(int a, int b)
         {
-            _walls.Add(((long)a << 32) | (uint)b);
-            _walls.Add(((long)b << 32) | (uint)a);
+            (int at, int bit) = Wall(a, b);
+            _walls[at] |= 1UL << bit;
         }
 
-        internal bool Walled(int a, int b) => _walls.Count > 0 && _walls.Contains(((long)a << 32) | (uint)b);
+        internal bool Walled(int a, int b)
+        {
+            (int at, int bit) = Wall(a, b);
+            return (_walls[at] & (1UL << bit)) != 0;
+        }
+
+        private (int at, int bit) Wall(int a, int b)
+        {
+            if (a > b)
+                (a, b) = (b, a);
+            int cell = a / Layers, other = b / Layers;
+            return (cell * 2 + (other == cell + 1 && Columns > 1 ? 0 : 1), a % Layers * Layers + b % Layers);
+        }
 
         /// <summary>Whether a surface at about this height is known at the cell.</summary>
         internal bool Has(int cell, float height)
@@ -379,19 +412,20 @@ namespace Minimap
         internal static RoofMap Make(RoofColumns c, IReadOnlyList<Vector3> seeds, float waterLevel, Vector2[][] boundary = null, IReadOnlyList<WaterPool> pools = null)
         {
             int n = c.Columns * c.Rows;
-            bool[] play = InPlay(c, boundary);
-            byte[] shown = Choose(c, seeds, out bool[] walked);
+            using BigArray<bool> play = InPlay(c, boundary);
+            using BigArray<byte> shown = Choose(c, seeds, out BigArray<bool> isWalked);
+            using BigArray<bool> walked = isWalked;
 
             // The ground of each cell: the surface shown, or under a solid thing nothing walks on, what it stands on.
-            var floor = new float[n];
+            var floor = BigArray<float>.Unset(n);
             for (int i = 0; i < n; i++)
                 floor[i] = shown[i] != None && (shown[i] > 0 || walked[i]) ? c.Surface[i * L + shown[i]] : c.Ground[i];
             c.Floor = floor;
 
             // What is seen of each cell from above: its ground, or the water or lava over it. Every cut must be above that,
             // or the surface itself would be cut away and the bed below it shown.
-            var seen = new float[n];
-            var wet = new bool[n];
+            using var seen = BigArray<float>.Unset(n);
+            var wet = BigArray<bool>.Unset(n);
             for (int i = 0; i < n; i++)
             {
                 float level = LevelAt(c, i, waterLevel, pools);
@@ -400,9 +434,9 @@ namespace Minimap
             }
 
             // How low and high each covered cell can be cut.
-            var lo = new float[n];
-            var hi = new float[n];
-            var covered = new bool[n];
+            using var lo = new BigArray<float>(n);
+            using var hi = new BigArray<float>(n);
+            using var covered = new BigArray<bool>(n);
             for (int i = 0; i < n; i++)
             {
                 int k = shown[i];
@@ -421,7 +455,7 @@ namespace Minimap
             if (heights.Length == 0)
                 return null;
 
-            var cut = new byte[n];
+            var cut = new BigArray<byte>(n);
             for (int i = 0; i < n; i++)
             {
                 if (!covered[i])
@@ -465,10 +499,10 @@ namespace Minimap
         /// <paramref name="ends"/> (the tee, the cup) is under it. Nor is a roof with no ground to show under it, but for in
         /// a cave. Null when nothing is left to cut.
         /// </summary>
-        internal static RoofMap Refine(RoofMap plan, int w, int h, float pixel, Color32[][] over, IReadOnlyList<Vector2> ends = null, float leastArea = LeastOpening)
+        internal static RoofMap Refine(RoofMap plan, int w, int h, float pixel, BigArray<Color32>[] over, IReadOnlyList<Vector2> ends = null, float leastArea = LeastOpening)
         {
             int n = w * h;
-            var cut = new byte[n];
+            var cut = new BigArray<byte>(n);
             var used = new bool[plan.Heights.Length];
             for (int k = 0; k < over.Length; k++)
                 if (over[k] != null)
@@ -519,7 +553,7 @@ namespace Minimap
                 bool cave = open * 2 >= inPlay;
                 if (cave)
                     leastArea = Mathf.Min(leastArea, MinArea); // a cave: what is left of its ceiling would dot the view
-                bool[] roof = new bool[n], tree = new bool[n], spared = new bool[n];
+                using BigArray<bool> roof = new BigArray<bool>(n), tree = new BigArray<bool>(n), spared = new BigArray<bool>(n);
                 for (int i = 0; i < n; i++)
                 {
                     roof[i] = cut[i] != 0 && cut[i] <= plan.FirstTree;
@@ -536,7 +570,7 @@ namespace Minimap
                 DropSmall(roof, w, h, Mathf.CeilToInt(leastArea / (pixel * pixel)), spared);
                 if (plan.Wet != null && !cave)
                 {
-                    var dry = new bool[n];
+                    using var dry = new BigArray<bool>(n);
                     for (int i = 0; i < n; i++)
                         if (roof[i])
                             dry[i] = !plan.Wet[Mathf.Min((int)((i / w + 0.5f) * pixel / plan.Cell), plan.Rows - 1) * plan.Columns + Mathf.Min((int)((i % w + 0.5f) * pixel / plan.Cell), plan.Columns - 1)];
@@ -611,7 +645,7 @@ namespace Minimap
             plan?.Heights.CopyTo(all, 0);
             heights.CopyTo(all, cuts);
             // How low the leaves over each cell start.
-            var under = new float[columns * rows];
+            using var under = BigArray<float>.Unset(columns * rows);
             for (int i = 0; i < under.Length; i++)
                 under[i] = float.PositiveInfinity;
             foreach (Tree tree in trees)
@@ -628,7 +662,7 @@ namespace Minimap
                         under[y * columns + x] = Mathf.Min(under[y * columns + x], tree.Under);
                 }
             }
-            var cut = plan != null ? (byte[])plan.Cut.Clone() : new byte[columns * rows];
+            BigArray<byte> cut = plan != null ? plan.Cut.Copy() : new BigArray<byte>(columns * rows);
             for (int i = 0; i < cut.Length; i++)
             {
                 if (cut[i] != 0 || float.IsPositiveInfinity(under[i]))
@@ -667,7 +701,7 @@ namespace Minimap
                 return refined;
             if (refined.CutCells == 0)
                 return null;
-            var cut = (byte[])refined.Cut.Clone();
+            BigArray<byte> cut = refined.Cut.Copy();
             for (int i = 0; i < cut.Length; i++)
                 if (cut[i] > refined.FirstTree)
                     cut[i] = 0;
@@ -678,7 +712,7 @@ namespace Minimap
         /// Makes each pixel's alpha say whether something broad is over it: not <see cref="SceneImage.Nothing"/>, and not only
         /// a cable or a pole. A pixel wider than what was seen, so that no rim is left.
         /// </summary>
-        private static void KeepBroad(Color32[] over, int n, int w)
+        private static void KeepBroad(BigArray<Color32> over, int n, int w)
         {
             for (int i = 0; i < n; i++)
             {
@@ -721,14 +755,13 @@ namespace Minimap
         /// towers and cliffs past it are only scenery, and cut open they would show torn, hollow shells. All of them when
         /// there is no boundary.
         /// </summary>
-        private static bool[] InPlay(RoofColumns c, Vector2[][] boundary)
+        private static BigArray<bool> InPlay(RoofColumns c, Vector2[][] boundary)
         {
-            var play = new bool[c.Columns * c.Rows];
+            var play = new BigArray<bool>(c.Columns * c.Rows);
             bool any = boundary != null && boundary.Length > 0;
             if (!any)
             {
-                for (int i = 0; i < play.Length; i++)
-                    play[i] = true;
+                play.Fill(true);
                 return play;
             }
             var row = new bool[c.Columns];
@@ -747,14 +780,13 @@ namespace Minimap
 
         /// <summary>The layer of each cell the map should show, or 255 where nothing was found.</summary>
         /// <param name="walked">Whether the cell's layer was walked to, not only picked.</param>
-        internal static byte[] Choose(RoofColumns c, IReadOnlyList<Vector3> seeds, out bool[] walked)
+        internal static BigArray<byte> Choose(RoofColumns c, IReadOnlyList<Vector3> seeds, out BigArray<bool> walked)
         {
             int n = c.Columns * c.Rows;
-            var shown = new byte[n];
-            for (int i = 0; i < n; i++)
-                shown[i] = None;
-            var queue = new Queue<int>();
-            var reached = new bool[n * L];
+            var shown = BigArray<byte>.Unset(n);
+            shown.Fill(None);
+            using var queue = new BigList<int>();
+            using var reached = new BigArray<bool>(n * L);
 
             // Walked to from the tee and the cup.
             if (seeds != null)
@@ -767,7 +799,7 @@ namespace Minimap
                     if (node >= 0 && Mathf.Abs(c.Surface[node] - s.y) <= SeedReach && !reached[node])
                     {
                         reached[node] = true;
-                        queue.Enqueue(node);
+                        queue.Add(node);
                     }
                 }
             Walk(c, queue, reached, shown);
@@ -778,23 +810,23 @@ namespace Minimap
                 if (shown[i] == None && c.OpenTerrain[i] && Valid(c, i * L))
                 {
                     reached[i * L] = true;
-                    queue.Enqueue(i * L);
+                    queue.Add(i * L);
                 }
             Walk(c, queue, reached, shown);
             TakeHighest(reached, shown);
 
-            walked = new bool[n];
+            walked = new BigArray<bool>(n);
             for (int i = 0; i < n; i++)
                 walked[i] = shown[i] != None;
 
             // Covered cells beside known ground take the surface level with it.
-            var spread = new Queue<int>();
+            using var spread = new BigList<int>();
             for (int i = 0; i < n; i++)
                 if (shown[i] != None)
-                    spread.Enqueue(i);
+                    spread.Add(i);
             while (spread.Count > 0)
             {
-                int i = spread.Dequeue(), x = i % c.Columns, y = i / c.Columns;
+                int i = spread.Take(), x = i % c.Columns, y = i / c.Columns;
                 float height = c.Surface[i * L + shown[i]];
                 for (int d = 0; d < 4; d++)
                 {
@@ -805,7 +837,7 @@ namespace Minimap
                     if (c.Walled(i * L + shown[i], m))
                         continue; // behind a wall from here
                     shown[j] = (byte)(m - j * L);
-                    spread.Enqueue(j);
+                    spread.Add(j);
                 }
             }
 
@@ -827,11 +859,11 @@ namespace Minimap
         /// Places with room in them that nothing leads into: the small ones are shells, and show the outside that stands in
         /// the same open air as what is around them.
         /// </summary>
-        private static void KeepShells(RoofColumns c, byte[] shown)
+        private static void KeepShells(RoofColumns c, BigArray<byte> shown)
         {
             int most = Mathf.CeilToInt(HallArea / (c.Cell * c.Cell));
-            var seen = new bool[shown.Length];
-            var patch = new List<int>();
+            using var seen = new BigArray<bool>(shown.Length);
+            using var patch = new BigList<int>();
             for (int start = 0; start < shown.Length; start++)
             {
                 if (seen[start] || shown[start] != None || !HasLower(c, start))
@@ -856,9 +888,9 @@ namespace Minimap
                     }
                 if (patch.Count > most || float.IsNegativeInfinity(air))
                     continue;
-                foreach (int i in patch)
+                for (int p = 0; p < patch.Count; p++)
                 {
-                    int best = -1;
+                    int i = patch[p], best = -1;
                     for (int k = 0; k < L; k++) // highest first, so the outside wins over what is inside it
                         if (Valid(c, i * L + k) && (best < 0 || Mathf.Abs(Top(c.Under[i * L + k]) - air) < Mathf.Abs(Top(c.Under[i * L + best]) - air)))
                             best = k;
@@ -870,7 +902,7 @@ namespace Minimap
         /// <summary>How high the open air over a surface goes: as good as without end under the sky.</summary>
         internal static float Top(float under) => float.IsNaN(under) ? 1e5f : under;
 
-        private static void TakeHighest(bool[] reached, byte[] shown)
+        private static void TakeHighest(BigArray<bool> reached, BigArray<byte> shown)
         {
             for (int i = 0; i < shown.Length; i++)
                 for (int k = 0; k < L && shown[i] == None; k++)
@@ -878,12 +910,12 @@ namespace Minimap
                         shown[i] = (byte)k;
         }
 
-        private static void Walk(RoofColumns c, Queue<int> queue, bool[] reached, byte[] shown)
+        private static void Walk(RoofColumns c, BigList<int> queue, BigArray<bool> reached, BigArray<byte> shown)
         {
             float step = MaxStep * c.Cell;
             while (queue.Count > 0)
             {
-                int node = queue.Dequeue(), i = node / L, x = i % c.Columns, y = i / c.Columns;
+                int node = queue.Take(), i = node / L, x = i % c.Columns, y = i / c.Columns;
                 float height = c.Surface[node];
                 for (int d = 0; d < 4; d++)
                 {
@@ -896,7 +928,7 @@ namespace Minimap
                         if (reached[m] || !Valid(c, m) || Mathf.Abs(c.Surface[m] - height) > step || c.Walled(node, m))
                             continue;
                         reached[m] = true;
-                        queue.Enqueue(m);
+                        queue.Add(m);
                     }
                 }
             }
@@ -953,10 +985,10 @@ namespace Minimap
         /// Clears connected patches of fewer than <paramref name="min"/> cells (of those in <paramref name="counted"/>, if given),
         /// but for those with a cell in <paramref name="spared"/>.
         /// </summary>
-        internal static void DropSmall(bool[] cells, int columns, int rows, int min, bool[] spared = null, bool[] counted = null)
+        internal static void DropSmall(BigArray<bool> cells, int columns, int rows, int min, BigArray<bool> spared = null, BigArray<bool> counted = null)
         {
-            var seen = new bool[cells.Length];
-            var patch = new List<int>();
+            using var seen = new BigArray<bool>(cells.Length);
+            using var patch = new BigList<int>();
             for (int start = 0; start < cells.Length; start++)
             {
                 if (!cells[start] || seen[start])
@@ -977,8 +1009,8 @@ namespace Minimap
                     if (i >= columns) Add(i - columns);
                 }
                 if (size < min && !keep)
-                    foreach (int i in patch)
-                        cells[i] = false;
+                    for (int p = 0; p < patch.Count; p++)
+                        cells[patch[p]] = false;
             }
 
             void Add(int j)
@@ -994,10 +1026,10 @@ namespace Minimap
         /// left (the highest of equals), until <see cref="MaxCuts"/> or until one more would add too little to be worth
         /// its renders (<paramref name="least"/> cells, or half a percent of what is covered).
         /// </summary>
-        private static float[] CutHeights(bool[] covered, float[] lo, float[] hi, int least)
+        private static float[] CutHeights(BigArray<bool> covered, BigArray<float> lo, BigArray<float> hi, int least)
         {
             const float step = HeightStep;
-            var left = new List<int>();
+            using var left = new BigList<int>();
             float min = float.MaxValue, max = float.MinValue;
             for (int i = 0; i < covered.Length; i++)
                 if (covered[i])
@@ -1015,9 +1047,9 @@ namespace Minimap
             while (left.Count > 0 && heights.Count < MaxCuts)
             {
                 Array.Clear(change, 0, change.Length);
-                foreach (int i in left)
+                for (int at = 0; at < left.Count; at++)
                 {
-                    int from = Mathf.CeilToInt((max - hi[i]) / step - 0.001f), to = Mathf.FloorToInt((max - lo[i]) / step + 0.001f);
+                    int i = left[at], from = Mathf.CeilToInt((max - hi[i]) / step - 0.001f), to = Mathf.FloorToInt((max - lo[i]) / step + 0.001f);
                     if (from > to)
                         continue;
                     change[from]++;
@@ -1037,7 +1069,14 @@ namespace Minimap
                     break;
                 float height = max - bestAt * step;
                 heights.Add(height);
-                left.RemoveAll(i => height >= lo[i] - 0.01f && height <= hi[i] + 0.01f);
+                int kept = 0;
+                for (int at = 0; at < left.Count; at++)
+                {
+                    int i = left[at];
+                    if (height < lo[i] - 0.01f || height > hi[i] + 0.01f)
+                        left[kept++] = i;
+                }
+                left.CutTo(kept);
             }
             heights.Sort();
             return heights.ToArray();
@@ -1047,44 +1086,44 @@ namespace Minimap
         /// Opens the cells wholly surrounded by cut ones too, where their ground is below the cut: gaps in what the rays
         /// could find of a ceiling, pillars that hold it up, or roofs none of the few cut heights fit.
         /// </summary>
-        private static void FillEnclosed(RoofColumns c, float[] floor, byte[] cut, float[] heights)
+        private static void FillEnclosed(RoofColumns c, BigArray<float> floor, BigArray<byte> cut, float[] heights)
         {
-            var outside = new bool[cut.Length];
-            var queue = new Queue<int>();
+            using var outside = new BigArray<bool>(cut.Length);
+            using var queue = new BigList<int>();
             for (int i = 0; i < cut.Length; i++)
             {
                 int x = i % c.Columns, y = i / c.Columns;
                 if (cut[i] == 0 && (x == 0 || y == 0 || x == c.Columns - 1 || y == c.Rows - 1))
                 {
                     outside[i] = true;
-                    queue.Enqueue(i);
+                    queue.Add(i);
                 }
             }
             while (queue.Count > 0)
             {
-                int i = queue.Dequeue();
+                int i = queue.Take();
                 for (int d = 0; d < 4; d++)
                 {
                     int j = Neighbour(c, i % c.Columns, i / c.Columns, d);
                     if (j < 0 || outside[j] || cut[j] != 0)
                         continue;
                     outside[j] = true;
-                    queue.Enqueue(j);
+                    queue.Add(j);
                 }
             }
             for (int i = 0; i < cut.Length; i++)
                 if (cut[i] != 0)
-                    queue.Enqueue(i);
+                    queue.Add(i);
             while (queue.Count > 0)
             {
-                int i = queue.Dequeue();
+                int i = queue.Take();
                 for (int d = 0; d < 4; d++)
                 {
                     int j = Neighbour(c, i % c.Columns, i / c.Columns, d);
                     if (j < 0 || outside[j] || cut[j] != 0 || !Clears(floor[j], heights[cut[i] - 1]))
                         continue;
                     cut[j] = cut[i];
-                    queue.Enqueue(j);
+                    queue.Add(j);
                 }
             }
         }
@@ -1095,14 +1134,14 @@ namespace Minimap
         /// Gives small patches the cut of what surrounds them: where a ray slipped past the ceiling to something above it,
         /// the cell would be cut too high and show a scrap of ceiling.
         /// </summary>
-        private static void TidyPatches(RoofColumns c, float[] floor, byte[] cut, float[] heights)
+        private static void TidyPatches(RoofColumns c, BigArray<float> floor, BigArray<byte> cut, float[] heights)
         {
             int total = 0;
-            foreach (byte k in cut)
-                if (k != 0) total++;
+            for (int i = 0; i < cut.Length; i++)
+                if (cut[i] != 0) total++;
             int most = total / 20;
-            var seen = new bool[cut.Length];
-            var patch = new List<int>();
+            using var seen = new BigArray<bool>(cut.Length);
+            using var patch = new BigList<int>();
             var around = new int[heights.Length + 1];
             for (int start = 0; start < cut.Length; start++)
             {
@@ -1133,9 +1172,9 @@ namespace Minimap
                         best = k;
                 if (patch.Count > most || best == 0 || heights[best - 1] > heights[own - 1])
                     continue;
-                foreach (int i in patch)
-                    if (Clears(floor[i], heights[best - 1]))
-                        cut[i] = (byte)best;
+                for (int p = 0; p < patch.Count; p++)
+                    if (Clears(floor[patch[p]], heights[best - 1]))
+                        cut[patch[p]] = (byte)best;
             }
         }
 
@@ -1143,7 +1182,7 @@ namespace Minimap
         /// Where the ground is far below one of the cuts, the lowest such cut is used although no roof was found: only another part
         /// of the same high ceiling, one with nothing solid to find, could be up there. Trees and towers are not as tall.
         /// </summary>
-        private static void ReachOut(RoofColumns c, byte[] shown, float[] seen, byte[] cut, float[] heights)
+        private static void ReachOut(RoofColumns c, BigArray<byte> shown, BigArray<float> seen, BigArray<byte> cut, float[] heights)
         {
             for (int i = 0; i < cut.Length; i++)
             {
@@ -1159,9 +1198,9 @@ namespace Minimap
         /// Leaves out cells beside ground that rises through their cut: it would be sliced open there and show specks of
         /// what is behind it along the rim.
         /// </summary>
-        private static void KeepOffRims(RoofColumns c, float[] floor, byte[] cut, float[] heights)
+        private static void KeepOffRims(RoofColumns c, BigArray<float> floor, BigArray<byte> cut, float[] heights)
         {
-            var was = (byte[])cut.Clone();
+            using BigArray<byte> was = cut.Copy();
             for (int y = 0; y < c.Rows; y++)
             for (int x = 0; x < c.Columns; x++)
             {
@@ -1180,9 +1219,9 @@ namespace Minimap
         /// is below the cut, where the cut render shows the same thing; and what hangs under a cut ceiling two cells, so
         /// none of its rim is left.
         /// </summary>
-        private static byte[] Widen(RoofColumns c, byte[] shown, float[] seen, byte[] cut, float[] heights)
+        private static BigArray<byte> Widen(RoofColumns c, BigArray<byte> shown, BigArray<float> seen, BigArray<byte> cut, float[] heights)
         {
-            var wide = (byte[])cut.Clone();
+            BigArray<byte> wide = cut.Copy();
             for (int y = 0; y < c.Rows; y++)
             for (int x = 0; x < c.Columns; x++)
             {

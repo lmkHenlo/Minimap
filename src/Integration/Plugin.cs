@@ -64,6 +64,7 @@ namespace Minimap
             if (GameAccess.FeatureWorks(GameAccess.MapFeature))
             {
                 PatchHazardSkip();
+                PatchTerrainGone();
                 MapBuilder.Init();
             }
             Log.LogInfo($"{Name} {Version} loaded.");
@@ -164,6 +165,22 @@ namespace Minimap
             }
         }
 
+        private static void PatchTerrainGone()
+        {
+            if (!GameAccess.FeatureWorks(GameAccess.GroundReaderFeature))
+                return; // the ground is read on the main thread
+            try
+            {
+                Harmony.Patch(AccessTools.Method(typeof(global::TerrainManager), "OnDestroy"),
+                              prefix: new HarmonyMethod(typeof(Patches.TerrainGone), nameof(Patches.TerrainGone.OnDestroyPrefix)));
+                LiveTerrain.Ready = true;
+            }
+            catch (System.Exception e)
+            {
+                Log.LogInfo($"The ground of new holes is read on the main thread, which takes longer ({e.Message}).");
+            }
+        }
+
         private static void PatchInputGate()
         {
             try
@@ -197,6 +214,7 @@ namespace Minimap
                 new GuardedStep("overhead renders", SceneRender.Tick, SceneRender.TurnOff).When(map),
                 new GuardedStep("map style key", StyleKey).When(map),
                 new GuardedStep("saving every hole", HoleCaching.Tick, HoleCaching.TurnOff).When(map),
+                new GuardedStep("letting go of memory", MemoryCare.Tick).When(map),
                 new GuardedStep("notice about saving every hole", _cacheNotice.Tick, _cacheNotice.Destroy),
                 new GuardedStep("reading the shot estimate", EstimateReader.Sync).When(() => GameAccess.ShotEstimateReady),
                 new GuardedStep("reach area", _fan.Update).When(() => GameAccess.ReachFanReady),
@@ -465,6 +483,8 @@ namespace Minimap
             MapBuilder.Shutdown();
             SceneRender.Shutdown();
             LavaPainter.Shutdown();
+            LiveTerrain.Ready = false;
+            LiveTerrain.Close();
             _cacheNotice.Destroy();
             Settings.ClearListeners();
             _view?.Destroy();

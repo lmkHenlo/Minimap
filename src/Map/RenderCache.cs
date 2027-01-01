@@ -66,6 +66,37 @@ namespace Minimap
         internal static string TilePathIn(string folder, string holeKey, TileKey tile, int waterKey) =>
             Path.Combine(folder, holeKey + "_" + tile.X + "_" + tile.Y + "_w" + waterKey + "_r" + RenderVersion + ".png");
 
+        /// <summary>Where a hole's view without its lava (or water) is kept, and that of the lava alone, for holes where it rises and falls.</summary>
+        internal static (string dry, string lava) LavaPaths(string folder, string holeKey) =>
+            (PathIn(folder, holeKey + "_dry"), PathIn(folder, holeKey + "_lava"));
+
+        /// <summary>Saves those two on workers; the arrays must not change until it is done.</summary>
+        internal static void SaveLava(string folder, string holeKey, BigArray<Color32> dry, BigArray<Color32> lava, int width, int height, long limitBytes)
+        {
+            (string dryPath, string lavaPath) = LavaPaths(folder, holeKey);
+            Queue(dryPath, dry, width, height, null);
+            Queue(lavaPath, lava, width, height, () => MapCache.TryPruneNow(folder, limitBytes));
+        }
+
+        /// <summary>Reads them back (on a worker); false unless both are there and this size.</summary>
+        internal static bool TryLoadLava(string folder, string holeKey, int width, int height, out BigArray<Color32> dry, out BigArray<Color32> lava)
+        {
+            lava = null;
+            (string dryPath, string lavaPath) = LavaPaths(folder, holeKey);
+            return TryRead(dryPath, width, height, out dry, out _) && TryRead(lavaPath, width, height, out lava, out _);
+        }
+
+        /// <summary>A saved render, or false and why it is no use (null when there is none).</summary>
+        internal static bool TryRead(string path, int width, int height, out BigArray<Color32> picture, out string why)
+        {
+            picture = null;
+            why = null;
+            if (!File.Exists(path))
+                return false;
+            using FileStream file = PngDecoder.Open(path);
+            return PngDecoder.TryDecode(file, width, height, out picture, out why);
+        }
+
         private static int _pending;
         private static int _warned;
         private static readonly System.Collections.Generic.HashSet<string> SavingHoles = new System.Collections.Generic.HashSet<string>();
@@ -77,14 +108,14 @@ namespace Minimap
         /// Saves a hole's whole-map render on a worker, then prunes the render folder; the array must not change until it
         /// is done. Returns false (nothing saved) while an earlier save for the same hole is still running.
         /// </summary>
-        internal static bool SaveHole(string holeKey, string key, Color32[] picture, int width, int height) =>
+        internal static bool SaveHole(string holeKey, string key, BigArray<Color32> picture, int width, int height) =>
             SaveHoleTo(Folder, holeKey, key, picture, width, height, FolderLimitBytes);
 
         /// <summary>
         /// <see cref="SaveHole"/> into <paramref name="folder"/>: written as <see cref="PathIn"/>, then the folder is pruned to
         /// <paramref name="limitBytes"/> (skipped if a prune is already running; the next save tidies it).
         /// </summary>
-        internal static bool SaveHoleTo(string folder, string holeKey, string key, Color32[] picture, int width, int height, long limitBytes)
+        internal static bool SaveHoleTo(string folder, string holeKey, string key, BigArray<Color32> picture, int width, int height, long limitBytes)
         {
             lock (SavingHoles)
             {
@@ -103,10 +134,10 @@ namespace Minimap
         }
 
         /// <summary>Saves a render as one RGBA PNG, on a worker; the array must not change until it is done.</summary>
-        internal static void SaveTo(string path, Color32[] picture, int width, int height) =>
+        internal static void SaveTo(string path, BigArray<Color32> picture, int width, int height) =>
             Queue(path, picture, width, height, null);
 
-        private static bool Queue(string path, Color32[] picture, int width, int height, Action after)
+        private static bool Queue(string path, BigArray<Color32> picture, int width, int height, Action after)
         {
             if (picture == null || picture.Length != width * height)
             {
@@ -115,7 +146,7 @@ namespace Minimap
                 return false;
             }
             System.Threading.Interlocked.Increment(ref _pending);
-            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            Workers.Run(() =>
             {
                 try
                 {
@@ -155,7 +186,7 @@ namespace Minimap
 
         internal bool Done => _done;
         internal bool Missing { get; private set; }
-        internal Color32[] Picture { get; private set; }
+        internal BigArray<Color32> Picture { get; private set; }
         /// <summary>Why it is <see cref="Missing"/> when the file was there but unusable; null for no file.</summary>
         internal string Error { get; private set; }
         internal readonly int Width, Height;
@@ -171,7 +202,7 @@ namespace Minimap
         internal static RenderLoad Start(string path, int width, int height)
         {
             var load = new RenderLoad(path, width, height);
-            System.Threading.ThreadPool.QueueUserWorkItem(_ => load.Run());
+            Workers.Run(() => load.Run());
             return load;
         }
 
@@ -179,17 +210,8 @@ namespace Minimap
         {
             try
             {
-                if (!File.Exists(_path))
-                {
-                    Missing = true;
-                    return;
-                }
-                if (!PngDecoder.TryDecode(File.ReadAllBytes(_path), Width, Height, out Color32[] picture, out string why))
-                {
-                    Error = why;
-                    Missing = true;
-                    return;
-                }
+                Missing = !RenderCache.TryRead(_path, Width, Height, out BigArray<Color32> picture, out string why);
+                Error = why;
                 Picture = picture;
             }
             catch (Exception e)

@@ -93,7 +93,7 @@ namespace Minimap.Dev
                 var key = new TileKey(tx, ty);
                 MapRaster raster = small.NewRaster(key);
                 BakeJob job = BakeAll(new BakeJob(0, raster, (x, y) => Ground(raster.PixelCentreWorld(x, y)), style, polygon));
-                Color32[] tile = small.Crop(job.Output);
+                BigArray<Color32> tile = small.Crop(job.Output);
                 for (int y = 0; y < 16; y++)
                 for (int x = 0; x < 16; x++)
                 {
@@ -140,10 +140,10 @@ namespace Minimap.Dev
             const int px = 8, n = px * px;
             var world = new Rect(10f, 20f, 8f, 8f);
             string nowhere = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "minimap-no-such-render-" + System.Guid.NewGuid().ToString("N") + ".png");
-            Color32[] drawnPx = Pattern(n, 11), with = Pattern(n, 12), without = Pattern(n, 13);
+            BigArray<Color32> drawnPx = Pattern(n, 11), with = Pattern(n, 12), without = Pattern(n, 13);
 
             // A render as it comes: some of its pixels objects, some shaded.
-            var cut = (Color32[])with.Clone();
+            var cut = with.Copy();
             for (int i = 0; i < n; i++) cut[i].a = (byte)(with[i].Equals(without[i]) ? i % 100 : 255);
 
             // WaitingTileNotStored, then StoredOnceComposed.
@@ -160,10 +160,10 @@ namespace Minimap.Dev
             for (int k = 0; k < 20; k++) job.Step();
             Check(!job.Ready && job.Output == null && !DetailTiles.MayStoreStyled(job, 5, drawn, drawn),
                 "a tile waiting for its render is not stored (the whole-hole map shows under it)");
-            asked.Picture = (Color32[])cut.Clone();
+            asked.Picture = cut.Copy();
             asked.Done = true;
             Check(Wait(() => { job.Step(); return job.Ready || job.Failed; }) && job.Ready, "once rendered, the tile is composed");
-            var expected = new Color32[n];
+            BigArray<Color32> expected = new Color32[n];
             SceneImage.ComposeDrawn(drawnPx, cut, false, expected);
             Check(SameImage(job.Output, expected), "the stored tile is the drawn tile with the objects and their shadows on it");
             Check(saved.Count == 1 && saved[0] == nowhere, "the tile's render pair is saved for next time");
@@ -174,11 +174,11 @@ namespace Minimap.Dev
             // Satellite tiles need no drawn pixels and use the boundary shade when given.
             RenderPair satAsked = null;
             var satJob = new TileStyleJob(MapView.Satellite, 5, 9, world, px, true, null, nowhere,
-                (r, w, h, g, wk) => satAsked = new RenderPair(r, w, h, g, wk) { Picture = (Color32[])cut.Clone(), Done = true },
+                (r, w, h, g, wk) => satAsked = new RenderPair(r, w, h, g, wk) { Picture = cut.Copy(), Done = true },
                 (path, picture, w, h) => { });
             Check(!satJob.NeedsDrawn, "a Satellite tile needs no drawn pixels");
             Check(Wait(() => { satJob.Step(); return satJob.Ready || satJob.Failed; }) && satJob.Ready, "a Satellite tile is composed from its render alone");
-            var satExpected = new Color32[n];
+            BigArray<Color32> satExpected = new Color32[n];
             SceneImage.ComposeSatellite(with, null, satExpected);
             Check(SameImage(satJob.Output, satExpected), "boundary off: the Satellite tile is the render, daylit on a night hole");
 
@@ -191,7 +191,7 @@ namespace Minimap.Dev
             late.SetDrawn(drawnPx);
             Check(Wait(() => { late.Step(); return lateAsked != null; }), "the replaced tile had asked for its render");
             late.Cancel();
-            lateAsked.Picture = (Color32[])cut.Clone();
+            lateAsked.Picture = cut.Copy();
             lateAsked.Done = true;
             for (int k = 0; k < 50; k++) { late.Step(); System.Threading.Thread.Sleep(1); }
             Check(!late.Ready && late.Output == null && lateSaved.Count == 0 && !DetailTiles.MayStoreStyled(late, 5, drawn, drawn),
@@ -203,7 +203,7 @@ namespace Minimap.Dev
                 var stale = new TileStyleJob(MapView.Drawn, 5, 9, world, px, false, null, nowhere,
                     (r, w, h, _, __) =>
                     {
-                        var p = new RenderPair(r, w, h, g, wk) { Picture = (Color32[])cut.Clone(), Done = true };
+                        var p = new RenderPair(r, w, h, g, wk) { Picture = cut.Copy(), Done = true };
                         if (fail) p.Fail();
                         return p;
                     },

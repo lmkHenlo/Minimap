@@ -16,7 +16,7 @@ namespace Minimap.Dev
         private static void PngLoadTests()
         {
             const int w = 7, h = 5;
-            var src = new Color32[w * h]; // bottom row first, like a texture
+            BigArray<Color32> src = new Color32[w * h]; // bottom row first, like a texture
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 src[y * w + x] = new Color32((byte)(x * 30 + y), (byte)(y * 40), (byte)(x * y * 7), (byte)(255 - x * 3));
@@ -24,16 +24,16 @@ namespace Minimap.Dev
             foreach (int filter in new[] { 0, 1, 2, 3, 4, -1 })
             {
                 byte[] png = TestPng(src, w, h, filter, alpha: true);
-                bool ok = PngDecoder.TryDecode(png, out Color32[] got, out int gw, out int gh);
+                bool ok = Bytes.ReadPng(png, out BigArray<Color32> got, out int gw, out int gh);
                 Check(ok && gw == w && gh == h && SameAll(src, got), $"RGBA PNG with {(filter < 0 ? "mixed" : "filter " + filter)} rows decodes exactly");
             }
             byte[] rgb = TestPng(src, w, h, -1, alpha: false);
-            Check(PngDecoder.TryDecode(rgb, out Color32[] rgbPixels, out _, out _) && rgbPixels[3 * w + 2].a == 255 && rgbPixels[3 * w + 2].r == src[3 * w + 2].r,
+            Check(Bytes.ReadPng(rgb, out BigArray<Color32> rgbPixels, out _, out _) && rgbPixels[3 * w + 2].a == 255 && rgbPixels[3 * w + 2].r == src[3 * w + 2].r,
                   "RGB PNG decodes with full alpha");
-            Check(!PngDecoder.TryDecode(new byte[] { 1, 2, 3 }, out _, out _, out _), "not a PNG: refused, so the caller can fall back");
+            Check(!Bytes.ReadPng(new byte[] { 1, 2, 3 }, out _, out _, out _), "not a PNG: refused, so the caller can fall back");
             byte[] broken = TestPng(src, w, h, 0, true);
             Array.Resize(ref broken, broken.Length - 30);
-            Check(!PngDecoder.TryDecode(broken, out _, out _, out _), "a cut-off PNG: refused");
+            Check(!Bytes.ReadPng(broken, out _, out _, out _), "a cut-off PNG: refused");
 
             // In the background: read, decode and mipmaps; the caller only waits and uploads.
             string path = Path.Combine(Path.GetTempPath(), "hm_pngload_test.png");
@@ -54,7 +54,7 @@ namespace Minimap.Dev
             File.Delete(path);
         }
 
-        private static bool SameAll(Color32[] a, Color32[] b)
+        private static bool SameAll(BigArray<Color32> a, BigArray<Color32> b)
         {
             if (a == null || b == null || a.Length != b.Length) return false;
             for (int i = 0; i < a.Length; i++)
@@ -63,7 +63,7 @@ namespace Minimap.Dev
         }
 
         /// <summary>A PNG like Unity writes: top row first. filter -1 cycles through all five filter types.</summary>
-        private static byte[] TestPng(Color32[] bottomFirst, int w, int h, int filter, bool alpha)
+        private static byte[] TestPng(BigArray<Color32> bottomFirst, int w, int h, int filter, bool alpha)
         {
             int bpp = alpha ? 4 : 3;
             var raw = new List<byte>();

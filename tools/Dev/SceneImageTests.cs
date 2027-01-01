@@ -6,11 +6,11 @@ namespace Minimap.Dev
     /// <summary>The object cut-out and map style composition.</summary>
     internal static partial class Tests
     {
-        private static Color32[] One(byte r, byte g, byte b, byte a = 255) => new[] { new Color32(r, g, b, a) };
+        private static BigArray<Color32> One(byte r, byte g, byte b, byte a = 255) => new[] { new Color32(r, g, b, a) };
 
         private static byte CutAlpha(int delta)
         {
-            var into = new Color32[1];
+            BigArray<Color32> into = new Color32[1];
             SceneImage.Cutout(One((byte)(100 + delta), 100, 100), One(100, 100, 100), into);
             return into[0].a;
         }
@@ -31,7 +31,7 @@ namespace Minimap.Dev
             Check(CutAlpha(55) == 255, "cut-out: difference 55 gives alpha 255");
             Check(CutAlpha(100) == 255, "cut-out: a big difference stays 255");
             {
-                var into = new Color32[1];
+                BigArray<Color32> into = new Color32[1];
                 SceneImage.Cutout(One(10, 20, 30), One(40, 15, 30), into); // d = 30 + 5 + 0 = 35
                 Check(into[0].a == 138, "cut-out: sums the three channel differences (35 -> 138)");
                 Check(into[0].r == 10 && into[0].g == 20 && into[0].b == 30, "cut-out: colour is the 'with' pixel");
@@ -39,7 +39,7 @@ namespace Minimap.Dev
             Check(Throws(() => SceneImage.Cutout(new Color32[2], new Color32[1], new Color32[2])), "cut-out: unequal lengths throw");
             Check(Throws(() => SceneImage.Cutout(new Color32[1], new Color32[1], new Color32[2])), "cut-out: unequal output length throws");
 
-            var o = new Color32[1];
+            BigArray<Color32> o = new Color32[1];
             SceneImage.ComposeDrawn(One(100, 110, 120), One(200, 200, 200, 0), false, o);
             Check(o[0].r == 100 && o[0].g == 110 && o[0].b == 120 && o[0].a == 255, "drawn: no object and no shade keeps the drawn map exactly");
             SceneImage.ComposeDrawn(One(100, 110, 120), One(200, 50, 10, 255), false, o);
@@ -73,7 +73,7 @@ namespace Minimap.Dev
         {
             const int w = 32, n = w * w;
             Color32 sand = new Color32(240, 170, 100, 255), rock = new Color32(238, 168, 101, 255), dark = new Color32(120, 85, 50, 255);
-            Color32[] flat = Fill(n, sand), flatGround = Fill(n, sand), objects = Fill(n, Bare), lit = Fill(n, sand), litGround = Fill(n, sand);
+            BigArray<Color32> flat = Fill(n, sand), flatGround = Fill(n, sand), objects = Fill(n, Bare), lit = Fill(n, sand), litGround = Fill(n, sand);
             void Each(int x0, int y0, int x1, int y1, System.Action<int> put)
             {
                 for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) put(y * w + x);
@@ -86,7 +86,7 @@ namespace Minimap.Dev
             Each(4, 20, 12, 28, i => { flat[i] = objects[i] = rock; lit[i] = dark; });        // in the shadow of a cliff
             Each(20, 12, 26, 17, i => lit[i] = dark);                                         // a scrap of shade away from everything
             Each(27, 12, 32, 17, i => lit[i] = dark);                                         // and one that may go on past the picture
-            Color32[] made = SceneImage.Separate(flat, flatGround, objects, lit, litGround, n, w, 2, 35);
+            BigArray<Color32> made = SceneImage.Separate(flat, flatGround, objects, lit, litGround, n, w, 2, 35);
             Check(ReferenceEquals(made, lit), "separate: into the lit render");
             bool rocks = true, shadow = true, buried = true, ripple = true, shaded = true;
             Each(4, 4, 10, 10, i => rocks &= SceneImage.IsObject(made[i]));
@@ -103,15 +103,15 @@ namespace Minimap.Dev
             Check(shaded, "separate: an object in a cliff's shadow is whole too");
 
             // Under a roof there are no shadows, and only the picture's first part may be in use.
-            Color32[] under = Fill(n + 7, sand), ground = Fill(n + 7, sand), alone = Fill(n + 7, Bare);
+            BigArray<Color32> under = Fill(n + 7, sand), ground = Fill(n + 7, sand), alone = Fill(n + 7, Bare);
             under[5] = alone[5] = rock;
             made = SceneImage.Separate(under, ground, alone, null, null, n, w, 2, 0);
             Check(ReferenceEquals(made, under) && SceneImage.IsObject(made[5]) && made[6].a == 0 && made[n].a == 255, "separate: without shadows, in place");
             Check(Throws(() => SceneImage.Separate(under, ground, new Color32[4], null, null, n, w, 2, 0)), "separate: short pictures throw");
 
-            static Color32[] Fill(int count, Color32 c)
+            static BigArray<Color32> Fill(int count, Color32 c)
             {
-                var a = new Color32[count];
+                BigArray<Color32> a = new Color32[count];
                 for (int i = 0; i < count; i++) a[i] = c;
                 return a;
             }

@@ -202,8 +202,8 @@ namespace Minimap
         {
             try
             {
-                float[] heights = _raster.Height;
-                bool[] sampled = _raster.Sampled;
+                BigArray<float> heights = _raster.Height;
+                BigArray<bool> sampled = _raster.Sampled;
                 int pixels = heights.Length, seen = 0;
                 while (_scanNext < pixels)
                 {
@@ -245,8 +245,8 @@ namespace Minimap
         {
             try
             {
-                float[] heights = _raster.Height;
-                bool[] sampled = _raster.Sampled;
+                BigArray<float> heights = _raster.Height;
+                BigArray<bool> sampled = _raster.Sampled;
                 int w = _raster.Width, pixels = w * _raster.Rows, size = _slotPixel.Length, seen = 0;
                 var foliage = new QueryParameters(_masks.Foliage, false, QueryTriggerInteraction.Collide, false);
                 var solid = new QueryParameters(_masks.Solid, false, QueryTriggerInteraction.Ignore, false);
@@ -301,7 +301,7 @@ namespace Minimap
         {
             try
             {
-                float[] heights = _raster.Height;
+                BigArray<float> heights = _raster.Height;
                 int done = 0;
                 while (_read < _count)
                 {
@@ -435,8 +435,8 @@ namespace Minimap
                 return false;
             int cx = Mathf.Clamp(Mathf.FloorToInt(Mathf.Clamp(fx, -1f, w)), 0, w - 1);
             int cy = Mathf.Clamp(Mathf.FloorToInt(Mathf.Clamp(fy, -1f, h)), 0, h - 1);
-            float[] heights = _raster.Height;
-            bool[] sampled = _raster.Sampled;
+            BigArray<float> heights = _raster.Height;
+            BigArray<bool> sampled = _raster.Sampled;
             for (int r = 0; r <= GroundSearchPixels; r++)
             {
                 float best = float.MaxValue;

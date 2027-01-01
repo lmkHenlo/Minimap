@@ -204,7 +204,7 @@ namespace Minimap
                 "0.1 to 2 fixes it: smaller is sharper but slower to build. Applies from the next hole.",
                 new AcceptableValueRange<float>(0f, 2f));
             MapBudgetMs = BindOne(SectionMapBuilding, "MapBudgetMs", 2f,
-                "Milliseconds per frame spent building a new hole's map. Higher builds it sooner but can cause stutter.",
+                "The most milliseconds per frame spent on a new hole's map; most of it is made in the background and needs none. Higher can finish it sooner but may cause stutter.",
                 new AcceptableValueRange<float>(0.5f, 8f));
             CacheAllHoles = BindOne(SectionMapBuilding, "CacheAllHoles", false,
                 "Set to true to save every hole's map ahead of time, so none has to be built while you play. Host a lobby by yourself and stay on the driving range: " +

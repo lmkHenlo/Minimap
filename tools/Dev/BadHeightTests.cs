@@ -17,9 +17,9 @@ namespace Minimap.Dev
                 MapRaster r = Flat(24, 24, TerrainLayer.Fairway);
                 r.Height[12 * 24 + 12] = bad;
                 r.Height[5 * 24 + 7] = bad;
-                Color32[] img = Compose(r, style);
+                BigArray<Color32> img = Compose(r, style);
                 int black = 0;
-                foreach (Color32 c in img)
+                foreach (Color32 c in img.Span)
                     if (Brightness(c) == 0)
                         black++;
                 Check(black == 0, $"a height of {bad} leaves no black pixels around it ({black} black)");

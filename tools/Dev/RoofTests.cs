@@ -36,7 +36,7 @@ namespace Minimap.Dev
             // A ceiling over the whole hole.
             RoofMap hall = RoofPlan.Make(RoofGrid(40, (x, y, s) => { s.Add((30f, float.NaN)); s.Add((0f, 28f)); }), tee, -50f);
             Check(hall != null && hall.Heights.Length == 1 && hall.Heights[0] < 27.7f && hall.Heights[0] > 24f, "roofs: a ceiling is cut just under its underside");
-            Check(hall != null && System.Array.TrueForAll(hall.Cut, k => k == 1), "roofs: over the whole hole");
+            Check(hall != null && System.Array.TrueForAll(hall.Cut.ToArray(), k => k == 1), "roofs: over the whole hole");
 
             // Open terrain only.
             Check(RoofPlan.Make(RoofGrid(40, (x, y, s) => s.Add((x * 0.5f, float.NaN)), true), tee, -50f) == null, "roofs: open ground has no cuts");
@@ -48,7 +48,7 @@ namespace Minimap.Dev
                 if (gap || rim) s.Add((0f, float.NaN));
                 else { s.Add((float.NaN, float.NaN)); s.Add((0f, 20f + x % 7)); }
             }), tee, -50f);
-            Check(cave != null && cave.Heights.Length == 1 && System.Array.TrueForAll(cave.Cut, k => k == 1), "roofs: a ceiling known only from below, and gaps in it, are opened with one cut");
+            Check(cave != null && cave.Heights.Length == 1 && System.Array.TrueForAll(cave.Cut.ToArray(), k => k == 1), "roofs: a ceiling known only from below, and gaps in it, are opened with one cut");
 
             // Scraps: pillars and a patch where the ray slipped past the ceiling to a higher one, inside a big ceiling.
             RoofColumns scraps = RoofGrid(60, (x, y, s) =>
@@ -189,8 +189,8 @@ namespace Minimap.Dev
 
             // Blending: only the cut cells' pixels come from the cut render.
             var map = new RoofMap(Vector2.zero, 1f, 2, 2, new byte[] { 0, 1, 2, 0 }, new[] { 5f, 9f });
-            var into = new Color32[16];
-            var cutPicture = new Color32[16];
+            BigArray<Color32> into = new Color32[16];
+            BigArray<Color32> cutPicture = new Color32[16];
             for (int i = 0; i < 16; i++) cutPicture[i] = new Color32(200, 0, 0, 255);
             map.Blend(0, new Rect(0f, 0f, 2f, 2f), 4, 4, new RectInt(0, 0, 4, 4), cutPicture, into);
             int red = 0;
@@ -206,10 +206,10 @@ namespace Minimap.Dev
                 const int pw = 76, ph = 40;
                 RectInt area = part.PixelArea(0, world, pw, ph);
                 Check(area.width < pw / 2 && area.height < ph / 2 && area.xMin <= 40 && area.xMax >= 64 && area.yMin <= 12 && area.yMax >= 24, $"roofs: a cut's area is just around its cells ({area})");
-                Color32[] fullRender = Pattern(pw * ph, 3), wholeInto = Pattern(pw * ph, 4), partInto = (Color32[])wholeInto.Clone();
-                var partRender = new Color32[area.width * area.height];
+                BigArray<Color32> fullRender = Pattern(pw * ph, 3), wholeInto = Pattern(pw * ph, 4), partInto = wholeInto.Copy();
+                BigArray<Color32> partRender = new Color32[area.width * area.height];
                 for (int y = 0; y < area.height; y++)
-                    System.Array.Copy(fullRender, (y + area.yMin) * pw + area.xMin, partRender, y * area.width, area.width);
+                    fullRender.Span.Slice((y + area.yMin) * pw + area.xMin, area.width).CopyTo(partRender.Span.Slice(y * area.width, area.width));
                 part.Blend(0, world, pw, ph, new RectInt(0, 0, pw, ph), fullRender, wholeInto);
                 part.Blend(0, world, pw, ph, area, partRender, partInto);
                 Check(SameImage(wholeInto, partInto) && wholeInto[20 * pw + 50].Equals(fullRender[20 * pw + 50]), "roofs: blending the part gives what blending all of it does");
@@ -267,8 +267,8 @@ namespace Minimap.Dev
                 Vector2[][] line = { new[] { new Vector2(2f, 2f), new Vector2(20.5f, 2f), new Vector2(20.5f, 38f), new Vector2(2f, 38f) } };
                 RoofMap fenced = RoofPlan.Make(RoofGrid(40, (x, y, s) => { s.Add((30f, float.NaN)); s.Add((0f, 28f)); }), tee, -50f, line);
                 Check(fenced != null && fenced.CutAt(10.5f, 20.5f) != 0 && fenced.CutAt(25.5f, 20.5f) == 0, "roofs: nothing past the play boundary is opened");
-                var picture = new Color32[80 * 80];
-                var opened = new Color32[80 * 80];
+                BigArray<Color32> picture = new Color32[80 * 80];
+                BigArray<Color32> opened = new Color32[80 * 80];
                 for (int i = 0; i < opened.Length; i++) opened[i] = new Color32(200, 0, 0, 255);
                 fenced.Blend(0, new Rect(0f, 0f, 40f, 40f), 80, 80, new RectInt(0, 0, 80, 80), opened, picture);
                 Check(picture[40 * 80 + 40].r == 200 && picture[40 * 80 + 41].r == 0 && picture[40 * 80 + 4].r == 200 && picture[40 * 80 + 3].r == 0, "roofs: and the opening ends at the line, to the pixel");
@@ -279,7 +279,7 @@ namespace Minimap.Dev
                 var order = new List<string>();
                 RenderPair Of(int pieces) => new RenderPair(new Rect(0f, 0f, 2f, 2f), 4, 4, 1, 0) { PartsLeft = pieces };
                 RenderPair pieced = Of(3);
-                Color32[] whole = new Color32[16], lavaAlone = new Color32[16];
+                BigArray<Color32> whole = new Color32[16], lavaAlone = new Color32[16];
                 pieced.Add(RenderPiece.UnderRoof, new Color32[16], into => order.Add(ReferenceEquals(into, whole) ? "roof" : "wrong"));
                 pieced.Add(RenderPiece.Lava, lavaAlone, null);
                 Check(!pieced.Done && order.Count == 0, "pieces: one under a roof waits for the whole view");
@@ -307,9 +307,9 @@ namespace Minimap.Dev
             var cells = new byte[100];
             for (int i = 0; i < 100; i++) cells[i] = (byte)(i % 10 < 6 ? 1 : 0);
             var plan = new RoofMap(new Vector2(50f, 20f), 1f, 10, 10, cells, new[] { 8f });
-            Color32[] Over(System.Func<int, int, bool> there)
+            BigArray<Color32> Over(System.Func<int, int, bool> there)
             {
-                var o = new Color32[1600];
+                BigArray<Color32> o = new Color32[1600];
                 for (int i = 0; i < o.Length; i++) o[i] = there(i % 40, i / 40) ? new Color32(90, 80, 70, 255) : SceneImage.Nothing;
                 return o;
             }
@@ -321,7 +321,7 @@ namespace Minimap.Dev
             Check(r.Dim < 1f && Near(r.Cell, 0.25f), "roofs: what is opened on an open hole is shown as covered");
             RoofMap all = RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => true) }, null, 0f);
             Check(all.CutAt(55.9f, 25f) == 1 && all.CutAt(56.1f, 25f) == 0 && Near(all.Dim, 1f), "roofs: never past what was planned, and a cave keeps its light");
-            Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new Color32[][] { null }, null, 0f).CutCells == all.CutCells, "roofs: where that isn't known the plan stands");
+            Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new BigArray<Color32>[] { null }, null, 0f).CutCells == all.CutCells, "roofs: where that isn't known the plan stands");
 
             Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => x >= 8 && x < 16) }) == null, "roofs: an opening too small to be worth it is left shut");
             Check(RoofPlan.Refine(plan, 40, 40, 0.25f, new[] { Over((x, y) => x >= 8 && x < 16) }, new[] { new Vector2(53f, 25f) })?.CutAt(53f, 25f) == 1, "roofs: unless the tee or the cup is under it");
@@ -331,7 +331,7 @@ namespace Minimap.Dev
             Check(pieces != null && pieces.CutAt(10.5f, 10.5f) == 1 && pieces.CutAt(34.5f, 12.5f) == 1, "roofs: in a cave smaller pieces of ceiling go too");
             var town = new byte[3600];
             for (int i = 0; i < town.Length; i++) town[i] = 1;
-            var overTown = new Color32[3600];
+            BigArray<Color32> overTown = new Color32[3600];
             for (int i = 0; i < overTown.Length; i++) overTown[i] = i % 60 < 20 || (i % 60 > 32 && i % 60 < 48 && i / 60 > 8 && i / 60 < 34) ? new Color32(90, 80, 70, 255) : SceneImage.Nothing;
             RoofMap tower = RoofPlan.Refine(new RoofMap(Vector2.zero, 1f, 60, 60, town, new[] { 8f }), 60, 60, 1f, new[] { overTown });
             Check(tower != null && tower.CutAt(10.5f, 10.5f) == 1 && tower.CutAt(36.5f, 12.5f) == 0, "roofs: on an open hole a tower keeps its cap");
@@ -340,7 +340,7 @@ namespace Minimap.Dev
             {
                 var wet = new bool[3600];
                 for (int i = 0; i < wet.Length; i++) wet[i] = !dry(i % 60, i / 60);
-                var deck = new Color32[3600];
+                BigArray<Color32> deck = new Color32[3600];
                 for (int i = 0; i < deck.Length; i++) deck[i] = i % 60 < to ? new Color32(90, 80, 70, 255) : SceneImage.Nothing;
                 return RoofPlan.Refine(new RoofMap(Vector2.zero, 1f, 60, 60, town, new[] { 8f }) { Wet = wet }, 60, 60, 1f, new[] { deck });
             }
@@ -373,9 +373,9 @@ namespace Minimap.Dev
             Check(wood.CutAt(72f, 50f) == 2, "trees: where two overlap, under the lower one");
             Check(wood.CutAt(60f, 57f) == 0 && wood.CutAt(80f, 57f) == 3, "trees: not where the ground is right under the cut");
             Check(wood.NoShadows && !roofPlan.NoShadows && Near(wood.DimOf(1), RoofPlan.PartlyOpenDim) && Near(wood.DimOf(0), 1f), "trees: shown as covered, without shadows");
-            Color32[] Crown(System.Func<int, int, bool> there)
+            BigArray<Color32> Crown(System.Func<int, int, bool> there)
             {
-                var o = new Color32[1600];
+                BigArray<Color32> o = new Color32[1600];
                 for (int i = 0; i < o.Length; i++) o[i] = there(i % 40, i / 40) ? new Color32(20, 130, 90, 255) : SceneImage.Nothing;
                 return o;
             }
@@ -404,32 +404,32 @@ namespace Minimap.Dev
             Check(longest <= 2, $"roofs: a slanting edge runs smoothly ({longest})");
 
             // Blending shows an opened roof's ground darker, its objects too, and says so for the drawn map.
-            var render = new Color32[1600];
+            BigArray<Color32> render = new Color32[1600];
             for (int i = 0; i < render.Length; i++) render[i] = new Color32(200, 100, 50, (byte)(i % 2 == 0 ? 255 : 0));
-            var into = new Color32[1600];
+            BigArray<Color32> into = new Color32[1600];
             r.Blend(0, new Rect(50f, 20f, 10f, 10f), 40, 40, new RectInt(0, 0, 40, 40), render, into);
             Color32 thing = into[20 * 40 + 10], ground = into[20 * 40 + 11];
             Check(SceneImage.IsObject(thing) && thing.r > 155 && thing.r < 170 && ground.r == thing.r && ground.a > 15 && ground.a < 30, $"roofs: opened ground is a little darker ({thing}, {ground})");
             var before = new Color32(1, 2, 3, 0);
             for (int i = 0; i < into.Length; i++) { into[i] = before; render[i] = SceneImage.Nothing; }
             r.Blend(0, new Rect(50f, 20f, 10f, 10f), 40, 40, new RectInt(0, 0, 40, 40), render, into);
-            Check(System.Array.TrueForAll(into, c => c.Equals(before)), "roofs: where the cut shows nothing at all, the roof stays");
+            Check(System.Array.TrueForAll(into.ToArray(), c => c.Equals(before)), "roofs: where the cut shows nothing at all, the roof stays");
             Check(r.PixelArea(0, new Rect(50f, 20f, 10f, 10f), 40, 40).width <= 13 && r.UsedIn(new Rect(50f, 20f, 1f, 10f)).Count == 0 && r.UsedIn(new Rect(50f, 20f, 9f, 9f)).Count == 1, "roofs: a cut's extent is known without looking through the grid");
         }
 
         /// <summary>How strong the light is, from how bright the ground is in two weaker ones.</summary>
         private static void ProbeTests()
         {
-            Color32[] Ground(byte most, byte few)
+            BigArray<Color32> Ground(byte most, byte few)
             {
-                var px = new Color32[100];
+                BigArray<Color32> px = new Color32[100];
                 for (int i = 0; i < 100; i++) px[i] = i < 95 ? new Color32(most, most, most, 255) : new Color32(few, few, few, 255);
                 return px;
             }
             var play = new bool[100];
             for (int i = 0; i < 100; i++) play[i] = true;
             Check(Near(HoleProbe.Brightness(Ground(188, 255), play), 0.5f, 0.01f), "light: the brightness of most of the ground, not of a few white spots");
-            Color32[] half = Ground(188, 255);
+            BigArray<Color32> half = Ground(188, 255);
             for (int i = 0; i < 50; i++) half[i] = SceneImage.Nothing;
             Check(Near(HoleProbe.Brightness(half, play), 0.5f, 0.01f), "light: nothing there doesn't count");
             Check(HoleProbe.Brightness(half, new bool[100]) == 0f, "light: nothing in play is no brightness");

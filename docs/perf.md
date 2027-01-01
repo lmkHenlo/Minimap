@@ -2,7 +2,27 @@
 
 Filled in from in-game sessions (see `docs/ingame-checklist.md`).
 
-## Map bake times (first visit, MapBudgetMs = 2)
+## First visit (0.2.0, measured Dec 31 and Jan 1)
+
+All 99 holes built from nothing at play speed (`LogTimings` with `CacheAllHoles`), 240 fps, Ryzen 7 9850X3D and RTX 5080. The log's
+`Map work on ...` lines give this for each hole.
+
+| | Before | After |
+|---|---|---|
+| Map work, all holes | 1,056 s | 261 s |
+| Main thread, a frame | 1.9 ms | 0.24 ms (0.38 at most on any hole) |
+| Frames 15 ms or more over the usual | 185 | 3: two as a hole begins, one on Central Park with the minimap at 0.1 ms in it |
+| Longest frame after a hole's first 0.1 s | 85 ms | 34 ms (that one), otherwise 10 ms |
+| Garbage collections | 694 | 5 |
+| `CacheAllHoles`, all holes | 33 min | 11.5 min |
+
+What did it: renders are read back 2-6 MB a frame straight into memory of the mod's own (`Readbacks`); anything with a value per
+pixel lives outside the collected heap (`BigArray`), since every 40 MB or so of garbage stopped the game for 10-40 ms; the ground
+is read on a worker from the game's own arrays (`GroundReader`, checked against the game's lookups at 160 points a hole); one
+whole-hole render a frame. A render's 4-6 ms on the main thread are mostly a wait: frames with one are no longer than others.
+Not measured: slower graphics cards, which the renders themselves cost more.
+
+## Map bake times (first visit, MapBudgetMs = 2; before 0.2.0)
 
 | Course | Hole | Map size (px) | Bake time (s) | Done before tee-off? |
 |---|---|---|---|---|
@@ -95,7 +115,7 @@ little points at the game; a slow step names the part of the mod to look at.
 
 Fill in from the log line `Rendered the overhead view in N ms (main thread M ms; Scene, WxH).`, written once per hole
 (`LogTimings` on is not needed). N is request to readback (mostly waiting on the GPU); M is the main thread's time
-copying the renders out when their readbacks land (five for a hole, three more for each height its roofs or giant trees are cut at; three in all, not five, where giant trees are cut). Also note the worst frame around it, and how long zoomed-in tiles
+making the renders (five for a hole, three more for each height its roofs or giant trees are cut at; three in all, not five, where giant trees are cut). Also note the worst frame around it, and how long zoomed-in tiles
 take to fill in.
 
 | Course | Hole | Map size (px) | Rendered the overhead view (ms) | Main thread (ms) | Worst frame (ms) |

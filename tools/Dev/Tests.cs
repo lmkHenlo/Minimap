@@ -28,6 +28,11 @@ namespace Minimap.Dev
             HudStyleTests();
             StagedApplyTests();
             HitchTests();
+            BigArrayTests();
+            GarbageTests();
+            GroundReaderTests();
+            ReadbackTests();
+            SavedLavaTests();
             ShotDisplayTests();
             BakeThreadTests();
             PngLoadTests();

@@ -37,7 +37,7 @@ namespace Minimap.Dev
                 $"SetCover makes the cover arrays and writes only its pixel ({marked})");
 
             MapStyle style = CoverStyle(water: 3f);
-            Color32[] shown = Compose(r, style);
+            BigArray<Color32> shown = Compose(r, style);
             Check(r.CanRecolourInPlace(style, shown), "freshly composed: can recolour in place");
             r.SetCover(0, CoverKind.Foliage, 20);
             Check(!r.CanRecolourInPlace(style, shown), "SetCover: the picture no longer matches, so the next drawing is in full");

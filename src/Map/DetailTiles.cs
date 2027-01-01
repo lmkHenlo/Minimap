@@ -31,11 +31,11 @@ namespace Minimap
             internal int WaterKey;
             internal float Since;
             /// <summary>The ground samples, kept while the tile is in view so a new water level is just a redraw.</summary>
-            internal byte[] Layer;
-            internal float[] Height;
+            internal BigArray<byte> Layer;
+            internal BigArray<float> Height;
             /// <summary>The trees and structures found with those samples (null if none were looked for); they never move.</summary>
-            internal byte[] Cover;
-            internal byte[] CoverTop;
+            internal BigArray<byte> Cover;
+            internal BigArray<byte> CoverTop;
             internal int WantedFrame;
         }
 
@@ -67,6 +67,8 @@ namespace Minimap
         private static Rect _gridExtent;
 
         private static BakeJob _job;
+        /// <summary>A tile is being drawn or rendered.</summary>
+        internal static bool Working => _job != null || _style != null;
         /// <summary>The running job's trees-and-structures pass, if it has one (to tell its failures apart).</summary>
         private static CoverSampler _jobCover;
         private static TileKey _jobTile;
@@ -141,7 +143,7 @@ namespace Minimap
             // A job for a hole that is gone is dropped at once, so its cover pass frees what it holds.
             if ((_job != null && _job.Generation != HoleContext.Generation) || (_style != null && _style.Generation != HoleContext.Generation))
                 CancelJob();
-            if (!_show || HoleContext.Hole == null || MapBuilder.Current == null || HoleCaching.Going)
+            if (!_show || HoleContext.Hole == null || MapBuilder.Current == null || HoleCaching.Hurrying)
                 return;
             // While the whole-hole map is being (re)drawn - rising water - keep showing tiles but build none,
             // and leave the grid alone so nothing is thrown away. A new hole's map being built shows none: the grid
@@ -305,7 +307,7 @@ namespace Minimap
                 bool coverWanted = (style.Foliage || style.Structures) && !raster.HasCover;
                 _jobCover = coverWanted ? new CoverSampler(raster, CoverLayers.Current) : null;
                 _job = new BakeJob(generation, raster, sample, style, HoleContext.Polygons, () => MapBuilder.StillValid(generation),
-                                   cover: _jobCover);
+                                   cover: _jobCover, ground: redraw ? null : LiveTerrain.For(generation));
                 _steps = _job.Steps(Budget, TileGrid.TileBudgetMs(Settings.MapBudgetMs.Value, _frameMs)).GetEnumerator();
                 return true;
             }
@@ -391,7 +393,7 @@ namespace Minimap
                 CancelStyle();
                 return false;
             }
-            Color32[] pixels = Grid.Crop(job.Output);
+            BigArray<Color32> pixels = Grid.Crop(job.Output);
             if (_style != null)
             {
                 // Drawn style: the drawn tile waits for its render; nothing is stored or shown until it is composed.
@@ -448,11 +450,11 @@ namespace Minimap
         }
 
         /// <summary>Puts a finished tile's pixels on the GPU, saves them under the grid's key and stores the tile.</summary>
-        private static void KeepTile(Color32[] pixels, MapRaster samples, Tile replaces)
+        private static void KeepTile(BigArray<Color32> pixels, MapRaster samples, Tile replaces)
         {
             var tex = new Texture2D(Grid.TilePx, Grid.TilePx, TextureFormat.RGBA32, true);
             MapCache.Prepare(tex);
-            tex.SetPixels32(pixels);
+            MapUploader.Put(tex, 0, pixels);
             tex.Apply(true, false);
             MapCache.SaveInBackground(MapCache.TilePath(_active.HoleKey, _jobTile, _jobWater), pixels, Grid.TilePx, Grid.TilePx);
             NotOnDisk.Remove(_jobTile);
@@ -579,12 +581,12 @@ namespace Minimap
         private readonly BoundaryShape _boundary;
         private readonly string _renderPath;
         private readonly System.Func<Rect, int, int, int, int, RenderPair> _request;
-        private readonly System.Action<string, Color32[], int, int> _save;
+        private readonly System.Action<string, BigArray<Color32>, int, int> _save;
 
         private RenderLoad _load;
         private RenderPair _pair;
         private ComposeJob _compose;
-        private Color32[] _drawn, _render;
+        private BigArray<Color32> _drawn, _render;
 
         /// <summary>The composed tile is in <see cref="Output"/>.</summary>
         internal bool Ready { get; private set; }
@@ -595,7 +597,7 @@ namespace Minimap
         internal bool Dropped { get; private set; }
         internal string Why { get; private set; }
         /// <summary>The composed tile (Px x Px, bottom row first) once <see cref="Ready"/>.</summary>
-        internal Color32[] Output { get; private set; }
+        internal BigArray<Color32> Output { get; private set; }
 
         /// <summary>Only Drawn and Satellite tiles are composed with renders; Plain tiles are the drawn tiles alone.</summary>
         internal static bool Wanted(MapView view) => view != MapView.Plain;
@@ -623,7 +625,7 @@ namespace Minimap
         /// </summary>
         internal TileStyleJob(MapView view, int generation, int waterKey, Rect world, int px, bool night, BoundaryShape boundary,
                               string renderPath, System.Func<Rect, int, int, int, int, RenderPair> request = null,
-                              System.Action<string, Color32[], int, int> save = null)
+                              System.Action<string, BigArray<Color32>, int, int> save = null)
         {
             View = view;
             Generation = generation;
@@ -639,7 +641,7 @@ namespace Minimap
         }
 
         /// <summary>Hands over the drawn tile (Px x Px), which the composition then reads.</summary>
-        internal void SetDrawn(Color32[] pixels) => _drawn = pixels;
+        internal void SetDrawn(BigArray<Color32> pixels) => _drawn = pixels;
 
         /// <summary>Drops the tile (it was replaced): nothing that lands later is used, saved or composed.</summary>
         internal void Cancel()

@@ -89,8 +89,8 @@ namespace Minimap.Dev
                 Fill(with, 8, 8, 11, 11, CoverKind.Structure, 3f);
                 var without = FlatAt(16, 0.5f);
                 Fill(without, 8, 8, 11, 11, CoverKind.Structure, 3f);
-                var outWith = new Color32[256];
-                var outWithout = new Color32[256];
+                BigArray<Color32> outWith = new Color32[256];
+                BigArray<Color32> outWithout = new Color32[256];
                 foreach (bool _ in with.ComposeSteps(style, outWith, 4)) { }
                 foreach (bool _ in without.ComposeSteps(style, outWithout, 4)) { }
                 Check(with.Cover[2 * 16 + 2] == 0 && with.Cover[9 * 16 + 9] == (byte)CoverKind.Structure, "compose drops the pebble, keeps the building");
@@ -125,9 +125,9 @@ namespace Minimap.Dev
             return CoverFilter.DropSmallStructures(cover, top, 16, 3, mpp);
         }
 
-        private static (byte[], byte[]) FilterGrid(int w, int h) => (new byte[w * h], new byte[w * h]);
+        private static (BigArray<byte>, BigArray<byte>) FilterGrid(int w, int h) => (new byte[w * h], new byte[w * h]);
 
-        private static void FilterPut(byte[] cover, byte[] top, int w, int x0, int y0, int x1, int y1, float metres, CoverKind kind = CoverKind.Structure)
+        private static void FilterPut(BigArray<byte> cover, BigArray<byte> top, int w, int x0, int y0, int x1, int y1, float metres, CoverKind kind = CoverKind.Structure)
         {
             for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++)
