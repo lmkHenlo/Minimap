@@ -141,7 +141,7 @@ Saved maps are kept in `BepInEx/cache/lmkHenlo-Minimap/`. When the minimap is la
 tiles are built for the area in view over the whole-hole map (nearest first, after the whole-hole map is done); they are
 saved in `BepInEx/cache/lmkHenlo-Minimap/tiles/`, which is kept under 256 MB by deleting the least recently used tiles.
 
-The overhead renders for Drawn and Satellite are saved too, so a hole you have played loads at once: whole-hole renders (for the first water level the hole gets renders at) in `BepInEx/cache/lmkHenlo-Minimap/renders/` (kept under 1 GB) and tile renders with the tiles. `ClearMapCache` deletes them with the saved maps.
+The overhead renders for Drawn and Satellite are saved too, so a hole you have played loads at once: whole-hole renders (for the first water level the hole gets renders at, and where lava rises and falls also without it) in `BepInEx/cache/lmkHenlo-Minimap/renders/` (kept under 1 GB) and tile renders with the tiles. `ClearMapCache` deletes them with the saved maps.
 
 ### Saving every hole ahead of time
 
