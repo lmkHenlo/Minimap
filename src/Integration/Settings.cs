@@ -87,6 +87,16 @@ namespace Minimap
 
         internal static ConfigFile File { get; private set; }
 
+        /// <summary>
+        /// While true, a changed setting only takes effect; nothing is written until <see cref="ConfigFile.Save"/>. Otherwise
+        /// every change writes the whole file there and then, which while dragging the minimap is every frame.
+        /// </summary>
+        internal static void HoldSaves(bool hold)
+        {
+            if (File != null)
+                File.SaveOnConfigSet = !hold;
+        }
+
         private static ConfigFile _cfg;
         private static int _order;
 

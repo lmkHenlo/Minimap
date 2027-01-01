@@ -91,6 +91,7 @@ namespace Minimap
             if (Active)
                 return;
             Active = true;
+            Settings.HoldSaves(true); // saved once, in Exit
             _live.Set(true, Time.frameCount);
             EditInput.Tick(true);
             if (GameAccess.FeatureWorks(GameAccess.LayoutFeature))
@@ -105,6 +106,7 @@ namespace Minimap
             if (!Active)
                 return;
             Active = false;
+            Settings.HoldSaves(false); // first, so it is undone whatever fails below
             _live.Set(false, Time.frameCount);
             EditInput.Tick(false);
             if (GameAccess.FeatureWorks(GameAccess.LayoutFeature))

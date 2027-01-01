@@ -245,6 +245,7 @@ With `DebugDumpKey` set:
 - [ ] Zoomed in close on a saved hole: the map is as sharp as before right after the scoreboard goes, with no new `Rendered` lines in the log.
 - [ ] End of a hole: the scoreboard comes up by itself and no map shows over it, nor over the loading screen, until the next hole.
 - [ ] Layout editing when a hole ends: it closes, keeping the changes.
+- [ ] `LogTimings` on, drag, resize and zoom the minimap in layout editing for 10 seconds: no `Slow step: layout editing` but for one at most on leaving it (the file is written then). Restart the game: it is where you left it.
 - [ ] The log has no line saying that hiding while the scoreboard or the loading screen is up was turned off.
 
 ## Trees and structures (0.2.0)
