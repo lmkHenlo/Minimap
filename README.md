@@ -1,7 +1,7 @@
 # Minimap
 
+[![license](https://img.shields.io/badge/license-MIT--0-blue.svg?style=flat-square)](https://github.com/lmkHenlo/Minimap/blob/main/LICENSE)
 [![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](https://github.com/lmkHenlo/Minimap/blob/main/LICENSE)
 
 See the whole hole at a glance: a Super Battle Golf minimap with every player, your ball and where your shot lands.
 
@@ -188,4 +188,4 @@ Ask questions and report bugs in [GitHub Issues](https://github.com/lmkHenlo/Min
 
 ## License
 
-[MIT](https://github.com/lmkHenlo/Minimap/blob/main/LICENSE) © 2026 lmkHenlo
+[MIT-0](https://github.com/lmkHenlo/Minimap/blob/main/LICENSE) © 2026 lmkHenlo

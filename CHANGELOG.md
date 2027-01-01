@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Some settings have clearer names: `ShowRibbon` is now `ShowShotLine`, `ShowReachFan` is `ShowReachArea`, `FanDirections` is `ReachAreaDirections` and `ZoomMeters` is `ZoomMetres`.
 - Team colours (`RedTeamColour`, `BlueTeamColour`) are colour settings with the usual red and blue as defaults, so config editors that support it show a colour picker.
 - Settings from 0.1.0 are carried over to their new sections and names the first time the game starts; the old file is kept as `com.lmkhenlo.minimap.cfg.bak`.
+- **License:** relicensed from MIT to MIT No Attribution (`MIT-0`).
 
 ### Fixed
 

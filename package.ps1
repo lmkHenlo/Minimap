@@ -1,7 +1,7 @@
 <#
   Builds the Thunderstore package: Minimap-<version>.zip with manifest.json, icon.png, README.md,
   CHANGELOG.md, LICENSE and Minimap.dll at the top level (r2modman puts the DLL in BepInEx/plugins/<package>/).
-  The packaged README.md leaves out the standard-readme badge; the MIT badge stays. The repo's README.md is unchanged.
+  The packaged README.md leaves out the standard-readme badge; the licence badge stays. The repo's README.md is unchanged.
 
   Build the DLL first (pwsh ./build.ps1 ...), then:
     pwsh ./package.ps1
@@ -27,12 +27,9 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) ("minimap-package-" + [Guid]::NewG
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 try {
     Copy-Item (Join-Path $PSScriptRoot "thunderstore/manifest.json"), (Join-Path $PSScriptRoot "thunderstore/icon.png"),
-              (Join-Path $PSScriptRoot "README.md"), (Join-Path $PSScriptRoot "CHANGELOG.md"), (Join-Path $PSScriptRoot "LICENSE"), $dll -Destination $stage
-    # Thunderstore's copy of the README drops the standard-readme badge (the GitHub README keeps it); the MIT badge stays.
-    $readme = Join-Path $stage "README.md"
-    $lines = Get-Content $readme | Where-Object { $_ -notmatch 'standard-readme compliant' }
-    if (($lines | Where-Object { $_ -match 'License: MIT' }).Count -ne 1) { throw "README.md must keep exactly one MIT badge." }
-    [IO.File]::WriteAllText($readme, ($lines -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
+              (Join-Path $PSScriptRoot "CHANGELOG.md"), (Join-Path $PSScriptRoot "LICENSE"), $dll -Destination $stage
+    $tsReadme = (Get-Content (Join-Path $PSScriptRoot "README.md") -Raw) -replace '(?m)^\[!\[standard-readme compliant\][^\r\n]*\r?\n', ''
+    [IO.File]::WriteAllText((Join-Path $stage "README.md"), $tsReadme, [Text.UTF8Encoding]::new($false))
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
     $zip = Join-Path $OutDir "Minimap-$($manifest.version_number).zip"
     if (Test-Path $zip) { Remove-Item $zip }
