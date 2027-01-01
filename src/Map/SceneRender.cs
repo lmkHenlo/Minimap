@@ -30,9 +30,9 @@ namespace Minimap
         private static readonly Queue<(Part part, Layer layer)> Passes = new Queue<(Part, Layer)>();
         /// <summary>Parts begun and not put together yet; few at once, each takes five pictures of the hole.</summary>
         private static int _openParts;
-        private const int MostOpenParts = 2;
+        private const int MostOpenParts = 2, SmallPassesPerFrame = 2;
         /// <summary>Parts bigger than this (pixels) are made one at a time: each holds five pictures.</summary>
-        private const int BigPart = 5_000_000;
+        private const int BigPart = 5_000_000, SmallPart = 1_000_000;
         private static bool _broken;
         private static int _readbackErrors;
         /// <summary>Whether this graphics device reads textures back without stalling: 0 not asked yet, 1 yes, 2 no.</summary>
@@ -159,17 +159,21 @@ namespace Minimap
                         return;
                     MakeParts(_current);
                 }
-                // One a frame, and only once the last ones have been asked back: each draws the whole hole.
-                if (Passes.Count > 0 && !Readbacks.Full)
+                // One a frame, since each draws the whole hole (two of a zoomed-in tile's), and only once the last ones have been asked back.
+                for (int k = 0; k < SmallPassesPerFrame && Passes.Count > 0 && !Readbacks.Full; k++)
                 {
                     (Part part, Layer layer) = Passes.Peek();
-                    int most = part.Area.width * part.Area.height > BigPart ? 1 : MostOpenParts;
-                    if (!part.Begun && System.Threading.Volatile.Read(ref _openParts) >= most)
+                    int pixels = part.Area.width * part.Area.height;
+                    if (k > 0 && pixels > SmallPart)
+                        break;
+                    if (!part.Begun && System.Threading.Volatile.Read(ref _openParts) >= (pixels > BigPart ? 1 : MostOpenParts))
                         return;
                     Passes.Dequeue();
                     Submit(part, layer);
                     if (part.Pair.Failed)
                         Close(part); // stopped at its last render, with the others landed: nothing else would
+                    if (pixels > SmallPart)
+                        break;
                 }
                 if (Passes.Count == 0)
                     _current = null; // all of it is on its way
@@ -268,6 +272,9 @@ namespace Minimap
             return true;
         }
 
+        /// <summary>Time per frame for the roof search: a little, since it comes on top of whatever else the map needs then.</summary>
+        internal static float ScanBudgetMs(float settingMs, bool hurrying) => Mathf.Max(0.5f, hurrying ? settingMs : settingMs * 0.25f);
+
         /// <summary>Whether this hole's roofs and light are known; steps the search for them until they are.</summary>
         private static bool HoleKnown()
         {
@@ -292,7 +299,7 @@ namespace Minimap
             }
             if (!_roofs.Done)
             {
-                using (Hitches.Measure(Hitches.LookingUnderRoofs)) _roofs.Step(Mathf.Max(0.5f, HoleCaching.BudgetMs));
+                using (Hitches.Measure(Hitches.LookingUnderRoofs)) _roofs.Step(ScanBudgetMs(HoleCaching.BudgetMs, HoleCaching.Hurrying));
                 if (!_roofs.Done)
                     return false;
                 if (_roofs.Error != null)
