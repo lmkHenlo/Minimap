@@ -373,7 +373,7 @@ namespace Minimap
             _roofs?.Cancel();
             _roofs = null;
             _probe = null;
-            Readbacks.FreeIdle();
+            Readbacks.Shutdown();
             OverheadCamera.Destroy();
         }
 

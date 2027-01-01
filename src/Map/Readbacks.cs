@@ -243,9 +243,12 @@ namespace Minimap
             return Same(row) ? Rows.AsAsked : Same(height - row - rows) ? Rows.FromTop : Rows.OnlyAll;
         }
 
-        /// <summary>Frees the idle textures (leaving a hole, shutdown). Pieces still landing are seen out.</summary>
-        internal static void FreeIdle()
+        /// <summary>Frees the textures (when the plugin is unloaded). Pieces still landing are seen out.</summary>
+        internal static void Shutdown()
         {
+            foreach (Reading r in Waiting)
+                OverheadCamera.Release(r.From);
+            Waiting.Clear();
             foreach ((RenderTexture texture, float _) in Idle)
                 OverheadCamera.Release(texture);
             Idle.Clear();
